@@ -202,6 +202,8 @@ export const importMessages = {
       "Optional note only: blank room_name keeps the existing room link (blanks do not clear). Fill room_name only when linking or changing the room.",
     presentOnlyBlanks:
       "Optional note only: blank Excel cells do not clear values already in the database. To change a field, fill it; to keep it, leave blank.",
+    ratesForbiddenJoinIgnored:
+      "Optional note only: join columns like atlas_external_key, property_name, contract_valid_from, or room_external_key are ignored. Use property_external_key, contract_external_key, and room_category only.",
   },
   error: {
     workbookInvalid: "That workbook could not be read. Upload a valid .xlsx file.",
@@ -422,8 +424,6 @@ export const importMessages = {
       "Invalid date. Use YYYY-MM-DD (e.g. 2026-01-15).",
     invalidDateRange:
       "valid_from must be on or before valid_to.",
-    ratesForbiddenJoinIgnored:
-      "Optional note only: join columns like atlas_external_key, property_name, contract_valid_from, or room_external_key are ignored. Use property_external_key, contract_external_key, and room_category only.",
     roomRenameAmbiguous:
       "Ambiguous room rename. Keep the same room_name to update, or use a unique name carefully.",
     invalidCountryCode:

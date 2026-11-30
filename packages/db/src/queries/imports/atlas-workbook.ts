@@ -654,9 +654,9 @@ export async function applyAtlasImport(
         return {
           ...row,
           action: applied.action,
-          entity_id: applied.entity_id,
-          property_id: applied.property_id,
-          message: applied.message,
+          entity_id: applied.entity_id ?? null,
+          property_id: applied.property_id ?? null,
+          message: applied.message ?? null,
         };
       }),
       issues: hotelsIssues,

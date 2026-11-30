@@ -107,17 +107,28 @@ export function toEvalTripFacts(trip: EvalTrip, seed: ScenarioSeed, today: strin
   const household = (lead?.household ?? []).filter(
     (member) => !trip.travellerIds.includes(member.clientId),
   );
-  const stays = trip.stays.map((stay) => ({
-    city: stay.destination,
-    check_in: stay.checkIn,
-    check_out: stay.checkOut,
-    property_name: stay.hotel,
-    rate_selected: Boolean(
+  const stays = trip.stays.map((stay) => {
+    const rateSelected = Boolean(
       trip.chosenOption &&
         stay.hotel &&
         stay.hotel.toLowerCase().includes(trip.chosenOption.hotel.toLowerCase()),
-    ),
-  }));
+    );
+    const optionsPriced = trip.quoteOptions.some(
+      (option) =>
+        Boolean(stay.hotel) &&
+        option.hotel.toLowerCase().includes(stay.hotel!.toLowerCase()) &&
+        option.clientPrice != null,
+    );
+    return {
+      city: stay.destination,
+      check_in: stay.checkIn,
+      check_out: stay.checkOut,
+      property_name: stay.hotel,
+      rate_selected: rateSelected,
+      options_priced: optionsPriced,
+      pricing_status: optionsPriced ? ("priced" as const) : ("pending" as const),
+    };
+  });
 
   /** Quote rooms the agent added — without these, the model thinks the quote is empty and retries. */
   const nights =
