@@ -3,6 +3,8 @@ import type { IconType } from "react-icons";
 
 import { cn } from "@/lib/utils/cn";
 
+import { CopyValueButton } from "./copy-value-button";
+
 const EMPTY_VALUE = "—";
 
 type DetailFieldProps = {
@@ -14,6 +16,8 @@ type DetailFieldProps = {
   /** Small chip next to the label (e.g. Preferred). */
   badge?: string;
   mono?: boolean;
+  /** Show a copy control for paste-worthy values (keys, address, etc.). */
+  copyable?: boolean;
   className?: string;
 };
 
@@ -24,6 +28,7 @@ export function DetailField({
   href,
   badge,
   mono = false,
+  copyable = false,
   className,
 }: DetailFieldProps) {
   const isEmpty = !value.trim() || value === EMPTY_VALUE;
@@ -62,12 +67,15 @@ export function DetailField({
         </dt>
         <dd
           className={cn(
-            "mt-1 wrap-break-word text-sm font-medium leading-relaxed",
+            "mt-1 flex items-start gap-1.5 wrap-break-word text-sm font-medium leading-relaxed",
             isEmpty ? "text-ink-subtle" : "text-ink",
             mono && !isEmpty && "font-mono text-[13px] tracking-tight",
           )}
         >
-          {valueNode}
+          <span className="min-w-0 flex-1">{valueNode}</span>
+          {copyable && !isEmpty ? (
+            <CopyValueButton value={value} label={label} className="-mt-0.5" />
+          ) : null}
         </dd>
       </div>
     </div>

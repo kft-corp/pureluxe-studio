@@ -6,6 +6,7 @@ export {
 export {
   showApiError,
   showErrorToast,
+  showOptionalSuccessToast,
   showSuccessToast,
   showWarningToast,
 } from "./toast";

@@ -156,7 +156,7 @@ export function AppShell({ user, children }: AppShellProps) {
           </button>
         </header>
 
-        <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-transparent has-data-workspace:overflow-hidden">
+        <main className="studio-scroll-thin flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-transparent has-data-workspace:overflow-hidden">
           {children}
         </main>
       </div>

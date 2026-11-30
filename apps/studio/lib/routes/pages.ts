@@ -21,6 +21,12 @@ export const pageRoutes = {
   account: "/account",
   team: "/team",
   settings: "/settings",
+  imports: "/imports",
+  importBatch: (batchId: string) => `/imports/${batchId}`,
+  hotels: "/hotels",
+  hotel: (hotelId: string) => `/hotels/${hotelId}`,
+  rates: "/rates",
+  rate: (propertyId: string) => `/rates/${propertyId}`,
 } as const;
 
 // Path with query string, e.g. "/?auth=signed_in".

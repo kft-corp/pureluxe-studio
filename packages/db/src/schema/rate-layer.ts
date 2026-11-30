@@ -206,6 +206,11 @@ export type Property = {
   general_phone: string | null;
   /** Preferred-partner badge (026). */
   preferred_partner: boolean;
+  /**
+   * Stable Excel upsert key (024). Prefer identical string to linked
+   * kb_entities.external_key.
+   */
+  external_key: string | null;
   active: boolean;
   created_at: string;
   updated_at: string;
@@ -306,6 +311,10 @@ export type PropertyContract = {
   currency: string;
   booking_code: string | null;
   min_markup_percent: number | null;
+  /** Excel `contract_external_key` — unique when set. */
+  external_key: string | null;
+  /** Contract-level commission % when PDF states (028). */
+  commission_percent: number | null;
   source_document_name: string | null;
   policies: PropertyContractPolicies;
   benefits: PropertyContractBenefit[];
@@ -332,6 +341,8 @@ export type PropertyContractedRate = {
   property_id: string;
   contract_id: string | null;
   room_category: string | null;
+  /** Frozen Atlas room key when matched by room_name (026). */
+  room_category_external_key?: string | null;
   season_code: PropertyRateSeasonCode | null;
   rate_basis: PropertyRateBasis;
   valid_from: string | null;
@@ -407,6 +418,28 @@ export type PropertyContractOffer = {
   excluded_room_categories: unknown[];
   combinable_flags: Record<string, unknown>;
   notes: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PropertyRatePerkKey =
+  | "upgrade"
+  | "breakfast"
+  | "resort_credit"
+  | "early_check_in"
+  | "late_checkout"
+  | "other";
+
+/** Row from public.property_rate_perks (026). */
+export type PropertyRatePerk = {
+  id: string;
+  property_id: string;
+  contract_id: string | null;
+  contracted_rate_id: string | null;
+  perk_key: PropertyRatePerkKey;
+  label: string;
+  applies_to_all_rates: boolean;
   active: boolean;
   created_at: string;
   updated_at: string;

@@ -277,9 +277,10 @@ function toOpenFound(
 function mapDiscoverResponse(
   response: unknown,
   minRatingNum: number,
+  max = OPEN_GDS_MAX,
 ): SabreDiscoverHotel[] {
   return mapHotelDiscoverToCandidates(response, {
-    max: OPEN_GDS_MAX,
+    max,
     minSabreRating: Number.isFinite(minRatingNum) ? minRatingNum : 4,
   });
 }
@@ -290,16 +291,28 @@ function mapDiscoverResponse(
  */
 async function callDiscover(
   place: DiscoverPlace,
-  options?: { hotelName?: string | null },
+  options?: {
+    hotelName?: string | null;
+    maxResults?: number;
+    /** Override shortlist min rating (rates name-resolve uses 0). */
+    minSabreRating?: string | number | null;
+  },
 ): Promise<SabreDiscoverHotel[]> {
   const radius = place.city.default_search_radius ?? 20;
   const uom = place.city.default_search_uom === "KM" ? "KM" : "MI";
-  const minRating = openGdsMinSabreRating();
+  const minRating =
+    options?.minSabreRating != null && String(options.minSabreRating).trim()
+      ? String(options.minSabreRating).trim()
+      : openGdsMinSabreRating();
   const minRatingNum = Number.parseFloat(minRating);
   const hotelName = options?.hotelName?.trim() || null;
+  const maxResults = Math.min(
+    Math.max(options?.maxResults ?? OPEN_GDS_MAX, 1),
+    10,
+  );
 
   const shared = {
-    maxResults: OPEN_GDS_MAX,
+    maxResults,
     minSabreRating: minRating,
     radius,
     uom: uom as "MI" | "KM",
@@ -325,7 +338,11 @@ async function callDiscover(
       ...shared,
       airportCode: place.airport.iata_code,
     });
-    const fromAirport = mapDiscoverResponse(airportResponse, minRatingNum);
+    const fromAirport = mapDiscoverResponse(
+      airportResponse,
+      minRatingNum,
+      maxResults,
+    );
     discoverLog("info", "airport path result", {
       city: place.city.name,
       airport: place.airport.iata_code,
@@ -340,7 +357,7 @@ async function callDiscover(
     latitude: place.city.latitude as number,
     longitude: place.city.longitude as number,
   });
-  const fromGeo = mapDiscoverResponse(geoResponse, minRatingNum);
+  const fromGeo = mapDiscoverResponse(geoResponse, minRatingNum, maxResults);
   discoverLog("info", "geo path result", {
     city: place.city.name,
     candidates: fromGeo.length,
@@ -515,5 +532,39 @@ export async function fillOpenGdsIfThin(input: {
       attempted: true,
       skipReason: "error",
     };
+  }
+}
+
+/**
+ * Named rates fallback: Hotel Search by destination + hotel name → codes only.
+ * Does not write properties / supplier codes. Returns [] when browse is off,
+ * place cannot resolve, or Sabre returns nothing.
+ */
+export async function discoverOpenHotelsByName(input: {
+  place: string;
+  hotelName: string;
+  maxResults?: number;
+}): Promise<SabreDiscoverHotel[]> {
+  if (!isSabreOpenGdsBrowseEnabled()) return [];
+  const placeText = input.place.trim();
+  const hotelName = input.hotelName.trim();
+  if (!placeText || hotelName.length < 2) return [];
+
+  try {
+    const resolved = await resolveDiscoverPlace(placeText);
+    if (!resolved) return [];
+    return await callDiscover(resolved, {
+      hotelName,
+      maxResults: input.maxResults ?? 5,
+      // Advisor named the hotel — do not drop on shortlist star floor.
+      minSabreRating: 0,
+    });
+  } catch (err) {
+    discoverLog("warn", "named discover failed", {
+      place: placeText,
+      hotelName,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return [];
   }
 }

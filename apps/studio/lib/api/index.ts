@@ -1,6 +1,36 @@
 export { getAccountProfile, updateAccountProfile, type AccountProfileData } from "./account";
 export { logout } from "./auth";
 export {
+  applyImport,
+  dryRunImport,
+  getImportBatch,
+  listImportBatches,
+  uploadImportWorkbook,
+  type ImportApplyPayload,
+  type ImportBatchPayload,
+  type ImportDryRunPayload,
+} from "./imports";
+export {
+  getHotel,
+  linkHotelProperty,
+  listHotels,
+  patchHotel,
+  type HotelDirectoryData,
+  type HotelDirectoryRow,
+  type HotelProfileData,
+} from "./hotels";
+export {
+  getRatesProperty,
+  listRatesProperties,
+  patchRatesContract,
+  patchRatesContractedRate,
+  patchRatesProperty,
+  putRatesSupplierCode,
+  type PropertyDirectoryRow,
+  type RatesDirectoryData,
+  type RatesPropertyCommercialData,
+} from "./rates-admin";
+export {
   createBooking,
   getBooking,
   listBookings,

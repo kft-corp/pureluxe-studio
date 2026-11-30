@@ -42,7 +42,8 @@ export const quoteAddOptionsTool = defineAgentTool({
     "Use when the advisor names rooms and prices or markups together, e.g. \"Beach Villa at 30% and Water Villa at 25%, for all 3 hotels\", \"add the first two suggested rooms\", or \"make the Kihavah water villa 10% instead\".",
     "Pass absolute client prices exactly as stated — never multiply by the trip's room count or by nights, and never treat a figure as per-room unless the advisor said so. Pass percentage markups as markup_percent (0 is valid — sell equals cost). Every option needs markup_percent or client_price — ask if neither is given.",
     "When adding two rooms with the same name (e.g. Twin non-refundable and Twin free cancel), or when adding many / all rooms from a search, pass each room's rate_ref from the rates_search table so each maps to the right offer; without rate_ref, include cancel wording in room (\"Twin non-refundable\" / \"Twin free cancel\").",
-    "Call once with every room in this message; do not call again for the same ask. If the tool says it couldn't find stored rates: call rates_search once for those hotels, then quote_add_options once with rate_ref + markup — never retry the same failed add two or three times.",
+    "Call once with every room in this message; do not call again for the same ask. Prefer rate_ref from trip facts Open rate offers / rates table whenever adding from the last shop.",
+    "Read add_status on the tool result: ok / refreshed_and_added → done (Studio may have silently refreshed stale rates — tell the advisor briefly in plain language, never mention hours). need_markup → ask for % or sell. not_found → pass rate_ref from Open rate offers once (never blind-retry the same hotel+room name). stale_needs_refresh → relay soft prompt; on yes, rates_search once then quote_add_options once with the same markup from Pending. Never call this tool 2–3 times with the same failing payload.",
     "Markup or sell-only changes: use this tool (or quote_set_client_price) alone — never rates_search; the rate table must not reappear.",
     "Does NOT set the stay hotel — the hotel stays blank / options pending until the client accepts a room (quote_accept_and_select).",
     "PDF is rebuilt silently; call quote_preview only when the advisor asks to open it.",
@@ -404,8 +405,9 @@ export const quotePreviewTool = defineAgentTool({
 export const ratesUsePastedQuoteTool = defineAgentTool({
   name: "rates_use_pasted_quote",
   description: [
-    "Add a room from a pasted supplier quote when there is no contracted rate.",
-    "Use when the advisor pastes a supplier total, or when rates_search returned no_rates and they want to paste.",
+    "Add a room from a pasted supplier quote when there is no contracted / shoppable rate.",
+    "Use when the advisor pastes a supplier total, when rates_search returned preferred_no_rates / no_rates, or when a multi-city stay shows pricing pending.",
+    "On multi-city trips pass city (or clear hotel name on that stay) so the paste attaches to the right leg — never guess the first stay.",
     "Returns a summary; the advisor gets Undo.",
   ].join(" "),
   schema: z
@@ -415,6 +417,13 @@ export const ratesUsePastedQuoteTool = defineAgentTool({
       paste_text: z.string().trim().min(3).max(8000),
       client_price: z.number().min(0).optional(),
       currency: z.string().trim().length(3).optional(),
+      city: z
+        .string()
+        .trim()
+        .min(2)
+        .max(80)
+        .optional()
+        .describe("Stay city on multi-city trips (e.g. Niseko) so the paste attaches to that leg."),
     })
     .strict(),
   risk: "undo",
@@ -428,6 +437,7 @@ export const ratesUsePastedQuoteTool = defineAgentTool({
         pasteText: input.paste_text,
         clientPrice: input.client_price,
         currency: input.currency,
+        city: input.city,
       },
       call,
     ),
@@ -436,6 +446,14 @@ export const ratesUsePastedQuoteTool = defineAgentTool({
 function sendConfirm(trip: TripFacts | null): string {
   const name = trip?.client?.display_name?.trim() || "the client";
   const base = `Mark quote as sent to ${name}?`;
+  const pendingCities = (trip?.stays ?? [])
+    .filter((stay) => stay.pricing_status === "pending")
+    .map((stay) => stay.city.trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  if (pendingCities.length > 0) {
+    return `${base} Pricing still pending for ${pendingCities.join(", ")}. ${tripMessages.confirm.quoteSendPricingPending}`;
+  }
   const title = trip?.quote?.title?.trim() ?? "";
   const notes = trip?.quote?.notes?.trim() ?? "";
   if (!title || !notes) {
@@ -450,7 +468,8 @@ export const quoteSendTool = defineAgentTool({
     "Mark the options quote as sent after the advisor already delivered it outside Studio (WhatsApp, email, etc.). Studio does not send WhatsApp or email.",
     "Use when they say \"I've sent it\", \"sent on WhatsApp\", \"emailed the quote\", or confirm the mark-sent card. Do not tell them to tap Confirm in chat (founder #19).",
     "Do not use when they only ask how to send or say \"send it\" / \"send the quote\" before delivering — then open the PDF with quote_preview if needed, show phone/email/WhatsApp from trip facts, and tell them to say \"I've sent it\" when done (trip page Update status → Quote sent is the backup).",
-    "Do not use to add rooms (quote_add_options). Ensures the PDF is ready and sets status to quote_sent. Returns a summary.",
+    "Partial multi-city quotes are allowed: stays with pricing pending still appear on the PDF as pricing to follow. Before send, if trip facts show pending stays, name those cities once and confirm they want to send a partial quote (or paste/price them first). Do not block send solely for pending stays.",
+    "Do not use to add rooms (quote_add_options). Ensures the PDF is ready and sets status to quote_sent. Studio blocks send when rates aren't fresh enough — then rates_search again before retrying. Speak to the advisor in plain language (never mention hours or TTL). Returns a summary.",
   ].join(" "),
   schema: z.object({}).strict(),
   risk: "approval",

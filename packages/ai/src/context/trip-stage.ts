@@ -38,6 +38,22 @@ function quoteOptionsNeedPrice(trip: TripFacts): boolean {
   );
 }
 
+/** Multi-city stays that still need paste / shoppable rates for a complete quote. */
+function pendingPricingStays(trip: TripFacts) {
+  return listedStays(trip).filter(
+    (stay) =>
+      Boolean(stay.city.trim() || stay.check_in || stay.check_out) &&
+      stay.pricing_status === "pending",
+  );
+}
+
+/** True when every listed stay has a priced options room (or there is only a flat sell). */
+function allStaysPriced(trip: TripFacts): boolean {
+  const stays = listedStays(trip);
+  if (stays.length === 0) return quoteOptionsPriced(trip);
+  return stays.every((stay) => stay.pricing_status === "priced");
+}
+
 /**
  * Stage from trip facts. Studio sends the stage its header shows; this is the fallback.
  */
@@ -61,6 +77,18 @@ export function resolveNextStep(trip: TripFacts): string {
   if (trip.travellers_confirmed === false) return "Name the travellers";
   if (!trip.starts_on || !trip.ends_on) return "Set the trip dates";
   if (trip.legs_confirmed === false) return "Add places or search rates";
+  const pending = pendingPricingStays(trip);
+  if (pending.length > 0 && quoteOptionsPriced(trip)) {
+    const cities = pending
+      .map((stay) => stay.city.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    const label = cities.length > 0 ? cities.join(" / ") : "remaining stays";
+    return `Paste quote or price ${label} (partial quote ok)`;
+  }
+  if (allStaysPriced(trip) && quoteOptionsPriced(trip)) {
+    return "Send the options quote";
+  }
   if (quoteOptionsPriced(trip)) return "Send the options quote";
   if (quoteOptionsNeedPrice(trip)) return "Set sell prices on the quote";
   if (!stayComplete(trip)) return "Suggest hotels and search rates";
@@ -95,6 +123,15 @@ export function listTripGaps(trip: TripFacts): string[] {
       const label = stay.city.trim() || `Stay ${index + 1}`;
       if (!stay.property_name) gaps.push(`${label}: hotel missing`);
       if (!stay.check_in || !stay.check_out) gaps.push(`${label}: dates incomplete`);
+      if (
+        !accepted &&
+        stay.pricing_status === "pending" &&
+        (stay.check_in || stay.check_out || stay.city.trim())
+      ) {
+        gaps.push(
+          `${label}: pricing pending (paste a supplier quote or pick a hotel you can price)`,
+        );
+      }
       if (accepted && stay.property_name && !stay.rate_selected) {
         gaps.push(`${label}: client's room not chosen`);
       }

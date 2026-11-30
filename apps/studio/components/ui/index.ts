@@ -6,6 +6,8 @@ export {
 export { DirectoryBackLink } from "./directory-back-link";
 export { ActionButton } from "./action-button";
 export { DETAIL_EMPTY_VALUE, DetailField } from "./detail-field";
+export { CopyValueButton } from "./copy-value-button";
+export { SettingsRow } from "./settings-row";
 export { Modal, ModalButton, modalFieldClassName } from "./modal";
 export { PillTabs, type PillTabItem } from "./pill-tabs";
 export {

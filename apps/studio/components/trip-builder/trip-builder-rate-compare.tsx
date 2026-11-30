@@ -203,9 +203,12 @@ export function TripBuilderRateCompare({
         ))}
       </div>
       {hotels.some((hotel) => hotel.status === "ok" && (hotel.rooms?.length ?? 0) > 0) ? (
-        <p className="text-[12.5px] text-ink-subtle">
-          {rateMessages.hint.askRoomOrFullInfo}
-        </p>
+        <div className="space-y-1">
+          <p className="text-[12.5px] text-ink-muted">{rateMessages.hint.askMarkupToAdd}</p>
+          <p className="text-[12.5px] text-ink-subtle">
+            {rateMessages.hint.askRoomOrFullInfo}
+          </p>
+        </div>
       ) : null}
     </div>
   );

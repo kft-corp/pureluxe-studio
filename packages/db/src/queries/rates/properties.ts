@@ -7,6 +7,9 @@ import type {
   PropertySupplierCode,
 } from "../../schema";
 
+const PROPERTY_COLUMNS =
+  "id, name, destination, brand, chain, city, country, region, property_type, destination_profile_id, aliases, kb_country_id, kb_city_id, default_currency, min_markup_percent, contracting_entity_name, default_commission, commission_channel, commissionable, relationship_strength, booking_notes, vip_contact_notes, reservations_email, general_phone, preferred_partner, external_key, active, created_at, updated_at";
+
 /** Active curated hotel by id. */
 export async function findActivePropertyById(
   propertyId: string,
@@ -16,9 +19,164 @@ export async function findActivePropertyById(
   const { data, error } = await runSupabaseQuery(() =>
     supabase
       .from("properties")
-      .select("*")
+      .select(PROPERTY_COLUMNS)
       .eq("id", propertyId)
       .eq("active", true)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as Property | null;
+}
+
+/** Property by id. Includes inactive. */
+export async function findPropertyById(
+  propertyId: string,
+): Promise<Property | null> {
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("properties")
+      .select(PROPERTY_COLUMNS)
+      .eq("id", propertyId)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as Property | null;
+}
+
+/** Property by frozen Excel external_key (case-insensitive). Includes inactive. */
+export async function findPropertyByExternalKey(
+  externalKey: string,
+): Promise<Property | null> {
+  const key = externalKey.trim().toLowerCase();
+  if (!key) return null;
+
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("properties")
+      .select(PROPERTY_COLUMNS)
+      .eq("external_key", key)
+      .limit(1)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as Property | null;
+}
+
+export type InsertPropertyInput = {
+  name: string;
+  external_key: string;
+  brand?: string | null;
+  city?: string | null;
+  country?: string | null;
+  region?: string | null;
+  aliases?: string[];
+  kb_country_id?: string | null;
+  kb_city_id?: string | null;
+  destination_profile_id?: string | null;
+  preferred_partner?: boolean;
+  booking_notes?: string | null;
+  default_currency?: string;
+  active?: boolean;
+};
+
+/** Insert thin Rate Layer property (Hotels import / Contracts create path). */
+export async function insertProperty(
+  input: InsertPropertyInput,
+): Promise<Property> {
+  const supabase = getServiceClient();
+  const key = input.external_key.trim().toLowerCase();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("properties")
+      .insert({
+        name: input.name.trim(),
+        external_key: key,
+        brand: input.brand ?? null,
+        city: input.city ?? null,
+        country: input.country ?? null,
+        region: input.region ?? null,
+        aliases: input.aliases ?? [],
+        kb_country_id: input.kb_country_id ?? null,
+        kb_city_id: input.kb_city_id ?? null,
+        destination_profile_id: input.destination_profile_id ?? null,
+        preferred_partner: input.preferred_partner ?? false,
+        booking_notes: input.booking_notes ?? null,
+        default_currency: input.default_currency ?? "USD",
+        active: input.active ?? true,
+      })
+      .select(PROPERTY_COLUMNS)
+      .single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as Property;
+}
+
+export type UpdatePropertyInput = {
+  id: string;
+  name?: string;
+  external_key?: string | null;
+  brand?: string | null;
+  city?: string | null;
+  country?: string | null;
+  region?: string | null;
+  aliases?: string[];
+  kb_country_id?: string | null;
+  kb_city_id?: string | null;
+  destination_profile_id?: string | null;
+  preferred_partner?: boolean;
+  booking_notes?: string | null;
+  default_currency?: string;
+  default_commission?: number | null;
+  active?: boolean;
+};
+
+/** Patch property fields (Hotels import property link). */
+export async function updateProperty(
+  input: UpdatePropertyInput,
+): Promise<Property | null> {
+  const { id, ...rest } = input;
+  const patch: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(rest)) {
+    if (value !== undefined) {
+      patch[key] =
+        key === "name" && typeof value === "string" ? value.trim() : value;
+    }
+  }
+
+  const supabase = getServiceClient();
+
+  if (Object.keys(patch).length === 0) {
+    return findPropertyById(id);
+  }
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("properties")
+      .update(patch)
+      .eq("id", id)
+      .select(PROPERTY_COLUMNS)
       .maybeSingle(),
   );
 
@@ -42,7 +200,7 @@ export async function searchActivePropertiesByName(
   const { data, error } = await runSupabaseQuery(() =>
     supabase
       .from("properties")
-      .select("*")
+      .select(PROPERTY_COLUMNS)
       .eq("active", true)
       .ilike("name", pattern)
       .order("name", { ascending: true })

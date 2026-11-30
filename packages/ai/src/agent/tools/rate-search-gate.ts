@@ -70,7 +70,7 @@ function normPlace(value: string): string {
 }
 
 /** Stay whose city matches the rates destination (e.g. Maldives on a Tokyo+Maldives trip). */
-function stayMatchingDestination(
+export function stayMatchingDestination(
   trip: TripFacts | null,
   destination?: string | null,
 ): TripStayDates | null {

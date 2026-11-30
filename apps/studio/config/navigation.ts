@@ -1,14 +1,18 @@
 import type { IconType } from "react-icons";
 import {
   LuBadgePercent,
+  LuBuilding2,
   LuCalendarCheck,
   LuCompass,
   LuContactRound,
   LuCreditCard,
+  LuFileSpreadsheet,
+  LuFileUp,
   LuLayoutDashboard,
   LuLifeBuoy,
   LuListTodo,
   LuLuggage,
+  LuPackage,
   LuSettings,
   LuUserCog,
 } from "react-icons/lu";
@@ -54,8 +58,13 @@ export type ShellNavItem = {
   permission: PermissionSlug;
   group: NavGroupId;
   status: NavStatus;
-  /** Position inside its group. */
+  /** Position inside its group (or among siblings under the same parent). */
   order: number;
+  /**
+   * Nest under this parent id (e.g. Inventory children).
+   * Parents are top-level items without `parentId`.
+   */
+  parentId?: string;
 };
 
 export const shellNavItems: readonly ShellNavItem[] = [
@@ -118,6 +127,51 @@ export const shellNavItems: readonly ShellNavItem[] = [
     group: "travel",
     status: "live",
     order: 4,
+  },
+  {
+    id: "inventory",
+    label: "Inventory",
+    /** Default landing when opening the parent from compact rail. */
+    href: pageRoutes.hotels,
+    icon: LuPackage,
+    permission: moduleReadPermission("knowledge"),
+    group: "partners",
+    /** Hidden on sidebar until Inventory is ready for advisors on dev. */
+    status: "soon",
+    order: 1,
+  },
+  {
+    id: "imports",
+    label: "Data sync",
+    href: pageRoutes.imports,
+    icon: LuFileUp,
+    permission: moduleReadPermission("knowledge"),
+    group: "partners",
+    status: "soon",
+    order: 1,
+    parentId: "inventory",
+  },
+  {
+    id: "suppliers",
+    label: "Hotels & suppliers",
+    href: pageRoutes.hotels,
+    icon: LuBuilding2,
+    permission: moduleReadPermission("knowledge"),
+    group: "partners",
+    status: "soon",
+    order: 2,
+    parentId: "inventory",
+  },
+  {
+    id: "rates",
+    label: "Rates & contracts",
+    href: pageRoutes.rates,
+    icon: LuFileSpreadsheet,
+    permission: moduleReadPermission("knowledge"),
+    group: "partners",
+    status: "soon",
+    order: 3,
+    parentId: "inventory",
   },
   {
     id: "payments",
@@ -188,15 +242,19 @@ export const plannedNavItems: readonly PlannedNavItem[] = [
   { id: "proposals", label: "Proposals", group: "travel", note: "Quotes and itineraries sent to guests" },
   { id: "documents", label: "Documents", group: "travel", note: "Vouchers, passports, tickets" },
   { id: "travel-calendar", label: "Travel calendar", group: "travel", note: "Arrivals, departures, check-ins" },
-  { id: "suppliers", label: "Hotels & suppliers", group: "partners", note: "Hotels, DMCs, and partner contacts" },
-  { id: "rates", label: "Rates & contracts", group: "partners", note: "Contracted rates and allotments" },
   { id: "invoices", label: "Invoices", group: "business", note: "Client invoices and receipts" },
   { id: "reports", label: "Reports", group: "business", note: "Sales and margin reporting" },
 ];
 
+/** Top-level nav row; may nest Inventory-style children. */
+export type ShellNavNode = {
+  item: ShellNavItem;
+  children: ShellNavItem[];
+};
+
 export type ShellNavSection = {
   group: ShellNavGroup;
-  items: ShellNavItem[];
+  items: ShellNavNode[];
 };
 
 export type ShellNavigation = {
@@ -204,18 +262,31 @@ export type ShellNavigation = {
   footer: ShellNavSection[];
 };
 
+function toNavNodes(flat: ShellNavItem[]): ShellNavNode[] {
+  const topLevel = flat
+    .filter((item) => !item.parentId)
+    .sort((left, right) => left.order - right.order);
+
+  return topLevel.map((item) => ({
+    item,
+    children: flat
+      .filter((child) => child.parentId === item.id)
+      .sort((left, right) => left.order - right.order),
+  }));
+}
+
 /** Sidebar model for one person: their permitted items (live and soon), grouped and ordered. */
 export function buildShellNavigation(permissions: readonly string[]): ShellNavigation {
-  const visible = shellNavItems
-    .filter((item) => hasPermission(permissions, item.permission))
-    .sort((left, right) => left.order - right.order);
+  const visible = shellNavItems.filter((item) =>
+    hasPermission(permissions, item.permission),
+  );
 
   function sections(placement: ShellNavGroup["placement"]): ShellNavSection[] {
     return navGroups
       .filter((group) => group.placement === placement)
       .map((group) => ({
         group,
-        items: visible.filter((item) => item.group === group.id),
+        items: toNavNodes(visible.filter((item) => item.group === group.id)),
       }))
       .filter((section) => section.items.length > 0);
   }
@@ -226,9 +297,20 @@ export function buildShellNavigation(permissions: readonly string[]): ShellNavig
   };
 }
 
-/** Every live page a person can open — used by quick find. */
+/**
+ * Every live page a person can open — used by quick find.
+ * Nested children are listed; expandable parents are omitted when they have children.
+ */
 export function liveNavItems(navigation: ShellNavigation): ShellNavItem[] {
-  return [...navigation.main, ...navigation.footer]
-    .flatMap((section) => section.items)
-    .filter((item) => item.status === "live");
+  return [...navigation.main, ...navigation.footer].flatMap((section) =>
+    section.items.flatMap((node) => {
+      const liveChildren = node.children.filter(
+        (child) => child.status === "live",
+      );
+      if (liveChildren.length > 0) {
+        return liveChildren;
+      }
+      return node.item.status === "live" ? [node.item] : [];
+    }),
+  );
 }

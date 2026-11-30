@@ -1,12 +1,46 @@
 /**
- * Working-session window for live rate shops: follow-up Q&A + quote send share this.
- * Change RATE_SHOP_FRESH_HOURS only — MS and advisor copy stay in sync below.
+ * Live rate shop windows (industry: cache content, not bookable prices).
+ * - Draft: advisor working session — snapshot Q&A + add-to-quote while the shop is open.
+ * - Send: client-facing commit — re-shop if older before quote send / book.
+ * Change the HOURS constants only — MS helpers and advisor copy stay in sync.
  */
-export const RATE_SHOP_FRESH_HOURS = 2;
-export const RATE_SHOP_FRESH_MS = RATE_SHOP_FRESH_HOURS * 60 * 60 * 1000;
+export const RATE_SHOP_DRAFT_HOURS = 6;
+export const RATE_SHOP_DRAFT_MS = RATE_SHOP_DRAFT_HOURS * 60 * 60 * 1000;
 
-/** How far back quote_add can resolve hotel+room from earlier shops (lookup only). */
+/** Max age of the latest shop before quote send is blocked (revalidate). */
+export const RATE_SHOP_SEND_FRESH_HOURS = 2;
+export const RATE_SHOP_SEND_FRESH_MS = RATE_SHOP_SEND_FRESH_HOURS * 60 * 60 * 1000;
+
+/**
+ * @deprecated Prefer RATE_SHOP_DRAFT_* — alias kept for older imports.
+ * Open-shop / draft window (not send freshness).
+ */
+export const RATE_SHOP_FRESH_HOURS = RATE_SHOP_DRAFT_HOURS;
+/** @deprecated Prefer RATE_SHOP_DRAFT_MS */
+export const RATE_SHOP_FRESH_MS = RATE_SHOP_DRAFT_MS;
+
+/** How far back quote_add can scan earlier shops for hotel+room lookup (not attach). */
 export const RATE_SHOP_MATCH_WITHIN_HOURS = 12;
+
+/** Age of a shop from its searched_at timestamp, or null when unparseable. */
+export function rateShopAgeMs(searchedAt: string | Date): number | null {
+  const ms =
+    searchedAt instanceof Date ? searchedAt.getTime() : Date.parse(searchedAt);
+  if (!Number.isFinite(ms)) return null;
+  return Date.now() - ms;
+}
+
+/** True while the advisor draft working session is still open. */
+export function isRateShopOpenForDraft(searchedAt: string | Date): boolean {
+  const age = rateShopAgeMs(searchedAt);
+  return age != null && age <= RATE_SHOP_DRAFT_MS;
+}
+
+/** True when the shop is fresh enough to send the quote to the client. */
+export function isRateShopFreshForSend(searchedAt: string | Date): boolean {
+  const age = rateShopAgeMs(searchedAt);
+  return age != null && age <= RATE_SHOP_SEND_FRESH_MS;
+}
 
 /** Rate Layer / Trip Builder rates API copy. */
 export const rateMessages = {
@@ -15,6 +49,8 @@ export const rateMessages = {
     priceChecked: "Today's hotel price checked.",
     pasteCreated: "Paste saved for review.",
     rateAdded: "Rate saved on the trip.",
+    /** quote_add_options after a silent re-shop attached rooms. */
+    shopRefreshedAndAdded: "Refreshed rates and added to the quote.",
     rateSelected: "Rate selected for this stay.",
     approved: "Line item approved.",
     rejected: "Line item rejected.",
@@ -50,12 +86,22 @@ export const rateMessages = {
       "Live rates aren't available right now. Paste a supplier quote, or try a hotel I can price.",
     sabreNoHotelCode:
       "I don't have live rates for this hotel yet. Paste a supplier quote, or try another hotel I can price.",
+    /**
+     * Guide / Preferred hotel with no contract sheet and no live supplier code.
+     * Not sold-out — rates were never loaded for shopping.
+     */
+    preferredNoRates:
+      "I can recommend this hotel, but rates aren't loaded in Studio yet. Paste a supplier quote, or try a hotel I can price.",
     sabreBadHotelCode:
       "I can't pull live rates for this hotel right now. Paste a supplier quote, or try another hotel.",
+    /** Live GDS empty with no-inventory / WARN.0001-style signal. */
     sabreNoAvailability:
-      "No rates for these dates. Try different dates or paste a quote.",
+      "No live rates for these dates — looks sold out or not offered for that stay. Try nearby dates (±1–2 nights), another hotel, or paste a supplier quote.",
     sabreNoAvailabilityCrowded:
-      "No rates for this party in one room — many hotels only sleep up to three. Try two rooms (confirm the guest split if there are children), a larger room type, different dates, or paste a quote.",
+      "No rates for this party in one room — many hotels only sleep up to three. Try two rooms (confirm the guest split if there are children), a larger room type, nearby dates (±1–2 nights), or paste a quote.",
+    /** Live GDS empty when Sabre signals restricted / closed / not bookable. */
+    sabrePropertyRestricted:
+      "This hotel isn't offering live rates for that stay (restricted or closed). Try different dates, another hotel, or paste a supplier quote.",
     roomCountRequired:
       "How many rooms for this stay (e.g. 1 or 2)? Set rooms before searching rates — same as dates and party. Do not assume or invent a room count.",
     /** Used when party has kids / 4+ guests — suggest 2 without inventing. */
@@ -84,13 +130,29 @@ export const rateMessages = {
       "Today's price check failed. Try again, search rates for this hotel, or paste a quote.",
     sabrePriceCheckRateGone:
       "This rate is no longer available at the price on file. Search rates again for this hotel and pick a room, or paste a quote.",
-    noRatesFound: "No rates found for these dates. Try different dates or paste a quote.",
+    noRatesFound:
+      "No rates for these dates. Try nearby dates (±1–2 nights), another hotel, or paste a quote.",
     priceCheckRoomNotFound:
       "No matching hotel room was found on this trip to recheck. Name the hotel and room, or choose the client's room first.",
     priceCheckAmbiguous:
       "Several rooms match that hotel and room. Include free cancel / non-refundable in the name, or pick the option id.",
     offlineQuoteRequired:
       "An offline quote is required for this destination. Paste the hotel email to continue.",
+    /**
+     * Multi-city gap: this stay has no live/shoppable path yet.
+     * Ask paste early — do not wait until quote send.
+     */
+    pasteNeededForStay:
+      "Rates aren't loaded for this stay yet. Paste a supplier quote now, or pick a hotel I can price, so the trip quote can be completed.",
+    /** Options quote PDF / summary when a stay has dates but no priced rooms. */
+    pricingPending:
+      "Pricing to follow — paste a supplier quote or choose a hotel we can price.",
+    /**
+     * Named rates_search: live Hotel Search found several hotels for the typed name.
+     * Advisor must pick the exact name before we shop.
+     */
+    openHotelAmbiguous:
+      "Several live hotels match that name. Say the exact hotel name to pull rates, or paste a supplier quote.",
     roomOccupancySplitRequired:
       "Two or more rooms with children — confirm who sleeps in each room before searching (adults, children, and ages per room). Matching layouts (same counts in every room) or mixed layouts (e.g. 2 adults + child in one room, 1 adult in the other) both work once confirmed. Do not invent a split — or paste a hotel quote.",
     roomOccupancyUneven:
@@ -107,18 +169,35 @@ export const rateMessages = {
       "No contracted room fits this party for the rooms requested. Try more rooms, a larger room type, different dates, or paste a quote.",
     contractedOccupancyNoFitCrowded:
       "No contracted room fits this party in one room. Try two rooms, a larger category, or paste a quote.",
-    /** rates_get_snapshot when the open shop aged out past RATE_SHOP_FRESH_MS. */
-    shopExpired: `Last rates are more than ${RATE_SHOP_FRESH_HOURS} hours old. Want me to refresh rates for those hotels?`,
+    /** rates_get_snapshot when the open shop aged out past RATE_SHOP_DRAFT_MS. */
+    shopExpired:
+      "Those rates are no longer current. Want me to refresh rates for those hotels?",
     /** rates_get_snapshot when the shop was closed early (stay/party/hotel change). */
     shopCleared:
       "Prior rates were cleared after a trip change. Want me to search rates again?",
-    /** Quote send when latest shop is older than RATE_SHOP_FRESH_MS. */
-    shopTooOldToSend: `These rates are more than ${RATE_SHOP_FRESH_HOURS} hours old. Search rates again before sending the quote.`,
+    /**
+     * quote_add_options when stored offers are past the draft window and auto-refresh failed.
+     * Prefer server recovery; this is the fallback soft prompt.
+     */
+    shopStaleForAdd:
+      "Those rates look stale — let's refresh before adding to the quote. Call rates_search once for those hotels, then quote_add_options once with the same markup_percent or client_price (0% is fine). Do not invent prices or retry the failed add.",
+    /**
+     * quote_add_options when the open shop has rooms but hotel+room didn't match.
+     * Agent must pass rate_ref — never blind-retry the same name-only add.
+     */
+    shopAddNotFound:
+      "Couldn't match those rooms on the open shop. Pass rate_ref from Open rate offers (or the rates table) with the same markup — do not retry the same hotel+room name alone.",
+    /** Quote send when latest shop is older than RATE_SHOP_SEND_FRESH_MS. */
+    shopTooOldToSend:
+      "These rates aren't fresh enough to send. Search rates again before sending the quote.",
   },
   /** Short UI / chat cues after a rates table. */
   hint: {
     askRoomOrFullInfo:
       "Ask about any room — cancellation policy, deposit or guarantee amounts, amenities, meal plan, or other rate detail — if you need more than the table.",
+    /** Nudge markup/sell in the same short window after rates appear. */
+    askMarkupToAdd:
+      "Say a markup % or sell in chat to add a room to the quote while these rates are still open.",
     /** When footer Payment lists only a few labeled rooms. */
     paymentVariesAskRoom:
       "Other rooms vary — ask for that room's payment detail.",
@@ -146,10 +225,16 @@ export const rateMessages = {
     /** Silent coverage_check: preferred empty — invite live suggest without saying none exist at all. */
     coverageNoPreferred:
       "No preferred hotels loaded yet for this place. Live options may still be available — ask if they want live suggestions, a hotel name, or a paste quote. Do not list hotel names on this turn.",
+    /**
+     * Silent coverage_check: guide hotels exist but none are shoppable.
+     * Ask paste early for this stay (multi-city incomplete quote).
+     */
+    coveragePreferredNoRates:
+      "Guide hotels are loaded for this place, but rates aren't shoppable yet. Ask for a paste quote now, or a hotel name you can price — do not list hotel names on this turn; do not wait until quote send.",
     atlasOnly:
-      "Preferred hotels from the destination guide — none have rates loaded yet. Suggest names now; when they ask for prices, paste a quote or pick a hotel I can price.",
+      "Preferred hotels from the destination guide — none have rates loaded yet. Suggest names now; ask for a paste quote early for this stay (don't wait until send), or pick a hotel I can price.",
     mixed:
-      "Contracted hotels first; preferred guide hotels fill the rest. Only call rates for shoppable picks, or paste a quote.",
+      "Shoppable hotels first; guide hotels fill the rest. Only call rates for shoppable picks, or paste a quote for the others.",
   },
 } as const;
 

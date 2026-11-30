@@ -40,6 +40,30 @@ export const pageCopy = {
     description:
       "View and update your profile, role, and team account details.",
   },
+  imports: {
+    title: "Data sync",
+    description: "Sync Atlas hotels and rates from Excel. Preview, then apply.",
+  },
+  importBatch: {
+    title: "Sync batch",
+    description: "Counts and issues for one upload.",
+  },
+  hotels: {
+    title: "Hotels & suppliers",
+    description: "Atlas inventory — search, filter, and open a hotel.",
+  },
+  hotel: {
+    title: "Hotel",
+    description: "Overview, desk controls, rooms, contacts, and stay rules.",
+  },
+  rates: {
+    title: "Rates & contracts",
+    description: "Contracted properties — search, filter, and open commercial detail.",
+  },
+  rate: {
+    title: "Property rates",
+    description: "Overview, contracts, rate grid, and supplier codes.",
+  },
 } as const;
 
 /** Sidebar chrome — travel desk actions and cues. */
@@ -63,5 +87,13 @@ export const listSectionCopy = {
     title: "Trip list",
     description:
       "Who is travelling, when, and whether the trip is still being planned.",
+  },
+  hotels: {
+    title: "Hotel book",
+    description: "Synced Atlas hotels — open one for overview and desk controls.",
+  },
+  rates: {
+    title: "Property book",
+    description: "Synced rates properties — open one for contracts and rates.",
   },
 } as const;

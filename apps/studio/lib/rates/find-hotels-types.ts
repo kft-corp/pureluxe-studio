@@ -48,8 +48,8 @@ export type FoundHotel = {
   style_tags: string[];
   score: number;
   /**
-   * True when Rate Layer can shop this hotel (properties row).
-   * False = Atlas preferred/guide, or open-GDS (shop via sabre_hotel_code).
+   * True when Studio can price this hotel (active live code and/or active contract).
+   * False = guide-only / Preferred — paste quote (not mere Rate Layer membership).
    */
   contracted: boolean;
   /** Where the hit came from. */

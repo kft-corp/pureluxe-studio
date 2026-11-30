@@ -28,7 +28,7 @@ export function mapHotelDiscoverToCandidates(
   const rs = searchRs ?? availRs ?? root;
 
   const hotels = collectHotelRows(rs, Boolean(searchRs));
-  const max = Math.min(Math.max(options?.max ?? 5, 1), 5);
+  const max = Math.min(Math.max(options?.max ?? 5, 1), 10);
   const minRating = options?.minSabreRating ?? 4;
 
   const out: SabreDiscoverHotel[] = [];

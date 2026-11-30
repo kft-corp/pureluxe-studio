@@ -136,6 +136,99 @@ export async function findKbItineraryById(
   return data as KbItinerary | null;
 }
 
+/** Template by country + title (case-insensitive, trimmed); includes inactive. */
+export async function findKbItineraryByCountryAndTitle(
+  countryId: string,
+  title: string,
+): Promise<KbItinerary | null> {
+  const trimmed = title.trim();
+  if (!trimmed) return null;
+
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_itineraries")
+      .select("*")
+      .eq("country_id", countryId)
+      .ilike("title", trimmed)
+      .order("active", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbItinerary | null;
+}
+
+export type UpsertKbItineraryInput = {
+  country_id: string;
+  title: string;
+  destination_summary?: string | null;
+  duration_nights?: number | null;
+  suits?: string | null;
+  is_default_first_trip?: boolean;
+  seasonal_notes?: string | null;
+  kb_tier?: KbItinerary["kb_tier"];
+  client_ready?: boolean;
+  active?: boolean;
+  sort_order?: number;
+};
+
+/** Upsert template by country + title. Present-only on update. */
+export async function upsertKbItinerary(
+  input: UpsertKbItineraryInput,
+): Promise<KbItinerary> {
+  const title = input.title.trim();
+  const existing = await findKbItineraryByCountryAndTitle(
+    input.country_id,
+    title,
+  );
+
+  const { country_id, ...rest } = input;
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries({ ...rest, title })) {
+    if (value !== undefined) patch[key] = value;
+  }
+
+  const supabase = getServiceClient();
+
+  if (!existing) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_itineraries")
+        .insert({
+          kb_tier: "kb_scraped",
+          provenance: "kb",
+          client_ready: false,
+          active: true,
+          sort_order: 0,
+          is_default_first_trip: false,
+          ...patch,
+          country_id,
+        })
+        .select("*")
+        .single(),
+    );
+    if (error) throw dbQueryError(error);
+    return data as KbItinerary;
+  }
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_itineraries")
+      .update(patch)
+      .eq("id", existing.id)
+      .select("*")
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as KbItinerary;
+}
+
 /** Day items for a template, ordered for copy into trip_itinerary_days. */
 export async function listKbItineraryItems(
   itineraryId: string,

@@ -201,6 +201,33 @@ export async function findActiveKbEntityByIdentity(input: {
 }
 
 /**
+ * Entity by frozen Excel external_key (case-insensitive). Includes inactive.
+ */
+export async function findKbEntityByExternalKey(
+  externalKey: string,
+): Promise<KbEntity | null> {
+  const key = externalKey.trim().toLowerCase();
+  if (!key) return null;
+
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_entities")
+      .select("*")
+      .eq("external_key", key)
+      .limit(1)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbEntity | null;
+}
+
+/**
  * List / filter entities for resolve and GET /entities.
  * Country-only without city_id requires `q` (typeahead). Without `q`, returns
  * [] so callers cannot accidentally dump every hotel in a country (§3.1).
@@ -322,6 +349,8 @@ export type InsertKbEntityInput = {
   client_ready?: boolean;
   placeholder?: boolean;
   not_yet_open?: boolean;
+  external_key?: string | null;
+  aliases?: string[];
   external_ids?: Record<string, unknown>;
   legacy_notes?: string | null;
   active?: boolean;
@@ -365,6 +394,8 @@ export async function insertKbEntity(
         client_ready: input.client_ready ?? false,
         placeholder: input.placeholder ?? false,
         not_yet_open: input.not_yet_open ?? false,
+        external_key: input.external_key?.trim().toLowerCase() || null,
+        aliases: input.aliases ?? [],
         external_ids: input.external_ids ?? {},
         legacy_notes: input.legacy_notes ?? null,
         active: input.active ?? true,
@@ -406,6 +437,8 @@ export type UpdateKbEntityInput = {
   client_ready?: boolean;
   placeholder?: boolean;
   not_yet_open?: boolean;
+  external_key?: string | null;
+  aliases?: string[];
   external_ids?: Record<string, unknown>;
   legacy_notes?: string | null;
   active?: boolean;
@@ -422,7 +455,13 @@ export async function updateKbEntity(
 
   for (const [key, value] of Object.entries(rest)) {
     if (value !== undefined) {
-      patch[key] = key === "name" && typeof value === "string" ? value.trim() : value;
+      if (key === "name" && typeof value === "string") {
+        patch[key] = value.trim();
+      } else if (key === "external_key" && typeof value === "string") {
+        patch[key] = value.trim().toLowerCase() || null;
+      } else {
+        patch[key] = value;
+      }
     }
   }
 

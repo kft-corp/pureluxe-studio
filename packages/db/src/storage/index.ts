@@ -7,6 +7,13 @@ export {
   type SignedUpload,
 } from "./client-documents";
 export {
+  buildImportWorkbookPath,
+  downloadImportWorkbook,
+  IMPORT_WORKBOOK_MAX_BYTES,
+  IMPORT_WORKBOOKS_BUCKET,
+  uploadImportWorkbook,
+} from "./import-workbooks";
+export {
   buildTripDocumentPath,
   createTripDocumentDownloadUrl,
   TRIP_DOCUMENTS_BUCKET,

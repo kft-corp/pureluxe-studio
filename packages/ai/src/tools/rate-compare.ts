@@ -159,6 +159,33 @@ export type RateCompareHotel = {
   /** One line when status is not ok (alternatives or paste a quote). */
   note: string | null;
   alternatives: string[];
+  /**
+   * Why this hotel has no rooms — sold-out vs timeout vs unmapped, etc.
+   * Speak in plain advisor language; never invent prices or name suppliers.
+   */
+  empty_reason?:
+    | "no_inventory"
+    | "timeout"
+    | "auth"
+    | "unavailable"
+    | "bad_hotel"
+    | "unmapped"
+    | "occupancy"
+    | "restricted"
+    | "negotiated_empty"
+    | "preferred_no_rates"
+    | "other"
+    | null;
+  /**
+   * Verified nearby stay windows (same night count) after sold-out.
+   * Suggestion only — trip stay dates are unchanged until the advisor asks.
+   */
+  nearby_dates?: Array<{
+    check_in: string;
+    check_out: string;
+    from_cost: number | null;
+    currency: string | null;
+  }>;
 };
 
 export type RateCompareCard = {

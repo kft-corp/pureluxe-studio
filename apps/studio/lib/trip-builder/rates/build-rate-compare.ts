@@ -1497,6 +1497,8 @@ function hotelRow(
       suggest_to_client: null,
       note: outcome.note,
       alternatives: outcome.alternatives,
+      empty_reason: outcome.empty_reason ?? null,
+      nearby_dates: outcome.nearby_dates ?? [],
     };
   }
 

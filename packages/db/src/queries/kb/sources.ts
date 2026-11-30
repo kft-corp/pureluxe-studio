@@ -44,6 +44,45 @@ export async function findKbSourceById(
   return data as KbSource | null;
 }
 
+/** Active source by exact name (case-insensitive). */
+export async function findKbSourceByName(
+  name: string,
+): Promise<KbSource | null> {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_sources")
+      .select("*")
+      .eq("active", true)
+      .ilike("name", trimmed)
+      .limit(1)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbSource | null;
+}
+
+/** Resolve or create a named source (Excel import default: excel_import). */
+export async function resolveOrCreateKbSourceByName(
+  name: string,
+): Promise<KbSource> {
+  const existing = await findKbSourceByName(name);
+  if (existing) return existing;
+  return insertKbSource({
+    name,
+    source_type: "other",
+    fetch_method: "excel_import",
+  });
+}
+
 export type InsertKbSourceInput = {
   name: string;
   source_type?: KbSourceType;

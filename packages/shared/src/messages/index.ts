@@ -4,14 +4,24 @@ import { bookingMessages } from "./bookings";
 import { clientMessages } from "./clients";
 import { commonMessages } from "./common";
 import { dbMessages } from "./db";
+import { hotelMessages } from "./hotels";
+import { importMessages } from "./imports";
 import {
+  RATE_SHOP_DRAFT_HOURS,
+  RATE_SHOP_DRAFT_MS,
   RATE_SHOP_FRESH_HOURS,
   RATE_SHOP_FRESH_MS,
   RATE_SHOP_MATCH_WITHIN_HOURS,
+  RATE_SHOP_SEND_FRESH_HOURS,
+  RATE_SHOP_SEND_FRESH_MS,
+  isRateShopFreshForSend,
+  isRateShopOpenForDraft,
   rateMessages,
+  rateShopAgeMs,
   rateSourceLabel,
   roomCountAskForParty,
 } from "./rates";
+import { ratesAdminMessages } from "./rates-admin";
 import { teamMessages } from "./team";
 import { tripMessages } from "./trips";
 
@@ -22,12 +32,15 @@ export const messages = {
     ...accountMessages.success,
     ...bookingMessages.success,
     ...clientMessages.success,
+    ...hotelMessages.success,
+    ...importMessages.success,
     ...rateMessages.success,
     ...teamMessages.success,
     ...tripMessages.success,
   },
   warn: {
     ...authMessages.warn,
+    ...importMessages.warn,
     ...rateMessages.warn,
   },
   error: {
@@ -36,6 +49,8 @@ export const messages = {
     ...clientMessages.error,
     ...dbMessages.error,
     ...commonMessages.error,
+    ...hotelMessages.error,
+    ...importMessages.error,
     ...rateMessages.error,
     ...teamMessages.error,
     ...tripMessages.error,
@@ -49,10 +64,20 @@ export {
   clientMessages,
   commonMessages,
   dbMessages,
+  hotelMessages,
+  importMessages,
+  RATE_SHOP_DRAFT_HOURS,
+  RATE_SHOP_DRAFT_MS,
   RATE_SHOP_FRESH_HOURS,
   RATE_SHOP_FRESH_MS,
   RATE_SHOP_MATCH_WITHIN_HOURS,
+  RATE_SHOP_SEND_FRESH_HOURS,
+  RATE_SHOP_SEND_FRESH_MS,
+  isRateShopFreshForSend,
+  isRateShopOpenForDraft,
   rateMessages,
+  rateShopAgeMs,
+  ratesAdminMessages,
   rateSourceLabel,
   roomCountAskForParty,
   teamMessages,

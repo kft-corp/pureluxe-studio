@@ -17,6 +17,16 @@ export type PlaceNotes = {
   hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
 };
 
+/** One room still on the open shop — pass rate_ref into quote_add_options. */
+export type OpenRateOffer = {
+  hotel: string;
+  room: string;
+  rate_ref: string;
+  cancellation: string | null;
+  cost_internal: number;
+  currency: string | null;
+};
+
 /** The last rate search on this trip, for follow-up questions. */
 export type RateSnapshot =
   | { status: "none" }
@@ -42,6 +52,8 @@ export type RateSnapshot =
       room_count: number;
       /** Filtered rooms and the hotel rules for these dates. Team cost is advisor-only. */
       notes: string;
+      /** Structured offers with rate_ref for reliable quote_add_options. */
+      offers: OpenRateOffer[];
     };
 
 /** One hotel named in rates_search. */
@@ -213,7 +225,17 @@ export type RatesUsePastedQuoteInput = {
   pasteText: string;
   clientPrice?: number;
   currency?: string;
+  /** Stay city on multi-city trips — attaches the paste to the right leg. */
+  city?: string;
 };
+
+/** quote_add_options outcome for the model (also echoed in summary). */
+export type QuoteAddStatus =
+  | "ok"
+  | "need_markup"
+  | "refreshed_and_added"
+  | "not_found"
+  | "stale_needs_refresh";
 
 /** Result of a trip change. Rule and access errors are thrown as AppErrors. */
 export type TripChange = {
@@ -228,6 +250,8 @@ export type TripChange = {
    * The browser opens it from the stream (same as quote_preview).
    */
   url?: string;
+  /** Structured add outcome — follow this instead of blind-retrying. */
+  add_status?: QuoteAddStatus;
 };
 
 /** The tool call behind a change: its id makes a retry or resume safe. */

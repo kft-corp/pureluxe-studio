@@ -16,6 +16,7 @@ import type {
   KbDestinationAudienceNote,
   KbDestinationFacts,
   KbRegion,
+  KbSearchUom,
   KbTripStyle,
 } from "../../schema";
 
@@ -65,6 +66,337 @@ export async function listActiveKbCountries(input?: {
   }
 
   return (data ?? []) as KbCountry[];
+}
+
+/** Active region by exact name (case-insensitive). */
+export async function findActiveKbRegionByName(
+  name: string,
+): Promise<KbRegion | null> {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_regions")
+      .select("*")
+      .eq("active", true)
+      .ilike("name", trimmed)
+      .limit(1)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbRegion | null;
+}
+
+/** Insert a region (unique lower(name)). */
+export async function insertKbRegion(input: {
+  name: string;
+  sort_order?: number;
+  active?: boolean;
+}): Promise<KbRegion> {
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_regions")
+      .insert({
+        name: input.name.trim(),
+        sort_order: input.sort_order ?? 0,
+        active: input.active ?? true,
+      })
+      .select("*")
+      .single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbRegion;
+}
+
+/**
+ * Ensure region exists by name. Creates "Unknown" when blank after caller default.
+ */
+export async function upsertKbRegionByName(name: string): Promise<KbRegion> {
+  const existing = await findActiveKbRegionByName(name);
+  if (existing) return existing;
+  return insertKbRegion({ name });
+}
+
+/** Insert country (unique country_code). */
+export async function insertKbCountry(input: {
+  country_code: string;
+  name: string;
+  region_id?: string | null;
+  active?: boolean;
+}): Promise<KbCountry> {
+  const code = normalizeCountryCode(input.country_code);
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_countries")
+      .insert({
+        country_code: code,
+        name: input.name.trim(),
+        region_id: input.region_id ?? null,
+        active: input.active ?? true,
+      })
+      .select("*")
+      .single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbCountry;
+}
+
+/**
+ * Upsert country by ISO-2 code. Updates name / region_id when provided.
+ */
+export async function upsertKbCountryByCode(input: {
+  country_code: string;
+  name: string;
+  region_id?: string | null;
+}): Promise<KbCountry> {
+  const existing = await findActiveKbCountryByCode(input.country_code);
+  if (!existing) {
+    return insertKbCountry(input);
+  }
+
+  const patch: Record<string, unknown> = {};
+  const name = input.name.trim();
+  if (name && name !== existing.name) patch.name = name;
+  if (
+    input.region_id !== undefined &&
+    input.region_id !== existing.region_id
+  ) {
+    patch.region_id = input.region_id;
+  }
+
+  if (Object.keys(patch).length === 0) return existing;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_countries")
+      .update(patch)
+      .eq("id", existing.id)
+      .select("*")
+      .single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbCountry;
+}
+
+/** Insert city under a country (unique country_id + lower(name)). */
+export async function insertKbCity(input: {
+  country_id: string;
+  name: string;
+  destination_profile_id?: string | null;
+  active?: boolean;
+}): Promise<KbCity> {
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_cities")
+      .insert({
+        country_id: input.country_id,
+        name: input.name.trim(),
+        destination_profile_id: input.destination_profile_id ?? null,
+        active: input.active ?? true,
+      })
+      .select("*")
+      .single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbCity;
+}
+
+/**
+ * Upsert city by country + name. Soft-sets destination_profile_id when empty.
+ */
+export async function upsertKbCityByCountryAndName(input: {
+  country_id: string;
+  name: string;
+  destination_profile_id?: string | null;
+}): Promise<KbCity> {
+  const existing = await findActiveKbCityByCountryAndName(
+    input.country_id,
+    input.name,
+  );
+  if (!existing) {
+    return insertKbCity(input);
+  }
+
+  if (
+    input.destination_profile_id &&
+    !existing.destination_profile_id
+  ) {
+    const supabase = getServiceClient();
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_cities")
+        .update({ destination_profile_id: input.destination_profile_id })
+        .eq("id", existing.id)
+        .select("*")
+        .single(),
+    );
+    if (error) {
+      throw dbQueryError(error);
+    }
+    return data as KbCity;
+  }
+
+  return existing;
+}
+
+export type UpdateKbCityGeoInput = {
+  id: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  default_search_radius?: number | null;
+  default_search_uom?: KbSearchUom | null;
+  preferred_airport_id?: string | null;
+  destination_profile_id?: string | null;
+  active?: boolean;
+};
+
+/** Present-only patch for Cities import geo / profile / preferred airport. */
+export async function updateKbCityGeo(
+  input: UpdateKbCityGeoInput,
+): Promise<KbCity> {
+  const { id, ...rest } = input;
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rest)) {
+    if (value !== undefined) patch[key] = value;
+  }
+
+  const supabase = getServiceClient();
+
+  if (Object.keys(patch).length === 0) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase.from("kb_cities").select("*").eq("id", id).maybeSingle(),
+    );
+    if (error) throw dbQueryError(error);
+    if (!data) throw dbQueryError(new Error("City not found for geo update."));
+    return data as KbCity;
+  }
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase.from("kb_cities").update(patch).eq("id", id).select("*").single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbCity;
+}
+
+function normalizeIata(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+/** Airport by IATA (includes inactive). */
+export async function findKbAirportByIata(
+  iataCode: string,
+): Promise<KbAirport | null> {
+  const code = normalizeIata(iataCode);
+  if (!/^[A-Z]{3}$/.test(code)) return null;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_airports")
+      .select("*")
+      .eq("iata_code", code)
+      .limit(1)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbAirport | null;
+}
+
+export type UpsertKbAirportInput = {
+  iata_code: string;
+  name: string;
+  city_id?: string | null;
+  country_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  active?: boolean;
+};
+
+/** Upsert airport by IATA code. */
+export async function upsertKbAirportByIata(
+  input: UpsertKbAirportInput,
+): Promise<{ airport: KbAirport; created: boolean }> {
+  const code = normalizeIata(input.iata_code);
+  const existing = await findKbAirportByIata(code);
+  const supabase = getServiceClient();
+
+  if (!existing) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_airports")
+        .insert({
+          iata_code: code,
+          name: input.name.trim(),
+          city_id: input.city_id ?? null,
+          country_id: input.country_id ?? null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          active: input.active ?? true,
+        })
+        .select("*")
+        .single(),
+    );
+    if (error) throw dbQueryError(error);
+    return { airport: data as KbAirport, created: true };
+  }
+
+  const patch: Record<string, unknown> = {
+    name: input.name.trim(),
+  };
+  if (input.city_id !== undefined) patch.city_id = input.city_id;
+  if (input.country_id !== undefined) patch.country_id = input.country_id;
+  if (input.latitude !== undefined) patch.latitude = input.latitude;
+  if (input.longitude !== undefined) patch.longitude = input.longitude;
+  if (input.active !== undefined) patch.active = input.active;
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_airports")
+      .update(patch)
+      .eq("id", existing.id)
+      .select("*")
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return { airport: data as KbAirport, created: false };
 }
 
 /** Active region by id. */
@@ -332,6 +664,32 @@ export async function findActiveKbVisaRule(
   return data as KbCountryVisaRule | null;
 }
 
+/** Visa rule for country + passport including inactive (import identity). */
+export async function findKbCountryVisaRule(
+  countryId: string,
+  passportCountryCode: string,
+): Promise<KbCountryVisaRule | null> {
+  const passport = normalizeCountryCode(passportCountryCode);
+  if (!/^[A-Z]{2}$/.test(passport)) return null;
+
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_country_visa_rules")
+      .select("*")
+      .eq("country_id", countryId)
+      .eq("passport_country_code", passport)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbCountryVisaRule | null;
+}
+
 /** City destination facts (1:1). */
 export async function findKbDestinationFacts(
   cityId: string,
@@ -525,4 +883,283 @@ export async function upsertKbVisaRule(
   }
 
   return data as KbCountryVisaRule;
+}
+
+/** Keep only keys whose value is not undefined (present_only patch). */
+function definedPatch(
+  source: Record<string, unknown>,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value !== undefined) patch[key] = value;
+  }
+  return patch;
+}
+
+export type UpsertKbCountryFactsInput = {
+  country_id: string;
+  currency_code?: string | null;
+  currency_notes?: string | null;
+  best_season?: string | null;
+  safety_notes?: string | null;
+  general_notes?: string | null;
+  getting_there?: string | null;
+  getting_around?: string | null;
+  etiquette_notes?: string | null;
+  dining_notes?: string | null;
+  pitfalls?: string | null;
+  ideal_trip_length?: string | null;
+  kb_tier?: KbCountryFacts["kb_tier"];
+  /** Untouched on update when undefined; null on insert. Needs author id (DB check). */
+  advisor_take?: string | null;
+  advisor_take_updated_by_id?: string | null;
+};
+
+/**
+ * Upsert country facts (1:1 on country_id). Present-only on update;
+ * insert defaults kb_tier=kb_scraped, provenance=kb.
+ */
+export async function upsertKbCountryFacts(
+  input: UpsertKbCountryFactsInput,
+): Promise<KbCountryFacts> {
+  const existing = await findKbCountryFacts(input.country_id);
+  const { country_id, ...rest } = input;
+  const patch = definedPatch(rest);
+
+  if (patch.advisor_take != null) {
+    patch.advisor_take_updated_at = new Date().toISOString();
+  }
+
+  const supabase = getServiceClient();
+
+  if (!existing) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_country_facts")
+        .insert({
+          kb_tier: "kb_scraped",
+          provenance: "kb",
+          advisor_take: null,
+          ...patch,
+          country_id,
+        })
+        .select("*")
+        .single(),
+    );
+    if (error) throw dbQueryError(error);
+    return data as KbCountryFacts;
+  }
+
+  if (Object.keys(patch).length === 0) return existing;
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_country_facts")
+      .update(patch)
+      .eq("country_id", country_id)
+      .select("*")
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as KbCountryFacts;
+}
+
+export type FindKbCountrySeasonWindowInput = {
+  country_id: string;
+  season_key?: string | null;
+  label: string;
+};
+
+/**
+ * Season window by (country_id, season_key) when season_key is set;
+ * otherwise country_id + case-insensitive label. Includes inactive rows.
+ */
+export async function findKbCountrySeasonWindow(
+  input: FindKbCountrySeasonWindowInput,
+): Promise<KbCountrySeasonWindow | null> {
+  const seasonKey = input.season_key?.trim();
+  const label = input.label.trim();
+  if (!seasonKey && !label) return null;
+
+  const supabase = getServiceClient();
+
+  let query = supabase
+    .from("kb_country_season_windows")
+    .select("*")
+    .eq("country_id", input.country_id);
+
+  query = seasonKey
+    ? query.eq("season_key", seasonKey)
+    : query.ilike("label", label);
+
+  const { data, error } = await runSupabaseQuery(() =>
+    query.limit(1).maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbCountrySeasonWindow | null;
+}
+
+export type UpsertKbCountrySeasonWindowInput = {
+  country_id: string;
+  season_key?: string | null;
+  label: string;
+  months_label?: string | null;
+  month_from?: number | null;
+  month_to?: number | null;
+  day_from?: number | null;
+  day_to?: number | null;
+  climate_notes?: string | null;
+  best_for?: string | null;
+  watch_outs?: string | null;
+  demand_level?: KbCountrySeasonWindow["demand_level"];
+  book_ahead_notes?: string | null;
+  sort_order?: number;
+  kb_tier?: KbCountrySeasonWindow["kb_tier"];
+  active?: boolean;
+};
+
+/** Upsert one season window: update when found by key/label, else insert. */
+export async function upsertKbCountrySeasonWindow(
+  input: UpsertKbCountrySeasonWindowInput,
+): Promise<KbCountrySeasonWindow> {
+  const label = input.label.trim();
+  const seasonKey = input.season_key?.trim() || null;
+  const existing = await findKbCountrySeasonWindow({
+    country_id: input.country_id,
+    season_key: seasonKey,
+    label,
+  });
+
+  const { country_id, ...rest } = input;
+  const patch = definedPatch({
+    ...rest,
+    label,
+    season_key: input.season_key === undefined ? undefined : seasonKey,
+  });
+  const supabase = getServiceClient();
+
+  if (!existing) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_country_season_windows")
+        .insert({
+          sort_order: 0,
+          kb_tier: "kb_scraped",
+          provenance: "kb",
+          active: true,
+          ...patch,
+          country_id,
+        })
+        .select("*")
+        .single(),
+    );
+    if (error) throw dbQueryError(error);
+    return data as KbCountrySeasonWindow;
+  }
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_country_season_windows")
+      .update(patch)
+      .eq("id", existing.id)
+      .select("*")
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as KbCountrySeasonWindow;
+}
+
+export type UpsertKbDestinationFactsInput = {
+  city_id: string;
+  vibe?: string | null;
+  ideal_length_of_stay?: string | null;
+  best_for?: string | null;
+  best_time_to_visit?: string | null;
+  staff_notes?: string | null;
+  kb_tier?: KbDestinationFacts["kb_tier"];
+};
+
+/** Upsert city destination facts (1:1 on city_id). Present-only on update. */
+export async function upsertKbDestinationFacts(
+  input: UpsertKbDestinationFactsInput,
+): Promise<KbDestinationFacts> {
+  const existing = await findKbDestinationFacts(input.city_id);
+  const { city_id, ...rest } = input;
+  const patch = definedPatch(rest);
+  const supabase = getServiceClient();
+
+  if (!existing) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_destination_facts")
+        .insert({
+          kb_tier: "kb_scraped",
+          provenance: "kb",
+          ...patch,
+          city_id,
+        })
+        .select("*")
+        .single(),
+    );
+    if (error) throw dbQueryError(error);
+    return data as KbDestinationFacts;
+  }
+
+  if (Object.keys(patch).length === 0) return existing;
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_destination_facts")
+      .update(patch)
+      .eq("city_id", city_id)
+      .select("*")
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as KbDestinationFacts;
+}
+
+export type UpsertKbDestinationAudienceNoteInput = {
+  city_id: string;
+  trip_style: KbTripStyle;
+  note: string;
+  kb_tier?: KbDestinationAudienceNote["kb_tier"];
+  active?: boolean;
+};
+
+/**
+ * Upsert audience note on (city_id, trip_style). Omitted kb_tier / active
+ * keep existing values on update and DB defaults on insert.
+ */
+export async function upsertKbDestinationAudienceNote(
+  input: UpsertKbDestinationAudienceNoteInput,
+): Promise<KbDestinationAudienceNote> {
+  const supabase = getServiceClient();
+
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_destination_audience_notes")
+      .upsert(
+        definedPatch({
+          city_id: input.city_id,
+          trip_style: input.trip_style,
+          note: input.note.trim(),
+          kb_tier: input.kb_tier,
+          active: input.active,
+        }),
+        { onConflict: "city_id,trip_style" },
+      )
+      .select("*")
+      .single(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return data as KbDestinationAudienceNote;
 }

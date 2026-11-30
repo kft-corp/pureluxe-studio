@@ -1,4 +1,4 @@
-import { getCurrencyName } from "@pureluxe/shared";
+import { getCurrencyName, rateMessages } from "@pureluxe/shared";
 
 import { normRoomKey } from "@/lib/rates/room-match";
 
@@ -140,9 +140,10 @@ export function optionsQuoteFromTrip(
 ): OptionsQuoteDocument {
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
   const quoted = roomsForOptionsQuote(detail);
-  const blocks = stays
-    .map((stay) => stayBlock(stay, quoted.filter((row) => row.leg_id === stay.leg_id)))
-    .filter((stay) => stay.hotels.length > 0);
+  // Keep every stay — unpriced cities show as "Pricing to follow" (partial quote).
+  const blocks = stays.map((stay) =>
+    stayBlock(stay, quoted.filter((row) => row.leg_id === stay.leg_id)),
+  );
   const guests = guestLine(detail);
   const preparedFor = detail.client?.display_name?.trim() || guests;
   return {
@@ -165,6 +166,39 @@ function sameClientText(left: string, right: string): boolean {
   return Boolean(a) && a === b;
 }
 
+function pendingPricingHotel(stay: TripStaySnapshot): OptionsQuoteHotel {
+  const hotelName = stay.property_name?.trim() || "Hotel to confirm";
+  return {
+    name: hotelName,
+    city: stay.city.trim(),
+    propertyId: stay.property_id,
+    arrival: [],
+    transfers: [],
+    shared: [rateMessages.error.pricingPending],
+    rooms: [
+      {
+        id: `pending:${stay.leg_id}`,
+        name: "Pricing to follow",
+        chips: null,
+        detail: null,
+        price: "To be confirmed",
+        currency: null,
+        sleeps: null,
+        party: null,
+        segments: null,
+        inclusions: [],
+        cancellation: null,
+        payment: null,
+        terms: null,
+        note: rateMessages.error.pricingPending,
+        contractId: null,
+        season: null,
+        extras: [],
+      },
+    ],
+  };
+}
+
 function stayBlock(stay: TripStaySnapshot, rows: TripRateSnapshot[]): OptionsQuoteStay {
   const byHotel = new Map<string, TripRateSnapshot[]>();
   for (const row of rows) {
@@ -176,22 +210,35 @@ function stayBlock(stay: TripStaySnapshot, rows: TripRateSnapshot[]): OptionsQuo
   const checkIn = stay.check_in;
   const checkOut = stay.check_out;
   const occupancy = stayPartyLabel(stay);
-  const hotels = [...byHotel.entries()].map(([name, hotelRows]) => ({
-    name,
-    city: stay.city.trim(),
-    propertyId: hotelRows.find((row) => row.property_id)?.property_id ?? stay.property_id,
-    arrival: [] as string[],
-    transfers: [] as string[],
-    shared: [] as string[],
-    rooms: disambiguateDuplicateRoomNames(
-      hotelRows.map((row) => roomLine(row, stay)),
-      hotelRows,
-    ),
-  }));
-  const hotelLabel = hotels.length === 1 ? "one hotel" : `${hotels.length} hotels`;
+  const hotels =
+    byHotel.size > 0
+      ? [...byHotel.entries()].map(([name, hotelRows]) => ({
+          name,
+          city: stay.city.trim(),
+          propertyId:
+            hotelRows.find((row) => row.property_id)?.property_id ?? stay.property_id,
+          arrival: [] as string[],
+          transfers: [] as string[],
+          shared: [] as string[],
+          rooms: disambiguateDuplicateRoomNames(
+            hotelRows.map((row) => roomLine(row, stay)),
+            hotelRows,
+          ),
+        }))
+      : [pendingPricingHotel(stay)];
+  const pending = byHotel.size === 0;
+  const hotelLabel = pending
+    ? "pricing pending"
+    : hotels.length === 1
+      ? "one hotel"
+      : `${hotels.length} hotels`;
   // Quote rows are rate options, not physical room units (units live under Occupancy).
   const optionCount = hotels.reduce((sum, hotel) => sum + hotel.rooms.length, 0);
-  const optionLabel = optionCount === 1 ? "one option" : `${optionCount} options`;
+  const optionLabel = pending
+    ? "pricing to follow"
+    : optionCount === 1
+      ? "one option"
+      : `${optionCount} options`;
   const when = [formatDate(checkIn), formatDate(checkOut)].filter(Boolean).join(" - ");
   return {
     city: stay.city.trim() || "Stay",

@@ -11,6 +11,8 @@ export const STUDIO_MODULES = [
   "payments",
   "team",
   "settings",
+  /** Atlas KB + import center (knowledge.read / knowledge.write). */
+  "knowledge",
 ] as const;
 
 export type StudioModule = (typeof STUDIO_MODULES)[number];

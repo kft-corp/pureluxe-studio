@@ -17,6 +17,7 @@ import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 
 import { ShellBrandLink } from "./shell-brand-link";
+import { SidebarNavFolder } from "./sidebar-nav-folder";
 import { SidebarUserMenu } from "./sidebar-user-menu";
 import { SidebarNavLink, isNavItemActive } from "./sidebar-nav-link";
 import { useShortcutLabel } from "./use-shortcut-label";
@@ -59,8 +60,11 @@ function NavGroup({
   onNavigate: () => void;
 }) {
   const { title } = section.group;
-  const items = section.items.filter((item) => item.status === "live");
-  if (items.length === 0) return null;
+  const nodes = section.items.filter((node) => {
+    if (node.children.some((child) => child.status === "live")) return true;
+    return node.item.status === "live";
+  });
+  if (nodes.length === 0) return null;
 
   return (
     <div className={cn("mt-6 first:mt-0", quiet && "mt-4 first:mt-0")}>
@@ -70,15 +74,29 @@ function NavGroup({
         </p>
       ) : null}
       <ul className="space-y-1.5">
-        {items.map((item) => (
-          <li key={item.id}>
-            <SidebarNavLink
-              item={item}
-              active={isNavItemActive(pathname, item.href)}
-              compact={compact}
-              quiet={quiet || item.group === "core" || item.group === "bottom"}
-              onNavigate={onNavigate}
-            />
+        {nodes.map((node) => (
+          <li key={node.item.id}>
+            {node.children.length > 0 ? (
+              <SidebarNavFolder
+                item={node.item}
+                childItems={node.children}
+                pathname={pathname}
+                compact={compact}
+                onNavigate={onNavigate}
+              />
+            ) : (
+              <SidebarNavLink
+                item={node.item}
+                active={isNavItemActive(pathname, node.item.href)}
+                compact={compact}
+                quiet={
+                  quiet ||
+                  node.item.group === "core" ||
+                  node.item.group === "bottom"
+                }
+                onNavigate={onNavigate}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -108,7 +126,10 @@ export function SidebarPanel({
   const footerSections = navigation.footer
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => item.status === "live"),
+      items: section.items.filter((node) => {
+        if (node.children.some((child) => child.status === "live")) return true;
+        return node.item.status === "live";
+      }),
     }))
     .filter((section) => section.items.length > 0);
 

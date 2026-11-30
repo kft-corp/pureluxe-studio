@@ -297,6 +297,13 @@ export type KbEntity = {
   client_ready: boolean;
   placeholder: boolean;
   not_yet_open: boolean;
+  /**
+   * Stable Excel upsert key (024). Prefer kebab-case; unique when set.
+   * Same string as properties.external_key when linked for pricing.
+   */
+  external_key: string | null;
+  /** Alternate names for Door B / search match (024). */
+  aliases: string[];
   external_ids: Record<string, unknown>;
   legacy_notes: string | null;
   active: boolean;
@@ -385,9 +392,71 @@ export type KbHotelRoomCategory = {
   room_size: string | null;
   bed_type: string | null;
   room_view: string | null;
+  description: string | null;
+  max_adults: number | null;
+  max_children: number | null;
+  amenities: string[];
+  /** Frozen BTS room key — set on create; never rewritten on name match. */
+  external_key: string | null;
   sort_order: number;
   active: boolean;
   created_at: string;
+  updated_at: string;
+};
+
+/** Row from public.kb_entity_contacts (1:N). Ops only — not client PDF. */
+export type KbEntityContact = {
+  id: string;
+  entity_id: string;
+  title: string | null;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  mobile: string | null;
+  role_tags: string[];
+  source: string | null;
+  kb_tier: KbTier;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type KbEntityMediaKind =
+  | "hero"
+  | "gallery"
+  | "room"
+  | "dining"
+  | "spa";
+
+/** Row from public.kb_entity_media (1:N). */
+export type KbEntityMedia = {
+  id: string;
+  entity_id: string;
+  room_category_id: string | null;
+  kind: KbEntityMediaKind;
+  storage_path: string | null;
+  url: string | null;
+  caption: string | null;
+  sort_order: number;
+  source: string | null;
+  kb_tier: KbTier;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Row from public.kb_hotel_stay_info (1:1). */
+export type KbHotelStayInfo = {
+  entity_id: string;
+  check_in_time: string | null;
+  check_out_time: string | null;
+  min_age: number | null;
+  pets_allowed: boolean | null;
+  smoking_policy: string | null;
+  id_requirements: string | null;
+  couple_policy: string | null;
+  extra_rules: Record<string, unknown>;
+  kb_tier: KbTier;
   updated_at: string;
 };
 
@@ -401,6 +470,78 @@ export type KbHotelConsortia = {
   created_at: string;
   updated_at: string;
 };
+
+export type KbPartnerPerkKey =
+  | "breakfast"
+  | "upgrade"
+  | "resort_credit"
+  | "early_check_in"
+  | "late_checkout"
+  | "other";
+
+/** Row from public.kb_hotel_partner_perks (editorial VIP labels). */
+export type KbHotelPartnerPerk = {
+  id: string;
+  entity_id: string;
+  consortia_id: string | null;
+  perk_key: KbPartnerPerkKey;
+  label: string;
+  notes: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Row from public.kb_amenity_catalog. */
+export type KbAmenityCatalog = {
+  amenity_key: string;
+  label: string;
+  category: string | null;
+  sort_order: number;
+  active: boolean;
+};
+
+export type KbNearbyPoiType =
+  | "airport"
+  | "beach"
+  | "landmark"
+  | "restaurant"
+  | "other";
+
+/** Row from public.kb_nearby_pois. */
+export type KbNearbyPoi = {
+  id: string;
+  entity_id: string | null;
+  city_id: string | null;
+  name: string;
+  poi_type: KbNearbyPoiType;
+  distance_text: string | null;
+  distance_m: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  sort_order: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type KbPropertyReportStatus = "draft" | "published" | "archived";
+
+/** Row from public.kb_property_reports. */
+export type KbPropertyReport = {
+  id: string;
+  entity_id: string;
+  author_id: string | null;
+  title: string;
+  body: string;
+  audience_tags: string[];
+  status: KbPropertyReportStatus;
+  kb_tier: KbTier;
+  created_at: string;
+  updated_at: string;
+};
+
+export type KbFeedbackVisibility = "staff" | "studio" | "client_safe";
 
 /** Row from public.kb_restaurant_details (1:1). price_tier is a label only. */
 export type KbRestaurantDetails = {
@@ -505,6 +646,10 @@ export type KbCustomerFeedback = {
   category_tags: string[];
   advisor_reviewed: boolean;
   used_in_advisor_take: boolean;
+  visibility?: KbFeedbackVisibility;
+  travel_date?: string | null;
+  trip_style?: KbTripStyle | null;
+  category_scores?: Record<string, number>;
   created_at: string;
 };
 

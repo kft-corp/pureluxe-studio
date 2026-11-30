@@ -27,6 +27,13 @@ export type TripChangeResult = {
   undo: boolean;
   /** Nothing needed to change (or the same request already ran). */
   unchanged?: true;
+  /** quote_add_options structured status for the agent. */
+  add_status?:
+    | "ok"
+    | "need_markup"
+    | "refreshed_and_added"
+    | "not_found"
+    | "stale_needs_refresh";
 };
 
 type ChangeOutcome = {
@@ -40,6 +47,7 @@ type ChangeOutcome = {
    */
   undoBefore?: Record<string, unknown> | null;
   undoAfter?: Record<string, unknown> | null;
+  add_status?: TripChangeResult["add_status"];
 };
 
 /**
@@ -57,8 +65,16 @@ export async function withTripChange(
   ]);
   if (done) return { ok: true, summary: String(done.summary ?? ""), undo: false, unchanged: true };
 
-  const { summary, undoable, after, undoBefore, undoAfter } = await change(before);
-  if (!after) return { ok: true, summary, undo: false, unchanged: true };
+  const { summary, undoable, after, undoBefore, undoAfter, add_status } = await change(before);
+  if (!after) {
+    return {
+      ok: true,
+      summary,
+      undo: false,
+      unchanged: true,
+      ...(add_status ? { add_status } : {}),
+    };
+  }
 
   const version = await recordTripChange({
     tripId,
@@ -71,7 +87,12 @@ export async function withTripChange(
     idempotencyKey: context.idempotencyKey,
   });
   context.onChanged?.({ ...after, trip: { ...after.trip, version } });
-  return { ok: true, summary, undo: undoable };
+  return {
+    ok: true,
+    summary,
+    undo: undoable,
+    ...(add_status ? { add_status } : {}),
+  };
 }
 
 /** A change described as the trip it should become. Undo puts the earlier shape back. */

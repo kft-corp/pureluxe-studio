@@ -1,4 +1,4 @@
-import { errorCodeOf, type RateSnapshot } from "@pureluxe/ai";
+import { errorCodeOf, type OpenRateOffer, type RateSnapshot } from "@pureluxe/ai";
 import {
   expireRateSearches,
   findLatestRateSearch,
@@ -12,9 +12,11 @@ import {
 } from "@pureluxe/db";
 import type { NormalizedRateOption, SearchRatesResult } from "@pureluxe/rates";
 import {
-  RATE_SHOP_FRESH_MS,
+  RATE_SHOP_DRAFT_MS,
   RATE_SHOP_MATCH_WITHIN_HOURS,
+  isRateShopOpenForDraft,
   rateMessages,
+  rateShopAgeMs,
   type SearchRatesBody,
 } from "@pureluxe/shared";
 
@@ -104,7 +106,7 @@ export async function saveTripRateSearch(input: {
       adults: search.adults,
       children: search.children,
       rooms: search.rooms,
-      expires_at: new Date(Date.now() + RATE_SHOP_FRESH_MS).toISOString(),
+      expires_at: new Date(Date.now() + RATE_SHOP_DRAFT_MS).toISOString(),
     },
     results: input.options.map((option, rank) => ({
       rank,
@@ -223,7 +225,7 @@ export async function saveMultiHotelRateSearch(input: {
         adults: input.adults,
         children: input.children,
         rooms: input.rooms,
-        expires_at: new Date(Date.now() + RATE_SHOP_FRESH_MS).toISOString(),
+        expires_at: new Date(Date.now() + RATE_SHOP_DRAFT_MS).toISOString(),
       },
       results: results.map((item) => item.row),
     });
@@ -251,13 +253,32 @@ async function readExpiredRateSnapshot(tripId: string): Promise<RateSnapshot> {
   });
   const last = recent[0];
   if (!last) return { status: "none" };
-  const ageMs = Date.now() - new Date(last.event.created_at).getTime();
-  const agedOut = Number.isFinite(ageMs) && ageMs > RATE_SHOP_FRESH_MS;
+  const ageMs = rateShopAgeMs(last.event.created_at);
+  const agedOut = ageMs != null && ageMs > RATE_SHOP_DRAFT_MS;
   return {
     status: "expired",
     searched_at: last.event.created_at,
     message: agedOut ? rateMessages.error.shopExpired : rateMessages.error.shopCleared,
   };
+}
+
+/** Rooms on the open shop with rate_ref for quote_add_options. */
+export function openOffersFromSearch(search: StoredRateSearch): OpenRateOffer[] {
+  return search.results.slice(0, 40).map((row) => ({
+    hotel: row.property_name?.trim() || "Hotel",
+    room: row.room_title?.trim() || "Room",
+    rate_ref: row.id,
+    cancellation: row.cancellation,
+    cost_internal: Number(row.team_cost),
+    currency: row.currency,
+  }));
+}
+
+/** Open shop offers for trip facts / agent context. Empty when the shop is closed. */
+export async function listOpenRateOffers(tripId: string): Promise<OpenRateOffer[]> {
+  const search = await findLatestRateSearch(tripId);
+  if (!search) return [];
+  return openOffersFromSearch(search);
 }
 
 /** The last open search as the agent's rates_get_snapshot result. */
@@ -283,6 +304,7 @@ export async function readRateSnapshot(tripId: string): Promise<RateSnapshot> {
     rooms: search.event.rooms,
     room_count: search.results.length,
     notes: notesOf(search),
+    offers: openOffersFromSearch(search),
   };
 }
 
@@ -294,6 +316,8 @@ export async function loadStoredRateOption(
   result: RateSearchResult;
   legId: string | null;
   destinationText: string | null;
+  /** Shop search time — used to enforce draft freshness on add. */
+  searchedAt: string | null;
 } | null> {
   const result = await findRateSearchResultById(resultId);
   if (!result) return null;
@@ -320,6 +344,7 @@ export async function loadStoredRateOption(
     result,
     legId: search?.event.leg_id ?? null,
     destinationText: search?.event.destination_text ?? null,
+    searchedAt: search?.event.created_at ?? null,
   };
 }
 
@@ -398,19 +423,22 @@ function matchRoomInSearch(
  * (so "add Hilton + Westin" still works after a later one-hotel re-search).
  * Pass excludeResultIds when adding several same-named rooms in one batch so
  * each Twin maps to a different stored rate.
+ * Pass maxAgeMs (draft window) so quote_add never attaches prices past the working session.
  */
 export async function findStoredRateByHotelRoom(
   tripId: string,
   hotel: string,
   room: string,
-  options?: { excludeResultIds?: string[] },
+  options?: { excludeResultIds?: string[]; maxAgeMs?: number },
 ): Promise<{
   option: NormalizedRateOption;
   resultId: string;
   legId: string | null;
   destinationText: string | null;
+  searchedAt: string;
 } | null> {
   const excluded = new Set(options?.excludeResultIds ?? []);
+  const maxAgeMs = options?.maxAgeMs;
   // Open search first, then other recent searches (incl. expired) for multi-hotel adds.
   const latest = await findLatestRateSearch(tripId);
   const recent = await findRecentRateSearchesForTrip(tripId, {
@@ -422,10 +450,30 @@ export async function findStoredRateByHotelRoom(
     : recent;
 
   for (const search of searches) {
+    if (maxAgeMs != null) {
+      const age = rateShopAgeMs(search.event.created_at);
+      if (age == null || age > maxAgeMs) continue;
+    }
     const matched = matchRoomInSearch(search, hotel, room, excluded);
-    if (matched) return matched;
+    if (matched) {
+      return { ...matched, searchedAt: search.event.created_at };
+    }
   }
   return null;
+}
+
+/**
+ * True when a recent shop exists but is past the draft window (advisor should refresh).
+ * Used by quote_add soft prompts — distinct from "never searched".
+ */
+export async function hasAgedOutRateShop(tripId: string): Promise<boolean> {
+  const recent = await findRecentRateSearchesForTrip(tripId, {
+    withinHours: RATE_SHOP_MATCH_WITHIN_HOURS,
+    limit: 1,
+  });
+  const last = recent[0];
+  if (!last) return false;
+  return !isRateShopOpenForDraft(last.event.created_at);
 }
 
 /**

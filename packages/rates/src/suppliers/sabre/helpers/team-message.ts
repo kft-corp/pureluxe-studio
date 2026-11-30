@@ -1,7 +1,10 @@
 import { rateMessages } from "@pureluxe/shared";
 
 import type { RateSourceCode } from "../../../types";
-import type { SabreApplicationResult } from "./application-results";
+import {
+  isNoInventoryResult,
+  type SabreApplicationResult,
+} from "./application-results";
 import type { SabreErrorKind } from "./classify-error";
 import { asArray, asRecord, asString } from "./json";
 
@@ -51,17 +54,67 @@ export function sabreErrorTeamMessage(
   }
 }
 
+/** Why Sabre returned an empty shop — for adapter message + Studio empty_reason. */
+export type SabreEmptyKind =
+  | "no_inventory"
+  | "bad_hotel_code"
+  | "negotiated_empty"
+  | "restricted"
+  | "other";
+
+/** True when Sabre signals restricted / closed / not bookable for the stay. */
+export function isRestrictedPropertyResult(
+  app: SabreApplicationResult | null | undefined,
+): boolean {
+  if (!app) return false;
+  const blob = `${app.code ?? ""} ${app.message ?? ""}`.toLowerCase();
+  return /restrict|closed|not.?bookable|property.?not.?available|hotel.?closed|not.?accept|inactive.?property|property.?inactive/.test(
+    blob,
+  );
+}
+
+/**
+ * Classify empty Avail/Details (no throw) from Sabre ApplicationResults.
+ * Advisor copy never invents prices; never names the supplier brand.
+ */
+export function classifySabreEmpty(
+  source: GdsSource,
+  app: SabreApplicationResult | null | undefined,
+): { kind: SabreEmptyKind; message: string } {
+  if (isBadHotelCodeResult(app)) {
+    return { kind: "bad_hotel_code", message: rateMessages.error.sabreBadHotelCode };
+  }
+  if (isRestrictedPropertyResult(app)) {
+    return {
+      kind: "restricted",
+      message: rateMessages.error.sabrePropertyRestricted,
+    };
+  }
+  if (isNoInventoryResult(app)) {
+    return {
+      kind: "no_inventory",
+      message: rateMessages.error.sabreNoAvailability,
+    };
+  }
+  if (source === "gds_negotiated") {
+    return {
+      kind: "negotiated_empty",
+      message: rateMessages.error.sabreNoNegotiatedAvailability,
+    };
+  }
+  // Empty public shop with no clear code — treat as no inventory (most common).
+  return {
+    kind: "no_inventory",
+    message: rateMessages.error.sabreNoAvailability,
+  };
+}
+
 /** Empty Avail/Details with no throw — pick inventory vs bad-code vs negotiated copy. */
 export function sabreEmptyTeamMessage(
   source: GdsSource,
   app: SabreApplicationResult | null | undefined,
 ): string {
-  if (isBadHotelCodeResult(app)) {
-    return rateMessages.error.sabreBadHotelCode;
-  }
-  return source === "gds_negotiated"
-    ? rateMessages.error.sabreNoNegotiatedAvailability
-    : rateMessages.error.sabreNoAvailability;
+  return classifySabreEmpty(source, app).message;
 }
 
 function collectAppTexts(response: unknown): string[] {

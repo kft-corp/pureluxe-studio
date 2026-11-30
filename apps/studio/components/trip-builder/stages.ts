@@ -174,7 +174,23 @@ export function resolveNextStep(detail: TripDetail | null): string {
   if (!tripDatesReady(detail)) return "Set the trip dates";
   if (!legsConfirmed(detail)) return "Add places or search rates";
   // Stage 3c/3d: rates and quote options can exist before every stay has a hotel.
-  if (quoteOptionsPriced(detail)) return fromStatus();
+  if (quoteOptionsPriced(detail)) {
+    const stays = tripStays(detail);
+    const pendingCities = stays
+      .filter(
+        (stay) =>
+          !detail.rates.candidates.some(
+            (rate) => rate.leg_id === stay.leg_id && rate.sell_amount != null,
+          ),
+      )
+      .map((stay) => stay.city.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    if (pendingCities.length > 0 && stays.length > 1) {
+      return `Paste quote or price ${pendingCities.join(" / ")} (partial quote ok)`;
+    }
+    return fromStatus();
+  }
   if (quoteOptionsNeedPrice(detail)) return "Set sell prices on the quote";
   if (!staysComplete(detail)) return "Suggest hotels and search rates";
   return "Add rooms to the options quote";

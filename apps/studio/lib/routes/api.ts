@@ -90,4 +90,25 @@ export const apiRoutes = {
     roles: "/api/team/roles",
     role: (roleSlug: string) => `/api/team/roles/${roleSlug}`,
   },
+  imports: {
+    root: "/api/imports",
+    byId: (batchId: string) => `/api/imports/${batchId}`,
+    dryRun: (batchId: string) => `/api/imports/${batchId}/dry-run`,
+    apply: (batchId: string) => `/api/imports/${batchId}/apply`,
+    template: (kind: "atlas_kb" | "rates") =>
+      `/api/imports/templates/${kind}`,
+  },
+  hotels: {
+    root: "/api/hotels",
+    byId: (hotelId: string) => `/api/hotels/${hotelId}`,
+    property: (hotelId: string) => `/api/hotels/${hotelId}/property`,
+  },
+  rates: {
+    properties: "/api/rates/properties",
+    property: (propertyId: string) => `/api/rates/properties/${propertyId}`,
+    contract: (contractId: string) => `/api/rates/contracts/${contractId}`,
+    contractedRate: (rateId: string) => `/api/rates/contracted-rates/${rateId}`,
+    supplierCodes: (propertyId: string) =>
+      `/api/rates/properties/${propertyId}/supplier-codes`,
+  },
 } as const;

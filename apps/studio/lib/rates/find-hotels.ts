@@ -17,6 +17,8 @@ import {
 } from "@pureluxe/db";
 import { rateMessages } from "@pureluxe/shared";
 
+import { filterShoppablePropertyIds } from "@/lib/rates/property-shoppable";
+
 import {
   type FindHotelsInput,
   type FindHotelsResult,
@@ -198,12 +200,68 @@ async function attachExperiences(
   }
 }
 
-/** Contracted → Preferred (Atlas) → Open GDS, then guide quality. */
+/** True when Rate Layer / contract / live code can price this hit. */
+function isShoppableHit(hotel: FoundHotel): boolean {
+  if (hotel.contracted) return true;
+  if (hotel.source === "open_gds" && hotel.sabre_hotel_code?.trim()) return true;
+  return false;
+}
+
+/**
+ * Shoppable Rate Layer → other shoppable → Preferred (Atlas) → Open without code,
+ * then guide quality.
+ */
 function sourceRank(hotel: FoundHotel): number {
-  if (hotel.contracted || hotel.source === "rate_layer") return 3;
+  if (isShoppableHit(hotel) && hotel.source === "rate_layer") return 4;
+  if (isShoppableHit(hotel)) return 3;
   if (hotel.source === "atlas") return 2;
   if (hotel.source === "open_gds") return 1;
   return 0;
+}
+
+/**
+ * Mark real shoppability (live code and/or active contract). Rate Layer membership
+ * alone is not enough — guide-only linked rows become Preferred.
+ */
+async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> {
+  if (hotels.length === 0) return hotels;
+  const propertyIds = hotels
+    .map((hotel) => hotel.property_id?.trim())
+    .filter((id): id is string => Boolean(id));
+  const shoppableIds = await filterShoppablePropertyIds(propertyIds);
+
+  return hotels.map((hotel) => {
+    if (hotel.source === "open_gds") {
+      const shoppable = Boolean(hotel.sabre_hotel_code?.trim());
+      return { ...hotel, contracted: shoppable };
+    }
+    const shoppable = Boolean(
+      hotel.property_id && shoppableIds.has(hotel.property_id),
+    );
+    return {
+      ...hotel,
+      contracted: shoppable,
+      badge: shoppable ? ("Contracted" as const) : ("Preferred" as const),
+    };
+  });
+}
+
+/**
+ * Keep shortlist size, but guarantee at least one shoppable pick when the pool has any
+ * (multi-city: each stay should get a priceable option when one exists).
+ */
+function ensureShoppableInShortlist(
+  hotels: FoundHotel[],
+  limit: number,
+  party?: HotelSuggestParty | null,
+): FoundHotel[] {
+  const sorted = sortByGuideQuality(hotels, party);
+  if (sorted.length <= limit) return sorted;
+  const cut = sorted.slice(0, limit);
+  if (cut.some(isShoppableHit) || !sorted.some(isShoppableHit)) return cut;
+  const firstShoppable = sorted.find(isShoppableHit);
+  if (!firstShoppable) return cut;
+  return [...cut.slice(0, Math.max(0, limit - 1)), firstShoppable];
 }
 
 /** Re-order shortlist using guide average + matrix fit (party-weighted). */
@@ -391,7 +449,9 @@ async function mergeAtlasFill(
   /** False keeps Rate Layer / price-band order (only fills gaps from Atlas). */
   reorderByGuide = true,
 ): Promise<FoundHotel[]> {
-  if (rateHotels.length >= limit) {
+  // Still pull Atlas when the Rate Layer slice has no real shoppable pick.
+  const hasShoppable = rateHotels.some(isShoppableHit);
+  if (rateHotels.length >= limit && hasShoppable) {
     const sliced = rateHotels.slice(0, limit);
     return reorderByGuide ? sortByGuideQuality(sliced, party) : sliced;
   }
@@ -403,9 +463,11 @@ async function mergeAtlasFill(
   });
   const seen = new Set(rateHotels.map((h) => normName(h.name)));
   const merged = [...rateHotels];
+  // Wider pool when nothing shoppable yet so ensureShoppableInShortlist can promote one.
+  const fillCap = hasShoppable ? limit : Math.max(limit * 2, 6);
 
   for (const hit of atlas) {
-    if (merged.length >= limit) break;
+    if (merged.length >= fillCap) break;
     if (tier && hit.luxury_band && hit.luxury_band !== tier) continue;
     const key = normName(hit.name);
     if (seen.has(key)) continue;
@@ -474,9 +536,14 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
   if (name && !similarTo && !priceBandLike && !tier) {
     const { hit, didYouMean } = await resolveNamedHotel(name, destination);
     if (hit) {
-      const hotels = await enrichRateHotels([hit], party);
+      const hotels = await applyShoppableFlags(
+        await enrichRateHotels([hit], party),
+      );
+      const note = hotels[0] && !isShoppableHit(hotels[0])
+        ? rateMessages.error.pasteNeededForStay
+        : null;
       return attachExperiences(
-        { hotels, did_you_mean: [], note: null },
+        { hotels, did_you_mean: [], note },
         destination ?? hit.city ?? hit.destination,
         includeExperiences,
         party,
@@ -493,11 +560,14 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
 
     const atlas = await resolveNamedAtlasHotel(name, destination);
     if (atlas.hit) {
+      const hotels = await applyShoppableFlags([toFoundAtlas(atlas.hit, party)]);
       return attachExperiences(
         {
-          hotels: [toFoundAtlas(atlas.hit, party)],
+          hotels,
           did_you_mean: [],
-          note: null,
+          note: hotels[0] && !isShoppableHit(hotels[0])
+            ? rateMessages.error.pasteNeededForStay
+            : null,
         },
         destination ?? atlas.hit.city ?? atlas.hit.country,
         includeExperiences,
@@ -602,7 +672,9 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
     rateHits.push(hit);
   }
 
-  const rateFound = await enrichRateHotels(rateHits, party);
+  const rateFound = await applyShoppableFlags(
+    await enrichRateHotels(rateHits, party),
+  );
   // Price-band keeps proximity order (matrix is tie-break inside band); others full re-rank.
   const merged = await mergeAtlasFill(
     rateFound,
@@ -615,7 +687,7 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
 
   // Silent coverage: preferred only. Explicit suggest: thin list → open-GDS (min rating 4).
   const {
-    hotels,
+    hotels: rawHotels,
     filled: openFilled,
     attempted: openAttempted,
   } = skipOpenGds
@@ -633,6 +705,9 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
         checkOut: input.checkOut,
       });
 
+  const flagged = await applyShoppableFlags(rawHotels);
+  const hotels = ensureShoppableInShortlist(flagged, limit, party);
+
   if (hotels.length === 0) {
     return {
       hotels: [],
@@ -642,18 +717,22 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
     };
   }
 
-  const onlyAtlas = hotels.every((h) => h.source === "atlas");
+  const anyShoppable = hotels.some(isShoppableHit);
+  const onlyGuide = hotels.every((h) => !isShoppableHit(h));
   const hasOpen = hotels.some((h) => h.source === "open_gds");
   const mixed =
-    hotels.some((h) => h.source === "rate_layer") &&
-    hotels.some((h) => h.source === "atlas" || h.source === "open_gds");
+    hotels.some(isShoppableHit) &&
+    hotels.some((h) => !isShoppableHit(h));
 
   let note: string | null = null;
-  if (openFilled || hasOpen) {
+  if (skipOpenGds && onlyGuide) {
+    // Coverage: guide list exists but nothing shoppable — ask paste early.
+    note = rateMessages.find.coveragePreferredNoRates;
+  } else if (openFilled || hasOpen) {
     note = rateMessages.find.openGdsFilled;
-  } else if (onlyAtlas) {
+  } else if (onlyGuide) {
     note = rateMessages.find.atlasOnly;
-  } else if (mixed) {
+  } else if (mixed || anyShoppable) {
     note = rateMessages.find.mixed;
   }
 

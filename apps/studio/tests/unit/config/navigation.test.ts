@@ -14,6 +14,10 @@ function ids(items: { id: string }[]) {
   return items.map((item) => item.id);
 }
 
+function nodeIds(nodes: { item: { id: string } }[]) {
+  return nodes.map((node) => node.item.id);
+}
+
 describe("buildShellNavigation", () => {
   it("keeps every item in its category, in group order", () => {
     const navigation = buildShellNavigation(allPermissions);
@@ -21,17 +25,20 @@ describe("buildShellNavigation", () => {
     expect(navigation.main.map((section) => section.group.id)).toEqual([
       "core",
       "travel",
+      "partners",
       "business",
     ]);
-    expect(ids(navigation.main[0].items)).toEqual(["home", "tasks"]);
-    expect(ids(navigation.main[1].items)).toEqual([
+    expect(nodeIds(navigation.main[0].items)).toEqual(["home", "tasks"]);
+    expect(nodeIds(navigation.main[1].items)).toEqual([
       "trip-builder",
       "trips",
       "clients",
       "bookings",
     ]);
-    expect(ids(navigation.main[2].items)).toEqual(["commissions", "payments"]);
-    expect(navigation.footer.map((section) => ids(section.items))).toEqual([
+    // Inventory is status "soon" — still in the model, hidden from live sidebar UI.
+    expect(nodeIds(navigation.main[2].items)).toEqual(["inventory"]);
+    expect(nodeIds(navigation.main[3].items)).toEqual(["commissions", "payments"]);
+    expect(navigation.footer.map((section) => nodeIds(section.items))).toEqual([
       ["settings", "team", "trainer"],
     ]);
   });
@@ -40,6 +47,10 @@ describe("buildShellNavigation", () => {
     const pages = ids(liveNavItems(buildShellNavigation(allPermissions)));
 
     expect(pages).toContain("clients");
+    expect(pages).not.toContain("imports");
+    expect(pages).not.toContain("suppliers");
+    expect(pages).not.toContain("rates");
+    expect(pages).not.toContain("inventory");
     expect(pages).not.toContain("tasks");
     expect(pages).not.toContain("settings");
   });
@@ -49,7 +60,7 @@ describe("buildShellNavigation", () => {
     const navigation = buildShellNavigation([clientsOnly]);
 
     expect(navigation.main).toHaveLength(1);
-    expect(ids(navigation.main[0].items)).toEqual(["clients"]);
+    expect(nodeIds(navigation.main[0].items)).toEqual(["clients"]);
     expect(navigation.footer).toEqual([]);
   });
 });

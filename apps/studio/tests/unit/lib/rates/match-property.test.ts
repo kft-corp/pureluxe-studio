@@ -53,6 +53,7 @@ function property(id: string, name: string): Property {
     reservations_email: null,
     general_phone: null,
     preferred_partner: false,
+    external_key: null,
     active: true,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",

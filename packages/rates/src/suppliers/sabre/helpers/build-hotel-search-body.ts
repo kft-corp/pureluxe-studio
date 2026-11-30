@@ -43,7 +43,7 @@ export function buildHotelSearchBody(
     throw new Error("Sabre is not configured");
   }
 
-  const maxResults = Math.min(Math.max(input.maxResults ?? 5, 1), 5);
+  const maxResults = Math.min(Math.max(input.maxResults ?? 5, 1), 10);
   const radius = input.radius && input.radius > 0 ? input.radius : 20;
   const uom = input.uom === "KM" ? "KM" : "MI";
   const minRating = (input.minSabreRating ?? "4").trim() || "4";

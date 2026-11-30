@@ -85,7 +85,7 @@ export function isNoInventoryResult(
 
   const message = (app.message ?? "").toLowerCase();
   return (
-    /no availability|not available|no rates|no hotel availability|unable to (find|process).*avail/i.test(
+    /no availability|not available|no rates|no hotel availability|unable to (find|process).*avail|sold.?out|no rooms? (found|available)|zero avail|availability.?not.?found/i.test(
       message,
     ) || /inventory.*(not|un)available/i.test(message)
   );

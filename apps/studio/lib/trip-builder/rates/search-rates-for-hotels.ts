@@ -21,7 +21,12 @@ import {
 import { AppError, rateMessages } from "@pureluxe/shared";
 
 import { matchPropertyByName } from "@/lib/rates/match-property";
+import {
+  filterShoppablePropertyIds,
+  propertyHasShoppableRates,
+} from "@/lib/rates/property-shoppable";
 import { saveMultiHotelRateSearch } from "@/lib/rates/rate-search-store";
+import { resolveOpenHotelForRates } from "@/lib/rates/resolve-open-hotel-for-rates";
 
 import { requireEditableTrip } from "../access/require-assigned-trip";
 import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
@@ -29,7 +34,14 @@ import { persistStayPartyFromRatesSearch } from "../stays/persist-stay-party";
 
 import { buildRateCompare } from "./build-rate-compare";
 import { loadPartyPricingContext } from "./party-pricing-context";
+import {
+  formatNearbyDatesHint,
+  probeNearbyDateAvailability,
+  type NearbyDateOption,
+} from "./probe-nearby-dates";
 import { previousSearchCoversRequest } from "./rate-search-fingerprint";
+
+export type { NearbyDateOption };
 
 const ROOM_PREF =
   /\b(room|hotel|bed|connect|quiet|view|villa|suite|family|floor|ocean|beach|pool|transfer)\b/i;
@@ -72,6 +84,24 @@ export type HotelRateSearchStatus =
   | "offline"
   | "timeout";
 
+/**
+ * Why a non-ok shop failed — agent uses this to speak sold-out vs outage
+ * (never invent prices; never name the supplier brand).
+ */
+export type HotelRateEmptyReason =
+  | "no_inventory"
+  | "timeout"
+  | "auth"
+  | "unavailable"
+  | "bad_hotel"
+  | "unmapped"
+  | "occupancy"
+  | "restricted"
+  | "negotiated_empty"
+  /** Guide / Preferred — no contract sheet and no live supplier code. */
+  | "preferred_no_rates"
+  | "other";
+
 export type HotelRateSearchOutcome = {
   hotel: string;
   status: HotelRateSearchStatus;
@@ -82,6 +112,13 @@ export type HotelRateSearchOutcome = {
   min_markup_percent: number | null;
   note: string | null;
   alternatives: string[];
+  /** Set when status is not ok — guides advisor-facing wording. */
+  empty_reason?: HotelRateEmptyReason | null;
+  /**
+   * Verified nearby stay windows after a sold-out shop (suggestion only).
+   * Never applied to trip stays unless the advisor asks to search those dates.
+   */
+  nearby_dates?: NearbyDateOption[];
 };
 
 export type SearchRatesForHotelsInput = {
@@ -111,6 +148,12 @@ export type SearchRatesForHotelsInput = {
    * When present, shops by code with `property_id` null (no properties write).
    */
   hotelCodes?: Record<string, string>;
+  /** Skip reuse of the last open shop — always pull live (quote-add recovery). */
+  forceFresh?: boolean;
+  /** When true, do not re-show the rate compare card (silent re-shop before add). */
+  silent?: boolean;
+  /** Skip sold-out nearby-date probes (e.g. quote-add recovery). */
+  skipNearbyProbe?: boolean;
 };
 
 export type SearchRatesForHotelsResult = {
@@ -192,6 +235,7 @@ function outcomesFromStoredSearch(search: StoredRateSearch): HotelRateSearchOutc
           ? null
           : "No rates in the last search for this hotel.",
       alternatives: [],
+      empty_reason: options.length > 0 ? null : "no_inventory",
     };
   });
 }
@@ -254,6 +298,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/**
+ * Prefer shoppable hotels (contract and/or live code) as alternatives.
+ * Falls back to any active hotel names when none are shoppable yet.
+ */
 async function alternativesInDestination(
   destination: string,
   excludeId: string | null,
@@ -261,9 +309,21 @@ async function alternativesInDestination(
   const hotels = await listActiveHotelsInDestination({
     destination,
     excludePropertyIds: excludeId ? [excludeId] : [],
-    limit: 6,
+    limit: 12,
   });
+  if (hotels.length === 0) return [];
+
+  const shoppableIds = await filterShoppablePropertyIds(hotels.map((row) => row.id));
+  const preferred = hotels.filter((row) => shoppableIds.has(row.id)).map((row) => row.name);
+  if (preferred.length > 0) return preferred.slice(0, 3);
   return hotels.map((row) => row.name).slice(0, 3);
+}
+
+/** Advisor note when the hotel is guide-only (not sold out). */
+function preferredNoRatesNote(hotel: string, alternatives: string[]): string {
+  const base = `${hotel}: ${rateMessages.error.preferredNoRates}`;
+  if (alternatives.length === 0) return base;
+  return `${base} Try ${alternatives.join(", ")}.`;
 }
 
 function stampGdsSupplier(option: NormalizedRateOption): NormalizedRateOption {
@@ -279,7 +339,63 @@ function stampGdsSupplier(option: NormalizedRateOption): NormalizedRateOption {
   return { ...option, raw };
 }
 
-/** Advisor note when live shop returns empty — hint occupancy for crowded 1-room parties. */
+/** Map adapter / Sabre team message → empty_reason for the agent. */
+function emptyReasonFromNote(
+  note: string | null | undefined,
+  fallback: HotelRateEmptyReason = "no_inventory",
+): HotelRateEmptyReason {
+  const text = note?.trim() ?? "";
+  if (!text) return fallback;
+  if (text === rateMessages.error.sabreTimeout || /timed out/i.test(text)) {
+    return "timeout";
+  }
+  if (
+    text === rateMessages.error.sabreAuthFailed ||
+    /signing in|credentials/i.test(text)
+  ) {
+    return "auth";
+  }
+  if (
+    text === rateMessages.error.sabreUnavailable ||
+    text === rateMessages.error.liveRatesUnavailable ||
+    /temporarily unavailable/i.test(text)
+  ) {
+    return "unavailable";
+  }
+  if (text === rateMessages.error.sabreBadHotelCode) {
+    return "bad_hotel";
+  }
+  if (
+    text === rateMessages.error.sabreNoHotelCode ||
+    text === rateMessages.error.preferredNoRates ||
+    /rates aren't loaded/i.test(text)
+  ) {
+    return "preferred_no_rates";
+  }
+  if (text === rateMessages.error.sabrePropertyRestricted) {
+    return "restricted";
+  }
+  if (text === rateMessages.error.sabreNoNegotiatedAvailability) {
+    return "negotiated_empty";
+  }
+  if (
+    /does not fit|no contracted room fits|occupancy|one room/i.test(text) ||
+    text === rateMessages.error.sabreNoAvailabilityCrowded ||
+    text === rateMessages.error.contractedOccupancyNoFit ||
+    text === rateMessages.error.contractedOccupancyNoFitCrowded
+  ) {
+    return "occupancy";
+  }
+  if (
+    text === rateMessages.error.sabreNoAvailability ||
+    /sold out|no live rates|not offered/i.test(text)
+  ) {
+    return "no_inventory";
+  }
+  return fallback;
+}
+
+/** Advisor note when live shop returns empty — hotel-named, clear next steps. */
 function noRatesNote(input: {
   hotel: string;
   rooms: number;
@@ -289,6 +405,11 @@ function noRatesNote(input: {
   adapterNote?: string | null;
 }): string {
   const adapter = input.adapterNote?.trim();
+  const alt =
+    input.alternatives && input.alternatives.length > 0
+      ? ` Try ${input.alternatives.join(", ")}, nearby dates (±1–2 nights), or paste a supplier quote.`
+      : " Try nearby dates (±1–2 nights), another hotel, or paste a supplier quote.";
+
   // Prefer contracted / supplier occupancy notes when present.
   if (
     adapter &&
@@ -299,15 +420,18 @@ function noRatesNote(input: {
     return adapter;
   }
   const guests = Math.max(0, input.adults) + Math.max(0, input.children);
-  // Prefer occupancy hint over generic "no rates for these dates" for 1 room + 4+ guests.
+  // Prefer occupancy hint over generic sold-out for 1 room + 4+ guests.
   if (input.rooms === 1 && guests >= 4) {
     return rateMessages.error.sabreNoAvailabilityCrowded;
   }
-  if (adapter) return adapter;
-  if (input.alternatives && input.alternatives.length > 0) {
-    return `No rates for these dates at ${input.hotel}. Try ${input.alternatives.join(", ")}, or paste a supplier quote.`;
+  if (adapter) {
+    // Adapter already has next steps — prefix hotel so multi-hotel replies stay clear.
+    if (/try |paste /i.test(adapter)) {
+      return `${input.hotel}: ${adapter}`;
+    }
+    return `${input.hotel}: ${adapter}${alt}`;
   }
-  return `No rates for these dates at ${input.hotel}. Try different dates or paste a supplier quote.`;
+  return `I don't have rates for ${input.hotel} on those dates.${alt}`;
 }
 
 async function outcomeFromSearch(
@@ -334,6 +458,7 @@ async function outcomeFromSearch(
       min_markup_percent: minMarkup,
       note: "This hotel is offline for rates. Paste a supplier quote.",
       alternatives: [],
+      empty_reason: "other",
     };
   }
 
@@ -342,6 +467,14 @@ async function outcomeFromSearch(
       property.destination ?? property.country ?? "",
       property.id,
     );
+    const note = noRatesNote({
+      hotel: property.name,
+      rooms: party.rooms,
+      adults: party.adults,
+      children: party.children,
+      alternatives,
+      adapterNote: result.message,
+    });
     return {
       hotel: property.name,
       status: "no_rates",
@@ -349,15 +482,12 @@ async function outcomeFromSearch(
       options: [],
       result_ids: [],
       min_markup_percent: minMarkup,
-      note: noRatesNote({
-        hotel: property.name,
-        rooms: party.rooms,
-        adults: party.adults,
-        children: party.children,
-        alternatives,
-        adapterNote: result.message,
-      }),
+      note,
       alternatives,
+      empty_reason: emptyReasonFromNote(
+        result.message,
+        result.status === "stub" ? "unavailable" : "no_inventory",
+      ),
     };
   }
 
@@ -402,10 +532,18 @@ function outcomeFromOpenCode(
       min_markup_percent: null,
       note: "This hotel is offline for rates. Paste a supplier quote.",
       alternatives: [],
+      empty_reason: "other",
     };
   }
 
   if (result.options.length === 0 || result.status === "empty" || result.status === "stub") {
+    const note = noRatesNote({
+      hotel: hotelName,
+      rooms: party.rooms,
+      adults: party.adults,
+      children: party.children,
+      adapterNote: result.message,
+    });
     return {
       hotel: hotelName,
       status: "no_rates",
@@ -413,14 +551,12 @@ function outcomeFromOpenCode(
       options: [],
       result_ids: [],
       min_markup_percent: null,
-      note: noRatesNote({
-        hotel: hotelName,
-        rooms: party.rooms,
-        adults: party.adults,
-        children: party.children,
-        adapterNote: result.message,
-      }),
+      note,
       alternatives: [],
+      empty_reason: emptyReasonFromNote(
+        result.message,
+        result.status === "stub" ? "unavailable" : "no_inventory",
+      ),
     };
   }
 
@@ -471,6 +607,61 @@ function lookupHotelCode(
   return null;
 }
 
+/** Attach verified nearby windows on sold-out shops — never mutates trip stays. */
+async function withNearbyDateSuggestions(
+  outcome: HotelRateSearchOutcome,
+  input: {
+    tripId: string;
+    destination: string;
+    checkIn: string;
+    checkOut: string;
+    rooms: number;
+    adults: number;
+    children: number;
+    infants?: number;
+    childAges: number[];
+    roomOccupanciesPayload: Array<{
+      adults: number;
+      children?: number;
+      child_ages?: number[];
+    }>;
+    marketCodes: string[];
+    memberId: string;
+    hotelCode?: string | null;
+    skipNearbyProbe?: boolean;
+  },
+): Promise<HotelRateSearchOutcome> {
+  if (input.skipNearbyProbe) return outcome;
+  if (outcome.empty_reason !== "no_inventory") return outcome;
+  if (outcome.status !== "no_rates") return outcome;
+
+  const nearby = await probeNearbyDateAvailability({
+    tripId: input.tripId,
+    destination: input.destination,
+    hotel: outcome.hotel,
+    propertyId: outcome.property_id,
+    hotelCode: input.hotelCode,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    rooms: input.rooms,
+    adults: input.adults,
+    children: input.children,
+    infants: input.infants,
+    childAges: input.childAges,
+    roomOccupancies: input.roomOccupanciesPayload,
+    marketCodes: input.marketCodes,
+    memberId: input.memberId,
+  });
+  if (nearby.length === 0) return outcome;
+
+  const hint = formatNearbyDatesHint(nearby);
+  return {
+    ...outcome,
+    nearby_dates: nearby,
+    note: `${outcome.note?.trim() ?? `I don't have rates for ${outcome.hotel} on those dates.`}${hint}`,
+  };
+}
+
 async function searchOneHotel(input: {
   tripId: string;
   destination: string;
@@ -490,6 +681,7 @@ async function searchOneHotel(input: {
   marketCodes: string[];
   memberId: string;
   hotelCode?: string | null;
+  skipNearbyProbe?: boolean;
 }): Promise<HotelRateSearchOutcome> {
   const infants = Math.max(0, input.infants ?? 0);
   const roomOccupanciesPayload = (input.roomOccupancies ?? []).map((row) => ({
@@ -498,17 +690,39 @@ async function searchOneHotel(input: {
     child_ages: row.childAges,
   }));
   const openCode = input.hotelCode?.trim() || null;
+  const enrich = (
+    outcome: HotelRateSearchOutcome,
+    nearbyHotelCode?: string | null,
+  ) =>
+    withNearbyDateSuggestions(outcome, {
+      tripId: input.tripId,
+      destination: input.destination,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      rooms: input.rooms,
+      adults: input.adults,
+      children: input.children,
+      infants,
+      childAges: input.childAges,
+      roomOccupanciesPayload,
+      marketCodes: input.marketCodes,
+      memberId: input.memberId,
+      hotelCode: nearbyHotelCode ?? openCode,
+      skipNearbyProbe: input.skipNearbyProbe,
+    });
 
-  // Stage 6: code from shortlist → shop by code (no properties write / no fuzzy remap).
-  if (openCode) {
+  async function shopByOpenCode(
+    hotelCode: string,
+    hotelLabel: string,
+  ): Promise<HotelRateSearchOutcome> {
     try {
       const result = await withTimeout(
         searchRatesForLeg({
           trip_id: input.tripId,
           destination_text: input.destination,
           property_id: null,
-          supplier_hotel_code: openCode,
-          supplier_hotel_name: input.hotel,
+          supplier_hotel_code: hotelCode,
+          supplier_hotel_name: hotelLabel,
           check_in: input.checkIn,
           check_out: input.checkOut,
           adults: input.adults,
@@ -525,15 +739,18 @@ async function searchOneHotel(input: {
         }),
         SEARCH_TIMEOUT_MS,
       );
-      return outcomeFromOpenCode(input.hotel, openCode, result, {
-        rooms: input.rooms,
-        adults: input.adults,
-        children: input.children,
-      });
+      return enrich(
+        outcomeFromOpenCode(hotelLabel, hotelCode, result, {
+          rooms: input.rooms,
+          adults: input.adults,
+          children: input.children,
+        }),
+        hotelCode,
+      );
     } catch (cause) {
       if (cause instanceof Error && cause.message === "timeout") {
         return {
-          hotel: input.hotel,
+          hotel: hotelLabel,
           status: "timeout",
           property_id: null,
           options: [],
@@ -541,10 +758,16 @@ async function searchOneHotel(input: {
           min_markup_percent: null,
           note: rateMessages.error.sabreTimeout,
           alternatives: [],
+          empty_reason: "timeout",
         };
       }
       throw cause;
     }
+  }
+
+  // Stage 6: code from shortlist → shop by code (no properties write / no fuzzy remap).
+  if (openCode) {
+    return shopByOpenCode(openCode, input.hotel);
   }
 
   const match = await matchPropertyByName(input.hotel);
@@ -558,9 +781,46 @@ async function searchOneHotel(input: {
       min_markup_percent: null,
       note: `Several hotels match "${input.hotel}": ${match.names.join(", ")}. Say the exact name.`,
       alternatives: match.names.slice(0, 3),
+      empty_reason: "other",
     };
   }
+
+  /**
+   * Live Sabre name resolve when PureLuxe cannot shop (unmapped or Preferred-only).
+   * Clear → shop by code; several → ask; none → caller handles paste/alts.
+   */
+  async function tryOpenResolve(hotelLabel: string): Promise<HotelRateSearchOutcome | null> {
+    const resolved = await resolveOpenHotelForRates({
+      destination: input.destination,
+      hotelName: hotelLabel,
+    });
+    if (resolved.status === "clear") {
+      return shopByOpenCode(
+        resolved.hotelCode,
+        resolved.hotelName || hotelLabel,
+      );
+    }
+    if (resolved.status === "several") {
+      const names = resolved.names.slice(0, 5);
+      return {
+        hotel: hotelLabel,
+        status: "several_matches",
+        property_id: null,
+        options: [],
+        result_ids: [],
+        min_markup_percent: null,
+        note: `${rateMessages.error.openHotelAmbiguous} Matches: ${names.join(", ")}.`,
+        alternatives: names.slice(0, 3),
+        empty_reason: "other",
+      };
+    }
+    return null;
+  }
+
+  // No PureLuxe property — industry resolve: Hotel Search by destination + name, then shop.
   if (match.status === "none" || !match.property) {
+    const opened = await tryOpenResolve(input.hotel);
+    if (opened) return opened;
     const alternatives = await alternativesInDestination(input.destination, null);
     return {
       hotel: input.hotel,
@@ -573,10 +833,43 @@ async function searchOneHotel(input: {
         ? `No match for "${input.hotel}". Similar: ${alternatives.join(", ")}, or paste a supplier quote.`
         : `No match for "${input.hotel}". Paste a supplier quote, or ask for suggestions.`,
       alternatives,
+      empty_reason: "unmapped",
     };
   }
 
   const property = match.property;
+
+  // Guide / Preferred with no contract and no live code — try live Sabre
+  // name resolve (same as unmapped). Only paste/alts when resolve fails.
+  if (!(await propertyHasShoppableRates(property.id))) {
+    const opened = await tryOpenResolve(property.name || input.hotel);
+    if (opened) {
+      return {
+        ...opened,
+        property_id:
+          opened.status === "several_matches" ? property.id : opened.property_id,
+        min_markup_percent:
+          opened.min_markup_percent ?? property.min_markup_percent,
+        hotel: opened.hotel || property.name,
+      };
+    }
+    const alternatives = await alternativesInDestination(
+      input.destination,
+      property.id,
+    );
+    return {
+      hotel: property.name,
+      status: "no_rates",
+      property_id: property.id,
+      options: [],
+      result_ids: [],
+      min_markup_percent: property.min_markup_percent,
+      note: preferredNoRatesNote(property.name, alternatives),
+      alternatives,
+      empty_reason: "preferred_no_rates",
+    };
+  }
+
   try {
     const result = await withTimeout(
       searchRatesForLeg({
@@ -599,11 +892,13 @@ async function searchOneHotel(input: {
       }),
       SEARCH_TIMEOUT_MS,
     );
-    return await outcomeFromSearch(property, result, {
-      rooms: input.rooms,
-      adults: input.adults,
-      children: input.children,
-    });
+    return enrich(
+      await outcomeFromSearch(property, result, {
+        rooms: input.rooms,
+        adults: input.adults,
+        children: input.children,
+      }),
+    );
   } catch (cause) {
     if (cause instanceof Error && cause.message === "timeout") {
       const alternatives = await alternativesInDestination(input.destination, property.id);
@@ -616,6 +911,7 @@ async function searchOneHotel(input: {
         min_markup_percent: property.min_markup_percent,
         note: rateMessages.error.sabreTimeout,
         alternatives,
+        empty_reason: "timeout",
       };
     }
     throw cause;
@@ -707,6 +1003,7 @@ export async function searchRatesForHotels(
   ]);
 
   if (
+    !input.forceFresh &&
     previousSearch &&
     hotels.length > 0 &&
     previousSearchCoversRequest(previousSearch, {
@@ -756,6 +1053,8 @@ export async function searchRatesForHotels(
               marketCodes: party.client_market_codes,
               memberId: actor.memberId,
               hotelCode: lookupHotelCode(hotel, input.hotelCodes),
+              // Quote-add recovery / silent re-shop: no nearby-date probes.
+              skipNearbyProbe: input.silent === true || input.skipNearbyProbe === true,
             }),
           ),
         );
@@ -795,7 +1094,7 @@ export async function searchRatesForHotels(
     rooms: input.rooms,
     hotels: withIds,
     preference,
-    showCompareCard: true,
+    showCompareCard: input.silent !== true,
     notes: saved.notes,
     searchedAt: saved.searchedAt ?? new Date().toISOString(),
   });

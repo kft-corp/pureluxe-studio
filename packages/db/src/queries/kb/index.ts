@@ -12,6 +12,7 @@
  *   places.ts         — regions, countries, cities, facts, visa
  *   entities.ts       — kb_entities (resolve + typeahead + identity)
  *   entity-details.ts — hotel/restaurant/activity/vendor children
+ *   hotel-extras.ts   — perks / amenities / consortia / POIs / feedback / reports (import)
  *   entity-bundle.ts  — GET entity parallel load (studio vs client staff)
  *   facts.ts          — approved facts + R1 search
  *   itineraries.ts    — templates (not live trips)
@@ -32,18 +33,40 @@ export {
   findActiveKbCountryById,
   findActiveKbDestinationAudienceNote,
   findActiveKbRegionById,
+  findActiveKbRegionByName,
   findActiveKbVisaRule,
   findKbCountryFacts,
+  findKbCountrySeasonWindow,
   findKbDestinationFacts,
+  findKbAirportByIata,
+  insertKbCity,
+  insertKbCountry,
+  insertKbRegion,
   listActiveKbCitiesForCountry,
   listActiveKbCountries,
   listActiveKbCountrySeasonWindows,
   listActiveKbRegions,
   loadKbCityPlaceBundle,
   loadKbCountryPlaceBundle,
+  updateKbCityGeo,
+  upsertKbAirportByIata,
+  upsertKbCityByCountryAndName,
+  upsertKbCountryByCode,
+  upsertKbCountryFacts,
+  upsertKbCountrySeasonWindow,
+  upsertKbDestinationAudienceNote,
+  upsertKbDestinationFacts,
+  upsertKbRegionByName,
   upsertKbVisaRule,
+  type FindKbCountrySeasonWindowInput,
   type KbCityPlaceBundle,
   type KbCountryPlaceBundle,
+  type UpdateKbCityGeoInput,
+  type UpsertKbAirportInput,
+  type UpsertKbCountryFactsInput,
+  type UpsertKbCountrySeasonWindowInput,
+  type UpsertKbDestinationAudienceNoteInput,
+  type UpsertKbDestinationFactsInput,
   type UpsertKbVisaRuleInput,
 } from "./places";
 export {
@@ -53,6 +76,7 @@ export {
   findActiveKbEntityById,
   findActiveKbEntityByIdentity,
   findActiveKbEntityByPropertyId,
+  findKbEntityByExternalKey,
   findKbEntityById,
   insertKbEntity,
   listActiveKbEntities,
@@ -65,6 +89,65 @@ export {
   type UpdateKbEntityInput,
 } from "./entities";
 export {
+  findHotelDirectoryById,
+  listHotelsDirectory,
+  type HotelDirectoryRow,
+  type ListHotelsDirectoryResult,
+} from "./hotels-directory";
+export {
+  findKbHotelRoomCategoryByExternalKey,
+  findKbHotelRoomCategoryByName,
+  insertKbHotelRoomCategory,
+  listKbHotelRoomCategories,
+  updateKbHotelRoomCategory,
+  type InsertKbHotelRoomCategoryInput,
+  type UpdateKbHotelRoomCategoryInput,
+} from "./rooms";
+export {
+  deactivateKbEntityContactsExcept,
+  deactivateKbEntityContactsForEntity,
+  insertKbEntityContact,
+  listKbEntityContacts,
+  type InsertKbEntityContactInput,
+} from "./contacts";
+export {
+  findKbEntityMediaByUrl,
+  insertKbEntityMedia,
+  listKbEntityMedia,
+  updateKbEntityMedia,
+  type InsertKbEntityMediaInput,
+  type UpdateKbEntityMediaInput,
+} from "./media";
+export {
+  findKbHotelStayInfo,
+  upsertKbHotelStayInfo,
+  type UpsertKbHotelStayInfoInput,
+} from "./stay-info";
+export {
+  deleteKbHotelConsortia,
+  findKbAmenityCatalog,
+  findKbEntityAmenityLink,
+  findKbHotelConsortiaByClubKey,
+  findNearbyPoiMatch,
+  findPartnerPerkMatch,
+  hasNearbyPoiOtherName,
+  hasPartnerPerkOtherLabel,
+  findPropertyReportByEntityAndTitle,
+  upsertKbAmenityCatalog,
+  upsertKbCustomerFeedbackImport,
+  upsertKbEntityAmenity,
+  upsertKbHotelConsortia,
+  upsertKbHotelPartnerPerk,
+  upsertKbNearbyPoi,
+  upsertKbPropertyReport,
+  type UpsertKbAmenityCatalogInput,
+  type UpsertKbCustomerFeedbackImportInput,
+  type UpsertKbHotelConsortiaInput,
+  type UpsertKbHotelPartnerPerkInput,
+  type UpsertKbNearbyPoiInput,
+  type UpsertKbPropertyReportInput,
+} from "./hotel-extras";
+export {
   findKbActivityDetails,
   findKbHotelDetails,
   findKbRestaurantDetails,
@@ -72,7 +155,13 @@ export {
   listActiveKbHotelRoomCategories,
   listKbHotelConsortia,
   loadKbHotelDetailBundle,
+  upsertKbActivityDetails,
+  upsertKbHotelDetails,
+  upsertKbRestaurantDetails,
   type KbHotelDetailBundle,
+  type UpsertKbActivityDetailsInput,
+  type UpsertKbHotelDetailsInput,
+  type UpsertKbRestaurantDetailsInput,
 } from "./entity-details";
 export {
   compareKbHotelSuggestHits,
@@ -105,18 +194,23 @@ export {
   type SearchKbFactsInput,
 } from "./facts";
 export {
+  findKbItineraryByCountryAndTitle,
   findKbItineraryById,
   findPreferredKbItineraryForCountry,
   listKbItineraries,
   listKbItineraryItems,
   loadKbItineraryBundle,
+  upsertKbItinerary,
   type KbItineraryBundle,
   type ListKbItinerariesInput,
+  type UpsertKbItineraryInput,
 } from "./itineraries";
 export {
   findKbSourceById,
+  findKbSourceByName,
   insertKbSource,
   listKbSources,
+  resolveOrCreateKbSourceByName,
   updateKbSource,
   type InsertKbSourceInput,
   type UpdateKbSourceInput,

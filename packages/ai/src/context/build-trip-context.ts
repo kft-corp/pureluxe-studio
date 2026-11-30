@@ -181,6 +181,11 @@ export function buildTripContext(trip: TripFacts): string {
         `  Rooms: ${stay.rooms != null ? String(stay.rooms) : "missing"}`,
         `  Guests: ${formatStayGuests(stay.adults, stay.children)}`,
         `  Rate selected: ${stay.rate_selected ? "yes" : "no"}`,
+        `  Pricing: ${
+          stay.pricing_status === "priced"
+            ? "priced"
+            : "pending (paste quote or shoppable hotel)"
+        }`,
       );
     });
   }
@@ -201,6 +206,23 @@ export function buildTripContext(trip: TripFacts): string {
     }
     if (omitted > 0) {
       lines.push(`  - ${omitted} more rooms are not listed here`);
+    }
+  }
+
+  const openOffers = trip.open_rate_offers ?? [];
+  if (openOffers.length > 0) {
+    lines.push(
+      "",
+      `Open rate offers (${openOffers.length}) — pass rate_ref on quote_add_options:`,
+    );
+    for (const offer of openOffers.slice(0, 16)) {
+      const cancel = offer.cancellation?.trim();
+      lines.push(
+        `  - ${offer.hotel} · ${offer.room}${cancel ? ` (${cancel})` : ""} · rate_ref ${offer.rate_ref} · cost ${money(offer.cost_internal ?? null, offer.currency ?? null)}`,
+      );
+    }
+    if (openOffers.length > 16) {
+      lines.push(`  - ${openOffers.length - 16} more offers not listed here`);
     }
   }
 

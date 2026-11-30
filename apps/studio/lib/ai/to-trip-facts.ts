@@ -1,4 +1,4 @@
-import type { TripFacts } from "@pureluxe/ai";
+import type { OpenRateOffer, TripFacts } from "@pureluxe/ai";
 
 import { buildQuoteBreakup } from "@/components/trip-builder/quote-price";
 import { resolveNextStep, resolveTripStage, tripStays } from "@/components/trip-builder/stages";
@@ -27,6 +27,9 @@ function stayFact(
   stay: TripDetail["stays"][number],
   rates: TripDetail["rates"],
 ) {
+  const optionsPriced = rates.candidates.some(
+    (rate) => rate.leg_id === stay.leg_id && rate.sell_amount != null,
+  );
   return {
     city: stay.city,
     check_in: stay.check_in,
@@ -35,6 +38,8 @@ function stayFact(
     rate_selected: rates.candidates.some(
       (rate) => rate.selected && rate.leg_id === stay.leg_id,
     ),
+    options_priced: optionsPriced,
+    pricing_status: optionsPriced ? ("priced" as const) : ("pending" as const),
     adults: stay.adults,
     children: stay.children,
     rooms: stay.rooms,
@@ -46,6 +51,7 @@ export function toTripFacts(
   detail: TripDetail,
   readiness?: string[],
   childAges?: Record<string, ChildAgeFact>,
+  openRateOffers?: OpenRateOffer[],
 ): TripFacts {
   const selected = detail.rates.selected;
   const price = buildQuoteBreakup({
@@ -122,6 +128,18 @@ export function toTripFacts(
       selected: selected ? toRateFact(selected) : null,
       candidates: detail.rates.candidates.map(toRateFact),
     },
+    ...(openRateOffers && openRateOffers.length > 0
+      ? {
+          open_rate_offers: openRateOffers.map((row) => ({
+            hotel: row.hotel,
+            room: row.room,
+            rate_ref: row.rate_ref,
+            cancellation: row.cancellation,
+            cost_internal: row.cost_internal,
+            currency: row.currency,
+          })),
+        }
+      : {}),
     quote: {
       title: detail.options_quote.title,
       notes: detail.options_quote.notes,

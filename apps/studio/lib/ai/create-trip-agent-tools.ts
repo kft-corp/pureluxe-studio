@@ -2,7 +2,7 @@ import type { ToolCallRef, TripAgentHandlers, TripChange } from "@pureluxe/ai";
 import { AppError } from "@pureluxe/shared";
 
 import { getClientProfile } from "@/lib/clients";
-import { readRateSnapshot } from "@/lib/rates/rate-search-store";
+import { listOpenRateOffers, readRateSnapshot } from "@/lib/rates/rate-search-store";
 import {
   getTripDetail,
   getTripReadiness,
@@ -260,11 +260,12 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
       const detail = changed ?? (await getTripDetail(options.tripId, actor));
       changed = null;
       latest = detail;
-      const [readiness, childAges] = await Promise.all([
+      const [readiness, childAges, openRateOffers] = await Promise.all([
         getTripReadiness(options.tripId, actor, detail),
         loadChildAgeFacts(detail),
+        listOpenRateOffers(options.tripId),
       ]);
-      return toTripFacts(detail, readiness, childAges);
+      return toTripFacts(detail, readiness, childAges, openRateOffers);
     },
 
     async getClient({ clientId }) {

@@ -101,6 +101,13 @@ export type TripFacts = {
     check_out: string | null;
     property_name: string | null;
     rate_selected: boolean;
+    /**
+     * True when this stay has at least one options-quote room with a client sell.
+     * False = pending pricing (paste or shoppable hotel still needed).
+     */
+    options_priced: boolean;
+    /** priced = sell on quote; pending = stay exists but no priced room yet. */
+    pricing_status: "priced" | "pending";
     adults?: number | null;
     children?: number | null;
     rooms?: number | null;
@@ -110,6 +117,18 @@ export type TripFacts = {
     /** Saved priced candidates (may be empty). */
     candidates: TripRateFact[];
   };
+  /**
+   * Rooms on the open rate shop (not yet on the quote).
+   * Pass rate_ref into quote_add_options — prefer over hotel+room name alone.
+   */
+  open_rate_offers?: Array<{
+    hotel: string;
+    room: string;
+    rate_ref: string;
+    cancellation?: string | null;
+    cost_internal?: number | null;
+    currency?: string | null;
+  }>;
   quote: {
     /** Options quote PDF title. */
     title: string | null;
