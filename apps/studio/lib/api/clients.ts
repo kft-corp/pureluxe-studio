@@ -20,6 +20,7 @@ import type { ClientProfile } from "@/lib/clients/client-profile";
 import { apiRoutes } from "@/lib/routes";
 
 import { fetchApi } from "./client";
+import { IF_UNMODIFIED_SINCE_HEADER } from "./concurrency";
 
 export type ClientTierSummary = {
   id: string;
@@ -169,7 +170,7 @@ export function updateClient(
     "Content-Type": "application/json",
   };
   if (options?.ifUnmodifiedSince) {
-    headers["If-Unmodified-Since"] = options.ifUnmodifiedSince;
+    headers[IF_UNMODIFIED_SINCE_HEADER] = options.ifUnmodifiedSince;
   }
 
   return fetchApi<ClientProfile>(apiRoutes.clients.byId(clientId), {

@@ -4,7 +4,7 @@ import {
   updateClientSchema,
 } from "@pureluxe/shared";
 
-import { apiFromError, apiSuccess } from "@/lib/api";
+import { apiFromError, apiSuccess, readIfUnmodifiedSince } from "@/lib/api";
 import { requireApiPermission } from "@/lib/auth/require-api-permission";
 import {
   deactivateClient,
@@ -43,7 +43,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const session = await requireApiPermission("clients.write");
     const clientId = await parseClientId(context);
     const patch = updateClientSchema.parse(await request.json());
-    const ifUnmodifiedSince = request.headers.get("If-Unmodified-Since");
+    const ifUnmodifiedSince = readIfUnmodifiedSince(request);
 
     await updateClient(
       clientId,
@@ -53,9 +53,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
 
     const profile = await getClientProfile(clientId);
-    return apiSuccess(profile, {
+    const response = apiSuccess(profile, {
       message: clientMessages.success.updated,
     });
+    response.headers.set("Cache-Control", NO_STORE);
+    return response;
   } catch (cause) {
     return apiFromError(cause);
   }

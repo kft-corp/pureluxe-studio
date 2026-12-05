@@ -16,6 +16,7 @@ import type { BookingDetail } from "@/lib/bookings/booking-detail";
 import { apiRoutes } from "@/lib/routes";
 
 import { fetchApi } from "./client";
+import { IF_UNMODIFIED_SINCE_HEADER } from "./concurrency";
 
 export type BookingDirectoryItem = BookingDirectoryRow;
 
@@ -78,7 +79,7 @@ export function updateBooking(
     "Content-Type": "application/json",
   };
   if (options?.ifUnmodifiedSince) {
-    headers["If-Unmodified-Since"] = options.ifUnmodifiedSince;
+    headers[IF_UNMODIFIED_SINCE_HEADER] = options.ifUnmodifiedSince;
   }
 
   return fetchApi<BookingDetailData>(apiRoutes.bookings.byId(bookingId), {

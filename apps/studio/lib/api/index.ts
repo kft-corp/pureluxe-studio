@@ -72,6 +72,10 @@ export {
 export { ApiRequestError, fetchApi } from "./client";
 export { apiError, apiFromError, apiSuccess } from "./responses";
 export {
+  IF_UNMODIFIED_SINCE_HEADER,
+  readIfUnmodifiedSince,
+} from "./concurrency";
+export {
   getTeamOverview,
   inviteTeamMember,
   resendTeamInvite,

@@ -1,6 +1,6 @@
 import { bookingIdSchema, bookingMessages, updateBookingSchema } from "@pureluxe/shared";
 
-import { apiFromError, apiSuccess } from "@/lib/api";
+import { apiFromError, apiSuccess, readIfUnmodifiedSince } from "@/lib/api";
 import { requireApiPermission } from "@/lib/auth/require-api-permission";
 import { getBookingDetail, updateBooking } from "@/lib/bookings";
 
@@ -35,7 +35,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const session = await requireApiPermission("bookings.write");
     const bookingId = await parseBookingId(context);
     const patch = updateBookingSchema.parse(await request.json());
-    const ifUnmodifiedSince = request.headers.get("If-Unmodified-Since");
+    const ifUnmodifiedSince = readIfUnmodifiedSince(request);
 
     const detail = await updateBooking(
       bookingId,
