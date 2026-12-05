@@ -23,9 +23,9 @@ import {
 import {
   CLIENT_GENDER_OPTIONS,
   PREFERRED_CONTACT_OPTIONS,
-  type ClientTierOption,
-  type RelationshipOwnerOption,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
+import type { ClientTierOption } from "@/lib/clients/client-tiers";
+import type { RelationshipOwnerOption } from "@/lib/clients/client-filters";
 import { showApiError, showOptionalSuccessToast } from "@/lib/feedback/toast";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";

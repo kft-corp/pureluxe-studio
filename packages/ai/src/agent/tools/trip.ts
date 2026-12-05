@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { TripFacts } from "../../types";
 
 import { defineAgentTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 import { clientId, leadChoice, looseDate, stayInput, toStayRequest } from "./trip-inputs";
 
 function sameCity(left: string, right: string): boolean {
@@ -25,6 +26,8 @@ export const tripGetTool = defineAgentTool({
   ].join(" "),
   schema: z.object({}).strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reviewing the trip…",
   run: (_input, handlers) => handlers.getTrip(),
 });
@@ -48,6 +51,8 @@ export const tripSetClientTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating the client…",
   run: (input, handlers, call) =>
     handlers.setClient(
@@ -90,6 +95,8 @@ export const tripSetTravellersTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating travellers…",
   run: async (input, handlers, call) => {
     if (input.add.length + input.remove.length === 0) return { error: "Add or remove at least one person." };
@@ -137,6 +144,8 @@ export const tripSetDatesTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating travel dates…",
   run: (input, handlers, call) => handlers.setDates(input, call),
 });
@@ -161,6 +170,8 @@ export const tripSetStaysTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating stays…",
   run: (input, handlers, call) =>
     handlers.setStays(
@@ -179,6 +190,8 @@ export const tripRemoveStayTool = defineAgentTool({
   ].join(" "),
   schema: z.object({ city: z.string().trim().min(1).max(200) }).strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "delete",
   progress: () => "Removing the stay…",
   confirm: (input, trip) => {
     const city = bookedStays(trip).find((name) => sameCity(name, input.city));
@@ -202,6 +215,8 @@ export const tripShiftDatesTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Adjusting travel dates…",
   confirm: (input, trip) => {
     const booked = bookedStays(trip);
@@ -222,6 +237,8 @@ export const tripUndoTool = defineAgentTool({
   ].join(" "),
   schema: z.object({}).strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Reverting the last change…",
   quickReply: true,
   repeatable: true,
@@ -252,6 +269,8 @@ export const tripProposeSplitTool = defineAgentTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Proposing the stay split…",
   legSplit: splitResultCard,
   choices: (result) => {

@@ -12,6 +12,40 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@20.19.43)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.3.4(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  apps/mcp:
+    dependencies:
+      '@pureluxe/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@pureluxe/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@pureluxe/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@pureluxe/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@pureluxe/rates':
+        specifier: workspace:*
+        version: link:../../packages/rates
+      '@pureluxe/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.43
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
   apps/studio:
     dependencies:
       '@fontsource/source-sans-3':
@@ -26,6 +60,9 @@ importers:
       '@pureluxe/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@pureluxe/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@pureluxe/rates':
         specifier: workspace:*
         version: link:../../packages/rates
@@ -120,6 +157,9 @@ importers:
       '@langchain/langgraph-checkpoint-postgres':
         specifier: 1.1.0
         version: 1.1.0(@langchain/core@1.2.18)(@langchain/langgraph-checkpoint@1.2.0(@langchain/core@1.2.18))
+      '@pureluxe/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@pureluxe/shared':
         specifier: workspace:*
         version: link:../shared
@@ -186,6 +226,31 @@ importers:
       '@types/pg':
         specifier: 8.20.0
         version: 8.20.0
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/domain:
+    dependencies:
+      '@pureluxe/db':
+        specifier: workspace:*
+        version: link:../db
+      '@pureluxe/rates':
+        specifier: workspace:*
+        version: link:../rates
+      '@pureluxe/shared':
+        specifier: workspace:*
+        version: link:../shared
+      pdfkit:
+        specifier: ^0.20.2
+        version: 0.20.2
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.43
+      '@types/pdfkit':
+        specifier: ^0.17.6
+        version: 0.17.6
       typescript:
         specifier: ^5
         version: 5.9.3

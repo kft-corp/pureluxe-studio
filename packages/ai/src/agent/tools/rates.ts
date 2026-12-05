@@ -4,6 +4,7 @@ import type { RateCompareCard } from "../../tools";
 import type { TripFacts } from "../../types";
 
 import { defineAgentTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 import { resolveRateSearchInput } from "./rate-search-gate";
 import { uniqueLabels } from "./unique-labels";
 
@@ -43,6 +44,8 @@ export const ratesGetSnapshotTool = defineAgentTool({
   ].join(" "),
   schema: z.object({}).strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reviewing current rates…",
   run: (_input, handlers) => handlers.getRateSnapshot(),
 });
@@ -82,6 +85,8 @@ export const ratesPriceCheckTool = defineAgentTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: (input) =>
     input.hotel ? `Checking today's price at ${input.hotel}…` : "Checking today's hotel price…",
   run: (input, handlers) =>
@@ -176,6 +181,8 @@ export const ratesSearchTool = defineAgentTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: (input) =>
     input.hotels.length > 1 ? "Searching rates for several hotels…" : "Searching rates…",
   rateCompare: (result, trip) =>

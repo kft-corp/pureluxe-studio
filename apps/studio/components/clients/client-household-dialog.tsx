@@ -26,8 +26,8 @@ import {
 import {
   formatFamilyRole,
   formatRelationshipType,
-  type ClientProfile,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
+import type { ClientProfile } from "@/lib/clients/client-profile";
 import {
   showApiError,
   showOptionalSuccessToast,

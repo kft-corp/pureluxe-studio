@@ -4,6 +4,7 @@ import type { AgentChoice } from "../../tools";
 import type { TripFacts } from "../../types";
 
 import { defineDeskTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 import {
   datesFromTrip,
   partyFromTrip,
@@ -170,6 +171,8 @@ export const hotelGetTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reviewing hotel details…",
   run: async (input, handlers) => {
     if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
@@ -237,6 +240,8 @@ export const hotelFindTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: (input) => {
     if (input.coverage_check) return "";
     return input.similar_to || input.destination || input.tier

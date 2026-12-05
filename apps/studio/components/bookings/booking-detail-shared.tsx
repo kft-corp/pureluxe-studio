@@ -5,7 +5,7 @@ import { LuChevronRight, LuLock } from "react-icons/lu";
 import type { IconType } from "react-icons";
 
 import { ActionButton, DETAIL_EMPTY_VALUE } from "@/components/ui";
-import type { BookingDetail } from "@/lib/bookings";
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
 import {
   bookingDurationLabel,
   formatBookingDate,
@@ -13,7 +13,7 @@ import {
   formatBookingServiceType,
   formatTripLinked,
   resolveBookingDeadline,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
 import { cn } from "@/lib/utils/cn";
 
 export type DetailBooking = BookingDetail["booking"];

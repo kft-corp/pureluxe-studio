@@ -2,7 +2,7 @@ import { tripIdSchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute, noStore } from "@/lib/api/route-handler";
-import { getTripReadiness } from "@/lib/trip-builder";
+import { getTripReadiness } from "@pureluxe/domain";
 
 /** Things to sort out before booking (passport, visa, child ages, hotel notes). */
 export const GET = apiRoute<{ id: string }>(

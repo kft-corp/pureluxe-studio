@@ -14,13 +14,13 @@ import {
   TableRow,
 } from "@/components/ui/responsive-table";
 import type { JourneyCardItem } from "@/lib/api/trips";
-import { formatBookingDate } from "@/lib/bookings";
+import { formatBookingDate } from "@/lib/bookings/booking-format";
 import {
   formatJourneyParty,
   formatJourneyRoute,
   formatJourneySell,
-  journeyNextStep,
-} from "@/lib/trips";
+} from "@/lib/trips/journey-format";
+import { journeyNextStep } from "@/lib/trips/journey-next-step";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

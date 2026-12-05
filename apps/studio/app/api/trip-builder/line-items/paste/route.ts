@@ -2,7 +2,7 @@ import { pasteLineItemBodySchema, rateMessages } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { pasteTripLineItem } from "@/lib/trip-builder";
+import { pasteTripLineItem } from "@pureluxe/domain";
 
 /** Paste quote → trip_line_items pending_review. */
 export const POST = apiRoute("trip_builder.write", async ({ request, session }) => {

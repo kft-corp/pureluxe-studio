@@ -2,7 +2,7 @@ import { priceCheckBodySchema, rateMessages } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { recheckChosenRate } from "@/lib/trip-builder/rates/recheck-chosen-rate";
+import { recheckChosenRate } from "@pureluxe/domain";
 
 /**
  * Recheck today's price for a chosen / named room.

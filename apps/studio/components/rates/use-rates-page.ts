@@ -11,20 +11,22 @@ import {
 import { useDirectoryQuerySync } from "@/lib/directory";
 import { showApiError } from "@/lib/feedback/toast";
 import {
+  parseRatesDirectoryUrlState,
+  RATES_DIRECTORY_PAGE_SIZE,
+  ratesDirectoryUrlStateToListQuery,
+  serializeRatesDirectoryUrlState,
+  type RatesDirectoryUrlState,
+} from "@/lib/rates-admin/rates-directory-query";
+import {
   applyQuickFiltersToAdvanced,
   countRatesAdvancedFilters,
   EMPTY_RATES_ADVANCED_FILTERS,
   isDefaultRatesFilters,
-  parseRatesDirectoryUrlState,
   RATES_ACTIVE_CHIP_SET,
-  RATES_DIRECTORY_PAGE_SIZE,
-  ratesDirectoryUrlStateToListQuery,
-  serializeRatesDirectoryUrlState,
   syncQuickFiltersWithAdvanced,
   type RatesAdvancedFilters,
-  type RatesDirectoryUrlState,
   type RatesQuickFilter,
-} from "@/lib/rates-admin";
+} from "@/lib/rates-admin/rates-filters";
 
 type UseRatesPageOptions = {
   initialDirectory: RatesDirectoryData;

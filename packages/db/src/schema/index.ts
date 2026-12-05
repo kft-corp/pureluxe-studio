@@ -181,3 +181,30 @@ export type {
   BookingTravellerRole,
 } from "./bookings";
 export type { ImportBatch } from "./imports";
+export type {
+  ChangeRequest,
+  ChangeRequestDoor,
+  ChangeRequestStatus,
+} from "./change-requests";
+export {
+  CHANGE_REQUEST_DOORS,
+  CHANGE_REQUEST_STATUSES,
+} from "./change-requests";
+export type {
+  ToolCall,
+  ToolCallActorKind,
+  ToolCallDoor,
+  ToolCallMode,
+  ToolCallResult,
+} from "./tool-calls";
+export {
+  TOOL_CALL_ACTOR_KINDS,
+  TOOL_CALL_DOORS,
+  TOOL_CALL_MODES,
+  TOOL_CALL_RESULTS,
+} from "./tool-calls";
+export type {
+  ClientSafeKbEntity,
+  ClientSafeTrip,
+  ClientSafeTripLineItem,
+} from "./client-safe";

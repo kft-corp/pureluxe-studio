@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils/cn";
 
-import { journeyStage, type JourneyStageTone } from "@/lib/trips";
+import { journeyStage, type JourneyStageTone } from "@/lib/trips/journey-format";
 import type { JourneyCardItem } from "@/lib/api/trips";
 
 const TONES: Record<JourneyStageTone, string> = {

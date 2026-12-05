@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NormalizedRateOption } from "@pureluxe/rates";
 
-import { buildRateCompare } from "@/lib/trip-builder/rates/build-rate-compare";
-import type { HotelRateSearchOutcome } from "@/lib/trip-builder/rates/search-rates-for-hotels";
+import { buildRateCompare, type HotelRateSearchOutcome } from "@pureluxe/domain";
 
 function option(partial: Partial<NormalizedRateOption> & Pick<NormalizedRateOption, "room_name" | "cost_internal">): NormalizedRateOption {
   return {

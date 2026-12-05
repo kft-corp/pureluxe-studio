@@ -1,7 +1,7 @@
 import type { NormalizedRateOption } from "@pureluxe/rates";
 
-import type { TripDetail, TripStaySnapshot } from "@/lib/trip-builder";
-import type { StayDraft } from "@/lib/trip-builder/intents";
+import type { TripDetail, TripStaySnapshot } from "@pureluxe/domain";
+import type { StayDraft } from "@pureluxe/domain/intents";
 
 import { partyFromTravellers, travellersConfirmed, tripStays } from "./stages";
 

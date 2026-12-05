@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 
 import { defineDeskTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 
 const clientId = z
   .string()
@@ -42,6 +43,8 @@ export const historySearchTripsTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Checking trip history…",
   run: async (input, handlers) => {
     const search = {
@@ -85,6 +88,8 @@ export const historySearchBookingsTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Checking bookings…",
   run: (input, handlers) =>
     handlers.searchBookings({
@@ -111,6 +116,8 @@ export const historyGetBookingTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reviewing the booking…",
   run: (input, handlers) => handlers.getBooking({ bookingId: input.booking_id }),
 });

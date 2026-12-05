@@ -17,8 +17,8 @@ import {
   deleteClientDocument,
   uploadClientDocumentFile,
 } from "@/lib/api/clients";
-import type { ClientProfile } from "@/lib/clients";
-import { formatDocumentType } from "@/lib/clients";
+import type { ClientProfile } from "@/lib/clients/client-profile";
+import { formatDocumentType } from "@/lib/clients/client-format";
 import {
   showApiError,
   showOptionalSuccessToast,

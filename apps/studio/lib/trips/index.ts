@@ -26,7 +26,6 @@ export {
 export { journeyNextStep, statusNextStep } from "./journey-next-step";
 export { getJourney, type JourneyPageModel, type JourneyStop, type JourneyStopKind } from "./get-journey";
 export { getJourneyQuoteUrl } from "./quote-file";
-export { setJourneyStatus } from "./set-journey-status";
 export { updateTripPayment } from "./update-trip-payment";
 export {
   buildAdvisorPath,

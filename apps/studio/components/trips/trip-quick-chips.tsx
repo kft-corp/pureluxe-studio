@@ -6,7 +6,7 @@ import {
   JOURNEY_QUICK_CHIP_OPTIONS,
   JOURNEY_STAGE_CHIP_SET,
   type JourneyQuickFilter,
-} from "@/lib/trips";
+} from "@/lib/trips/journey-filters";
 
 type TripQuickChipsProps = {
   value: JourneyQuickFilter[];

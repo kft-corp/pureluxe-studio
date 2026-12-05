@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isConfirmReply, isDeclineReply } from "@/lib/trip-builder/intents";
+import { isConfirmReply, isDeclineReply } from "@pureluxe/domain/intents";
 
 describe("isConfirmReply", () => {
   it.each(["yes", "Yes!", "okay", " go ahead "])("%j is a yes", (input) => {

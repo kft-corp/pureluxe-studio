@@ -2,7 +2,7 @@ import { addRateOptionBodySchema, rateMessages } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { attachRateOption } from "@/lib/trip-builder";
+import { attachRateOption } from "@pureluxe/domain";
 
 /** Persist a search option onto the trip (optionally select it). */
 export const POST = apiRoute("trip_builder.write", async ({ request, session }) => {

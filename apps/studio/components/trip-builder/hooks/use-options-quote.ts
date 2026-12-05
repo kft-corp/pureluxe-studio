@@ -6,7 +6,7 @@ import {
 } from "@/lib/api";
 import { showApiError } from "@/lib/feedback";
 import { pageRoutes } from "@/lib/routes";
-import { isQuoteWithClient } from "@/lib/trips/trip-status";
+import { isQuoteWithClient } from "@pureluxe/domain/trip-status";
 
 import { sendHandoff } from "../trip-builder-copy";
 

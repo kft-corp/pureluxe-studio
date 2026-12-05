@@ -1,6 +1,6 @@
 import type { TripStatus } from "@pureluxe/db";
 
-import { isQuoteAccepted, isQuoteWithClient } from "./trip-status";
+import { isQuoteAccepted, isQuoteWithClient } from "@pureluxe/domain/trip-status";
 
 export type AdvisorPathStepId =
   | "quote_sent"

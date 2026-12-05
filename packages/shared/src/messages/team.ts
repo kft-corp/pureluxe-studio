@@ -18,5 +18,6 @@ export const teamMessages = {
     cannotChangeOwnRole: "You can't change your own role.",
     manageRequired: "You don't have permission to manage team members.",
     roleNotFound: "That role is not available.",
+    roleNotStudioLogin: "That role cannot sign in to Studio.",
   },
 } as const;

@@ -1,0 +1,26 @@
+{
+  "name": "@pureluxe/mcp",
+  "version": "0.1.0",
+  "description": "PureLuxe MCP connector — thin AI door. Tool defs stay in @pureluxe/ai; brain actions stay in @pureluxe/domain.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pureluxe/ai": "workspace:*",
+    "@pureluxe/auth": "workspace:*",
+    "@pureluxe/db": "workspace:*",
+    "@pureluxe/domain": "workspace:*",
+    "@pureluxe/rates": "workspace:*",
+    "@pureluxe/shared": "workspace:*",
+    "tsx": "^4.23.15",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}

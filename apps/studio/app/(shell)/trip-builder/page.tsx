@@ -11,7 +11,7 @@ import {
   listTripBuilderTrips,
   type TripDetail,
   type TripListItem,
-} from "@/lib/trip-builder";
+} from "@pureluxe/domain";
 
 type TripBuilderPageProps = {
   searchParams: Promise<{

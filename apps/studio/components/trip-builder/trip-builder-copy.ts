@@ -1,4 +1,4 @@
-import type { TripDetail, TripRateSnapshot } from "@/lib/trip-builder";
+import type { TripDetail, TripRateSnapshot } from "@pureluxe/domain";
 import { pageRoutes } from "@/lib/routes";
 
 import { staysAwaitingRoom } from "./stages";

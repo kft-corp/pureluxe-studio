@@ -6,7 +6,7 @@ export {
   type ApiResponse,
   type ApiSuccessResponse,
 } from "./api";
-export { AppError, toAppError } from "./errors";
+export { AppError, errorCodeOf, toAppError, userMessageOf } from "./errors";
 export {
   composeE164,
   formatPhoneDisplay,
@@ -180,6 +180,20 @@ export {
   updateContractedRateBodySchema,
   updatePropertyBodySchema,
   upsertSupplierCodeBodySchema,
+  CHANGE_REQUEST_DOORS,
+  CHANGE_REQUEST_STATUSES,
+  changeRequestDoorSchema,
+  changeRequestIdSchema,
+  changeRequestStatusSchema,
+  createChangeRequestSchema,
+  listChangeRequestsQuerySchema,
+  reviewChangeRequestSchema,
+  TOOL_CALL_ACTOR_KINDS,
+  TOOL_CALL_DOORS,
+  TOOL_CALL_MODES,
+  TOOL_CALL_RESULTS,
+  insertToolCallSchema,
+  listToolCallsQuerySchema,
   inviteMemberSchema,
   listBookingsQuerySchema,
   listClientsQuerySchema,
@@ -395,6 +409,16 @@ export {
   type UpdateMemberStatusInput,
   type UpdateRateSourcesSettingBody,
   type UpdateRolePermissionsInput,
+  type ChangeRequestStatusInput,
+  type CreateChangeRequestBody,
+  type ListChangeRequestsQuery,
+  type ReviewChangeRequestBody,
+  type InsertToolCallBody,
+  type ListToolCallsQuery,
+  type ToolCallActorKind,
+  type ToolCallDoor,
+  type ToolCallMode,
+  type ToolCallResult,
   type UpsertClientFamilyBody,
   type UpsertClientFamilyInput,
   type UpsertClientHealthBody,
@@ -418,11 +442,30 @@ export {
   type JourneyTravelStage,
   type JourneyWorkStage,
 } from "./trips/classify-journey";
+export type {
+  LegSplitCard,
+  LegSplitStay,
+} from "./quotes/leg-split";
+export type {
+  RateCompareCard,
+  RateCompareHotel,
+  RateCompareHotelNotes,
+  RateCompareHotelStatus,
+  RateCompareRoom,
+  RateCompareRoomSegment,
+} from "./quotes/rate-compare";
 export {
   hasModulePermission,
   hasPermission,
+  isStudioLoginRole,
   moduleReadPermission,
+  IDENTITY_ONLY_ROLE_SLUGS,
+  SIGNED_ROLE_SLUGS,
+  STUDIO_LOGIN_ROLE_SLUGS,
+  type IdentityOnlyRoleSlug,
   type PermissionAction,
   type PermissionSlug,
+  type SignedRoleSlug,
+  type StudioLoginRoleSlug,
   type StudioModule,
 } from "./rbac";

@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/responsive-table";
 import type { ClientDirectoryItem } from "@/lib/api/clients";
-import { formatBookingDate, formatPhone } from "@/lib/clients";
+import { formatBookingDate, formatPhone } from "@/lib/clients/client-format";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

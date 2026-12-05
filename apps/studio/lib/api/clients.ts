@@ -15,10 +15,8 @@ import {
   type UpsertClientHealthBody,
 } from "@pureluxe/shared";
 
-import type {
-  ClientDirectoryFilters,
-  ClientProfile,
-} from "@/lib/clients";
+import type { ClientDirectoryFilters } from "@/lib/clients/client-filters";
+import type { ClientProfile } from "@/lib/clients/client-profile";
 import { apiRoutes } from "@/lib/routes";
 
 import { fetchApi } from "./client";

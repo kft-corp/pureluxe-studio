@@ -18,6 +18,7 @@
     "@pureluxe/ai": "workspace:*",
     "@pureluxe/auth": "workspace:*",
     "@pureluxe/db": "workspace:*",
+    "@pureluxe/domain": "workspace:*",
     "@pureluxe/rates": "workspace:*",
     "@pureluxe/shared": "workspace:*",
     "iron-session": "^8.0.4",

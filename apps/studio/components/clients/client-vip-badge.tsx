@@ -1,6 +1,6 @@
 "use client";
 
-import { formatVipLabel } from "@/lib/clients";
+import { formatVipLabel } from "@/lib/clients/client-format";
 import { cn } from "@/lib/utils/cn";
 
 type ClientVipBadgeProps = {

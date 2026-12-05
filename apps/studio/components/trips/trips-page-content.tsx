@@ -12,7 +12,7 @@ import {
 import { listSectionCopy } from "@/config/page-copy";
 import type { JourneyDirectoryData } from "@/lib/api/trips";
 import { pageRoutes } from "@/lib/routes";
-import type { TripOwnerFilterOption } from "@/lib/trips";
+import type { TripOwnerFilterOption } from "@/lib/trips/journey-filters";
 
 import { TripFiltersDialog } from "./trip-filters-panel";
 import { TripQuickChips } from "./trip-quick-chips";

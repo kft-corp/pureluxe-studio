@@ -2,7 +2,7 @@ import { rateMessages, tripLineItemIdSchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { rejectTripLineItem } from "@/lib/trip-builder";
+import { rejectTripLineItem } from "@pureluxe/domain";
 
 /** pending_review → rejected. */
 export const POST = apiRoute<{ id: string }>(

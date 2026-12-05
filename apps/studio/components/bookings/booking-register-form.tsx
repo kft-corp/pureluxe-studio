@@ -28,17 +28,20 @@ import {
   fromDatetimeLocalValue,
   numberOrNull,
 } from "@/lib/bookings/booking-edit-helpers";
+import { nightsBetween } from "@pureluxe/domain/booking-dates";
+import {
+  BOARD_BASIS_PRESETS,
+  resolveBoardBasisFields,
+} from "@pureluxe/domain/booking-board-basis";
+
 import {
   formatBookingServiceType,
   formatBookingStatus,
   formatBookingChannel,
   formatFlightRoute,
-  BOARD_BASIS_PRESETS,
   BOOKING_CHANNEL_PRESETS,
-  nightsBetween,
-  resolveBoardBasisFields,
-} from "@/lib/bookings";
-import type { RelationshipOwnerOption } from "@/lib/clients";
+} from "@/lib/bookings/booking-format";
+import type { RelationshipOwnerOption } from "@/lib/clients/client-filters";
 import { showApiError, showOptionalSuccessToast } from "@/lib/feedback/toast";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";

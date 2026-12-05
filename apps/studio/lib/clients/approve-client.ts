@@ -4,8 +4,8 @@ import {
   type Client,
 } from "@pureluxe/db";
 import { AppError, clientMessages } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
-import { requireActiveClient } from "./require-active-client";
 
 /** Pending → approved. */
 export async function approveClient(

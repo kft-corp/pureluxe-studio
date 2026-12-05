@@ -113,3 +113,9 @@ export {
   type BindAgentToolsContext,
   type ToolSchema,
 } from "./define-tool";
+export {
+  STUDIO_AUDIENCE,
+  TEAM_AUDIENCE,
+  type AgentToolAudience,
+  type AgentToolMode,
+} from "./tool-policy";

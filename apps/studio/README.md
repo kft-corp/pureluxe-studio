@@ -11,7 +11,9 @@ This app is part of the **PureLuxe monorepo**. The same repo will later include 
 | **Studio** (this package) | Internal team | **Building now** |
 | **Client** | Guests | Planned later |
 
-Studio and Client will stay separate products (separate logins and UIs) but share trip data and business logic via packages under `packages/`.
+Studio is the **admin door**. Shared trip, quote, and propose logic belongs in `@pureluxe/domain`. Tool definitions stay in `@pureluxe/ai`. MCP lives in `apps/mcp` and must not import this app.
+
+Studio and Client stay separate products (separate logins and UIs) but share trip data and business logic via packages under `packages/`.
 
 For monorepo overview, setup, and docs, see the [root README](../../README.md).
 

@@ -9,8 +9,7 @@ import type {
 } from "@pureluxe/ai";
 import { AppError } from "@pureluxe/shared";
 
-import { cleanPlaceName } from "@/lib/trip-builder/actions/place-names";
-import { resolveTripDates } from "@/lib/trip-builder/trip/resolve-dates";
+import { cleanPlaceName, resolveTripDates } from "@pureluxe/domain";
 
 import type { ScenarioSeed } from "../scenario-types";
 

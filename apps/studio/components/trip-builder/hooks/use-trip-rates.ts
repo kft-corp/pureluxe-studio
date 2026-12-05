@@ -20,8 +20,8 @@ import {
   parseMoneyReply,
   type MoneyReply,
   type StayDraft,
-} from "@/lib/trip-builder/intents";
-import { isQuoteAccepted, isQuoteWithClient } from "@/lib/trips/trip-status";
+} from "@pureluxe/domain/intents";
+import { isQuoteAccepted, isQuoteWithClient } from "@pureluxe/domain/trip-status";
 
 import { priceCheck } from "../price-check";
 import {
@@ -32,7 +32,7 @@ import {
 } from "../trip-builder-copy";
 import { explainRate } from "../explain-rate";
 
-import { type PricedRoom } from "@/lib/rates/price-math";
+import { type PricedRoom } from "@pureluxe/domain/price-math";
 
 import {
   formatMoney,

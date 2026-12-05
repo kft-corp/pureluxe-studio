@@ -1,6 +1,6 @@
 import { parseBookingServiceDetails } from "@pureluxe/shared";
 
-import { formatBoardBasisDisplay } from "./booking-board-basis";
+import { formatBoardBasisDisplay } from "@pureluxe/domain/booking-board-basis";
 import {
   displayOrDash,
   formatBookingDate,

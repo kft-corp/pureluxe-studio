@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { ContentSection, DETAIL_EMPTY_VALUE, DetailField } from "@/components/ui";
-import { displayOrDash } from "@/lib/bookings";
+import { displayOrDash } from "@/lib/bookings/booking-format";
 import { pageRoutes } from "@/lib/routes";
 
 import type { BookingEditSection } from "./booking-edit-section-dialog";

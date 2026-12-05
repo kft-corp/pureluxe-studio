@@ -11,9 +11,9 @@ import {
   type CreateClientPreferenceInput,
   type UpdateClientPreferenceInput,
 } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
 import { refreshClientCompleteness } from "./refresh-client-completeness";
-import { requireActiveClient } from "./require-active-client";
 
 /** Add a Studio preference (advisor source, confirmed). */
 export async function createClientPreference(

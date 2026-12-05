@@ -9,17 +9,19 @@ import {
   type BookingDirectoryData,
   type BookingDirectoryItem,
 } from "@/lib/api/bookings";
+import { BOOKING_DIRECTORY_PAGE_SIZE } from "@/lib/bookings/booking-limits";
 import {
-  BOOKING_DIRECTORY_PAGE_SIZE,
   countBookingAdvancedFilters,
   EMPTY_BOOKING_ADVANCED_FILTERS,
-  parseBookingDirectoryUrlState,
-  serializeBookingDirectoryUrlState,
   syncQuickFiltersWithAdvanced,
   workFromQuickFilters,
   type BookingAdvancedFilters,
+} from "@/lib/bookings/booking-filters";
+import {
+  parseBookingDirectoryUrlState,
+  serializeBookingDirectoryUrlState,
   type BookingDirectoryUrlState,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-directory-query";
 import { useDirectoryQuerySync } from "@/lib/directory";
 import { showApiError } from "@/lib/feedback/toast";
 

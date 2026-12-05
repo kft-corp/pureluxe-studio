@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookingDetail } from "@/lib/bookings";
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
 
 import {
   CommercialForm,

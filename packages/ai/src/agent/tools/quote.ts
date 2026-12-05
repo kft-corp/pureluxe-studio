@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { TripFacts } from "../../types";
 
 import { defineAgentTool } from "./define-tool";
+import { STUDIO_AUDIENCE, TEAM_AUDIENCE } from "./tool-policy";
 
 const hotelName = z.string().trim().min(2).max(120);
 const roomName = z.string().trim().min(1).max(120);
@@ -52,6 +53,8 @@ export const quoteAddOptionsTool = defineAgentTool({
   ].join(" "),
   schema: z.object({ options: z.array(quoteOption).min(1).max(20) }).strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Adding rooms to the quote…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -98,6 +101,8 @@ export const quoteSetClientPriceTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating client prices…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -144,6 +149,8 @@ export const quoteRemoveOptionTool = defineAgentTool({
       "Pass clear_all, options, or hotel+room.",
     ),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "delete",
   progress: (input) =>
     input.clear_all ? "Clearing rooms from the quote…" : "Removing rooms from the quote…",
   quickReply: true,
@@ -175,6 +182,8 @@ export const quoteSetWordingTool = defineAgentTool({
     .strict()
     .refine((row) => row.title != null || row.notes != null, "Pass title and/or notes."),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating the quote wording…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -190,6 +199,8 @@ export const quoteListLinesTool = defineAgentTool({
   ].join(" "),
   schema: z.object({}).strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reading the options quote…",
   run: (_input, handlers) => handlers.listQuoteLines(),
 });
@@ -234,6 +245,8 @@ export const quoteEditLinesTool = defineAgentTool({
       "Pass lines with id and text, delete_ids, or find and replace.",
     ),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Updating the options quote wording…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -283,6 +296,8 @@ export const quoteAddLinesTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Adding lines to the options quote…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -326,6 +341,8 @@ export const quoteClearSectionTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "delete",
   progress: () => "Clearing that section on the options quote…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -368,6 +385,8 @@ export const quoteRewriteSectionTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Rewriting quote wording for the client…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -396,6 +415,8 @@ export const quotePreviewTool = defineAgentTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: (input) =>
     input.force ? "Rebuilding the options quote…" : "Opening the options quote…",
   quotePreview: quotePreviewFromChange,
@@ -427,6 +448,8 @@ export const ratesUsePastedQuoteTool = defineAgentTool({
     })
     .strict(),
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Using the pasted quote…",
   quickReply: true,
   run: (input, handlers, call) =>
@@ -473,6 +496,8 @@ export const quoteSendTool = defineAgentTool({
   ].join(" "),
   schema: z.object({}).strict(),
   risk: "approval",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Marking the quote as sent…",
   quickReply: true,
   confirm: (_input, trip) => sendConfirm(trip),
@@ -514,6 +539,8 @@ export const quoteSelectFinalTool = defineAgentTool({
   ].join(" "),
   schema: quoteSelectRoom,
   risk: "undo",
+  audienceAllowlist: STUDIO_AUDIENCE,
+  mode: "write",
   progress: () => "Recording the client's room…",
   quickReply: true,
   run: (input, handlers, call) => handlers.selectFinal(toSelectFinalInput(input), call),
@@ -538,6 +565,8 @@ export const quoteAcceptAndSelectTool = defineAgentTool({
   ].join(" "),
   schema: quoteSelectRoom,
   risk: "approval",
+  audienceAllowlist: STUDIO_AUDIENCE,
+  mode: "write",
   progress: () => "Accepting and recording the room…",
   quickReply: true,
   confirm: (input, trip) => acceptAndSelectConfirm(input, trip),

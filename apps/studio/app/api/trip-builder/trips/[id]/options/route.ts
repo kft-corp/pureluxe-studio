@@ -2,7 +2,7 @@ import { tripIdSchema, tripMessages, updateOptionsQuoteSchema } from "@pureluxe/
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { updateOptionsQuote } from "@/lib/trip-builder";
+import { updateOptionsQuote } from "@pureluxe/domain";
 
 /** Edit the title or note on the options quote. */
 export const PATCH = apiRoute<{ id: string }>(

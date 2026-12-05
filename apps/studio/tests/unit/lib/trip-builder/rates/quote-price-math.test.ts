@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clientPriceAtMarkup, roundMoney } from "@/lib/rates/price-math";
+import { clientPriceAtMarkup, roundMoney } from "@pureluxe/domain/price-math";
 
 /**
  * Stage 3d pricing helpers used by quote_add_options:

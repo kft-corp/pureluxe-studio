@@ -1,7 +1,7 @@
 import type { NormalizedRateOption } from "@pureluxe/rates";
 import { rateSourceLabel } from "@pureluxe/shared";
 
-import { occupancyLine } from "@/lib/rates/rate-search-pack";
+import { occupancyLine } from "@pureluxe/domain/rate-search-pack";
 
 export type ExplainedRate = {
   /** Room or rate name. */

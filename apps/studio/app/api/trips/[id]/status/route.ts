@@ -2,7 +2,7 @@ import { journeyStatusActionSchema, tripIdSchema, tripMessages } from "@pureluxe
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { setJourneyStatus } from "@/lib/trips";
+import { setJourneyStatus } from "@pureluxe/domain";
 
 const SUCCESS = {
   send: tripMessages.success.quoteSent,

@@ -1,0 +1,32 @@
+{
+  "name": "@pureluxe/domain",
+  "version": "0.1.0",
+  "description": "PureLuxe brain actions — trips, quotes, and proposals shared by every door.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./intents": "./src/intents/index.ts",
+    "./price-math": "./src/rate-helpers/price-math.ts",
+    "./rate-search-pack": "./src/rate-helpers/rate-search-pack.ts",
+    "./trip-status": "./src/access/trip-status.ts",
+    "./trip-title": "./src/trip/trip-title.ts",
+    "./booking-dates": "./src/bookings/booking-dates.ts",
+    "./booking-board-basis": "./src/bookings/booking-board-basis.ts",
+    "./brain": "./src/types/brain.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pureluxe/db": "workspace:*",
+    "@pureluxe/rates": "workspace:*",
+    "@pureluxe/shared": "workspace:*",
+    "pdfkit": "^0.20.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/pdfkit": "^0.17.6",
+    "typescript": "^5"
+  }
+}

@@ -5,7 +5,7 @@ import type {
   TripDetail,
   TripRateSnapshot,
   TripStaySnapshot,
-} from "@/lib/trip-builder";
+} from "@pureluxe/domain";
 
 export function makeClient(
   partial: Partial<TripClientSnapshot> & { id: string; display_name: string },

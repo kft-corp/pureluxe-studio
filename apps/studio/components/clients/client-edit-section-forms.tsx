@@ -16,9 +16,9 @@ import {
   importantDateLabelSelectOptions,
   normalizeClientTitle,
   PREFERRED_CONTACT_OPTIONS,
-  type ClientProfile,
-  type RelationshipOwnerOption,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
+import type { ClientProfile } from "@/lib/clients/client-profile";
+import type { RelationshipOwnerOption } from "@/lib/clients/client-filters";
 import { showApiError, showOptionalSuccessToast, showWarningToast } from "@/lib/feedback/toast";
 import { resolveCountryCode } from "@/lib/geo/country-code";
 import { cn } from "@/lib/utils/cn";

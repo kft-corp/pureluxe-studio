@@ -2,7 +2,7 @@ import { tripIdSchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { getOptionsQuoteFileUrl } from "@/lib/trip-builder";
+import { getOptionsQuoteFileUrl } from "@pureluxe/domain";
 
 /** Short-lived signed URL for the options quote PDF. */
 export const GET = apiRoute<{ id: string }>(

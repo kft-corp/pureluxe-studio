@@ -2,7 +2,7 @@ import { listTripsQuerySchema, tripMessages } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute, noStore } from "@/lib/api/route-handler";
-import { listTripBuilderTrips } from "@/lib/trip-builder";
+import { listTripBuilderTrips } from "@pureluxe/domain";
 
 function queryFromUrl(url: URL) {
   return listTripsQuerySchema.parse({

@@ -10,16 +10,21 @@ src/
 ├── validation/      # Zod schemas (env, etc.)
 ├── schema/          # Table types (one file per table)
 ├── queries/         # Read/write functions (one file per table)
+│   ├── core/        # change_requests + client-safe projections
+│   └── audit/       # tool_calls (keeps client/booking audit in their folders)
 ├── errors/          # dbQueryError, dbConfigError
 └── index.ts         # public exports
 ```
 
 ## Rules
 
-- **Server only** — API routes and server actions.
+- **Server only** — API routes, MCP handlers, and server actions.
 - **Zod** — env and DB-specific validation live in `validation/`.
 - **Messages** — import from `@pureluxe/shared`, not here.
 - **SQL** — lives in `/supabase/migrations`.
+- **Import rule** — doors and `@pureluxe/domain` may import this package. This package never imports `apps/studio` or `apps/mcp`.
+- **service_role** — server only. Never the identity of a client MCP call.
+- **Client reads** — use `client_*_safe` views / helpers. Never `SELECT *` then hide fields.
 
 ## Example
 

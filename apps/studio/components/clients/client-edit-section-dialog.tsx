@@ -1,6 +1,7 @@
 "use client";
 
-import type { ClientProfile, RelationshipOwnerOption } from "@/lib/clients";
+import type { RelationshipOwnerOption } from "@/lib/clients/client-filters";
+import type { ClientProfile } from "@/lib/clients/client-profile";
 
 import {
   ContactForm,

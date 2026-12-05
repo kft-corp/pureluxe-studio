@@ -11,11 +11,16 @@ export {
   type GoogleProfile,
 } from "./oauth";
 export {
+  CONNECTOR_DOORS,
   clearStudioSession,
   getStudioIronSessionOptions,
   getStudioSession,
+  isConnectorDoor,
   isStudioSessionActive,
   setStudioSessionMember,
+  type ConnectorActor,
+  type ConnectorDoor,
+  type ConnectorTokenClaims,
   type StudioSessionData,
 } from "./session";
 export {

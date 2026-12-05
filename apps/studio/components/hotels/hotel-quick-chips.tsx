@@ -6,7 +6,7 @@ import {
   HOTEL_ACTIVE_CHIP_SET,
   HOTEL_QUICK_CHIP_OPTIONS,
   type HotelQuickFilter,
-} from "@/lib/hotels";
+} from "@/lib/hotels/hotel-filters";
 import { studioChipClass } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 

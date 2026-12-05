@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseQuoteEdit } from "@/lib/trip-builder/intents";
+import { parseQuoteEdit } from "@pureluxe/domain/intents";
 
 describe("parseQuoteEdit", () => {
   it.each([

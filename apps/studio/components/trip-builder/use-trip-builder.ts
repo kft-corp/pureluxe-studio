@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { isConfirmReply, isDeclineReply } from "@/lib/trip-builder/intents";
+import { isConfirmReply, isDeclineReply } from "@pureluxe/domain/intents";
 
 import { buildComposerChips } from "./build-composer-chips";
 import { useOptionsQuote } from "./hooks/use-options-quote";

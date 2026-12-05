@@ -5,7 +5,7 @@ import type { BookingQuickFilter } from "@pureluxe/shared";
 import {
   BOOKING_QUICK_CHIP_OPTIONS,
   BOOKING_WORK_CHIP_SET,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-filters";
 import { studioChipClass } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 

@@ -6,7 +6,7 @@ import { ratesAdminMessages } from "@pureluxe/shared";
 import {
   EMPTY_RATES_ADVANCED_FILTERS,
   type RatesAdvancedFilters,
-} from "@/lib/rates-admin";
+} from "@/lib/rates-admin/rates-filters";
 import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
 import { cn } from "@/lib/utils/cn";
 

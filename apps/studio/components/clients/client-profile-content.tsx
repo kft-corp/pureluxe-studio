@@ -19,10 +19,10 @@ import {
   formatClientSource,
   formatFamilyRole,
   formatPhone,
-  listCompletenessHints,
-  type ClientProfile,
-  type RelationshipOwnerOption,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
+import { listCompletenessHints } from "@/lib/clients/profile-completeness";
+import type { ClientProfile } from "@/lib/clients/client-profile";
+import type { RelationshipOwnerOption } from "@/lib/clients/client-filters";
 import { TripBuilderButton } from "@/components/trip-builder/trip-builder-button";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";

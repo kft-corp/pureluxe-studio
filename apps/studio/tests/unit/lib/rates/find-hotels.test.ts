@@ -10,7 +10,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@pureluxe/db", () => db);
 
-import { findHotels } from "@/lib/rates/find-hotels";
+import { findHotels } from "@pureluxe/domain";
 
 function hit(
   partial: Partial<PropertySearchHit> &

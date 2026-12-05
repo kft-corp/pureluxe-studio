@@ -14,7 +14,7 @@ import {
   supersedeBooking,
   updateBookingTraveller,
 } from "@/lib/api/bookings";
-import type { BookingDetail } from "@/lib/bookings";
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
 import type { BookingConfirmAction } from "@/lib/bookings/confirm-dialog-config";
 import {
   showApiError,

@@ -25,7 +25,7 @@ export {
   type BookingAuditEntry,
 } from "./booking-activity";
 export { BOOKING_DETAIL_LIST_LIMITS } from "./booking-limits";
-export { nightsBetween } from "./booking-dates";
+export { nightsBetween } from "@pureluxe/domain/booking-dates";
 export {
   BOOKING_QUICK_CHIP_OPTIONS,
   BOOKING_WORK_CHIP_IDS,
@@ -74,7 +74,7 @@ export {
   formatBoardBasisDisplay,
   resolveBoardBasisFields,
   type BoardBasisPresetCode,
-} from "./booking-board-basis";
+} from "@pureluxe/domain/booking-board-basis";
 export { createBooking } from "./create-booking";
 export { updateBooking } from "./update-booking";
 export {

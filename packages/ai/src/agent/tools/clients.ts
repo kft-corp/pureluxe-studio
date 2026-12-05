@@ -4,6 +4,7 @@ import type { AgentChoice, ClientSearchHit } from "../../tools";
 import type { TripFacts } from "../../types";
 
 import { defineDeskTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 
 /** Buttons under a reply never exceed this. */
 const MAX_CHOICES = 6;
@@ -55,6 +56,8 @@ export const clientSearchTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Finding the client…",
   run: (input, handlers) => handlers.searchClients({ query: input.query, limit: input.limit }),
   choices: clientChoices,
@@ -84,6 +87,8 @@ export const clientListTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reviewing the client list…",
   run: async (input, handlers) => {
     if (input.added_from && input.added_to && input.added_from > input.added_to) {
@@ -121,6 +126,8 @@ export const clientGetTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Reviewing the client profile…",
   run: (input, handlers) => handlers.getClient({ clientId: input.client_id }),
 });

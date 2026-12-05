@@ -7,7 +7,7 @@ import {
   listTeamMembers,
 } from "@pureluxe/db";
 import type { StudioInvite, StudioRoleRecord, TeamMember } from "@pureluxe/db";
-import { AppError, teamMessages } from "@pureluxe/shared";
+import { AppError, isStudioLoginRole, teamMessages } from "@pureluxe/shared";
 
 export type TeamMemberListItem = Pick<
   TeamMember,
@@ -89,8 +89,16 @@ export async function assertInviteEmailAvailable(email: string): Promise<void> {
   }
 }
 
-/** Ensure role slug exists and is active. */
+/** Ensure role slug exists, is active, and may sign in to Studio. */
 export async function assertActiveRole(role: string): Promise<void> {
+  if (!isStudioLoginRole(role)) {
+    throw new AppError({
+      userMessage: teamMessages.error.roleNotStudioLogin,
+      code: "team.role_not_studio_login",
+      status: 400,
+    });
+  }
+
   const record = await findActiveStudioRoleBySlug(role);
 
   if (!record) {

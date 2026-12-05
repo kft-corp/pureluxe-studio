@@ -6,7 +6,7 @@ import {
   EMPTY_BOOKING_ADVANCED_FILTERS,
   type BookingAdvancedFilters,
   type BookingOwnerFilterOption,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-filters";
 import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
 import { cn } from "@/lib/utils/cn";
 

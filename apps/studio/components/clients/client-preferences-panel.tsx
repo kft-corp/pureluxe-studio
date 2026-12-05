@@ -3,7 +3,7 @@
 import { LuStar } from "react-icons/lu";
 
 import { ActionButton, ContentSection, EmptyState } from "@/components/ui";
-import { formatPreferenceCategory } from "@/lib/clients";
+import { formatPreferenceCategory } from "@/lib/clients/client-format";
 
 import type { ClientEditSection } from "./client-edit-section-dialog";
 import {

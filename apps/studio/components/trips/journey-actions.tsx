@@ -26,7 +26,7 @@ import { TripBuilderButton } from "@/components/trip-builder/trip-builder-button
 import { getJourneyQuoteUrl, setJourneyStatus } from "@/lib/api/trips";
 import { showApiError, showSuccessToast } from "@/lib/feedback/toast";
 import { pageRoutes } from "@/lib/routes";
-import { isQuoteWithClient } from "@/lib/trips/trip-status";
+import { isQuoteWithClient } from "@pureluxe/domain/trip-status";
 import { formatTripStatus } from "@/lib/trips/journey-format";
 import { cn } from "@/lib/utils/cn";
 

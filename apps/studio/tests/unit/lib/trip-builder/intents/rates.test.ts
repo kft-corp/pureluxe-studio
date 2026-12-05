@@ -6,7 +6,7 @@ import {
   matchRateChoice,
   parseSellMessage,
   wantsRateSearch,
-} from "@/lib/trip-builder/intents";
+} from "@pureluxe/domain/intents";
 
 describe("wantsRateSearch", () => {
   it.each([

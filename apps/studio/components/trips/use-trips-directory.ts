@@ -8,19 +8,22 @@ import {
   type JourneyCardItem,
   type JourneyDirectoryData,
 } from "@/lib/api/trips";
+import { JOURNEY_DIRECTORY_PAGE_SIZE } from "@pureluxe/shared";
+
 import {
-  JOURNEY_DIRECTORY_PAGE_SIZE,
   countTripAdvancedFilters,
   directoryStage,
   EMPTY_TRIP_ADVANCED_FILTERS,
-  parseTripDirectoryUrlState,
-  serializeTripDirectoryUrlState,
   stageDetailForChips,
   syncTripQuickFilters,
   type JourneyQuickFilter,
   type TripAdvancedFilters,
+} from "@/lib/trips/journey-filters";
+import {
+  parseTripDirectoryUrlState,
+  serializeTripDirectoryUrlState,
   type TripDirectoryUrlState,
-} from "@/lib/trips";
+} from "@/lib/trips/trip-directory-query";
 import { useDirectoryQuerySync } from "@/lib/directory";
 import { showApiError } from "@/lib/feedback/toast";
 

@@ -11,7 +11,7 @@ import {
   type AdvisorPath,
   type AdvisorPathStep,
 } from "@/lib/trips/advisor-path";
-import type { JourneyPageModel } from "@/lib/trips";
+import type { JourneyPageModel } from "@/lib/trips/get-journey";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

@@ -12,7 +12,7 @@ import type {
 
 import type { BookingDirectoryRow } from "@pureluxe/db";
 
-import type { BookingDetail } from "@/lib/bookings";
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
 import { apiRoutes } from "@/lib/routes";
 
 import { fetchApi } from "./client";

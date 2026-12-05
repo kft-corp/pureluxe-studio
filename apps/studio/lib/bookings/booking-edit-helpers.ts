@@ -1,6 +1,6 @@
 import { ApiRequestError } from "@/lib/api/client";
 import { getBooking, updateBooking } from "@/lib/api/bookings";
-import type { BookingDetail } from "@/lib/bookings";
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
 import { showApiError, showOptionalSuccessToast } from "@/lib/feedback/toast";
 
 export function emptyToNull(value: string): string | null {

@@ -21,14 +21,14 @@ vi.mock("@pureluxe/shared", async (original) => ({
   ...(await original<typeof import("@pureluxe/shared")>()),
   journeyToday: () => "2026-10-21",
 }));
-vi.mock("@/lib/trip-builder/trip/create-trip", () => ({ createTrip: services.createTrip }));
-vi.mock("@/lib/trip-builder/actions/apply-trip-shape", () => ({ applyTripShape: services.applyTripShape }));
-vi.mock("@/lib/trip-builder/actions/plan-trip", async (original) => ({
-  ...(await original<typeof import("@/lib/trip-builder/actions/plan-trip")>()),
+vi.mock("@pureluxe/domain-src/trip/create-trip", () => ({ createTrip: services.createTrip }));
+vi.mock("@pureluxe/domain-src/actions/apply-trip-shape", () => ({ applyTripShape: services.applyTripShape }));
+vi.mock("@pureluxe/domain-src/actions/plan-trip", async (original) => ({
+  ...(await original<typeof import("@pureluxe/domain")>()),
   planParty: services.planParty,
 }));
 
-import { createTripFromChat } from "@/lib/trip-builder/actions/create-trip-from-chat";
+import { createTripFromChat } from "@pureluxe/domain";
 
 const CONTEXT = { actor: { memberId: "member-1" }, idempotencyKey: "trip_create:send-1" };
 const RAVI_FAMILY = {

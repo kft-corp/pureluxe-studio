@@ -20,7 +20,7 @@ import {
   type TripAdvancedFilters,
   type TripDetailStage,
 } from "./journey-filters";
-import { JOURNEY_DIRECTORY_PAGE_SIZE } from "./list-journeys";
+import { JOURNEY_DIRECTORY_PAGE_SIZE } from "@pureluxe/shared";
 
 const CLIENT_TIER_VALUES = ["any", "vip", "standard"] as const;
 const PRICE_VALUES = ["any", "locked", "open"] as const;

@@ -2,7 +2,7 @@ import { rateMessages, searchRatesBodySchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { searchTripRates } from "@/lib/trip-builder";
+import { searchTripRates } from "@pureluxe/domain";
 
 /**
  * Run Rate Layer search for a trip leg (thin → @pureluxe/rates).

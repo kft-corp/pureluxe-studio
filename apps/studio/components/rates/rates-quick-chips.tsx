@@ -7,7 +7,7 @@ import {
   RATES_ACTIVE_CHIP_SET,
   RATES_QUICK_CHIP_OPTIONS,
   type RatesQuickFilter,
-} from "@/lib/rates-admin";
+} from "@/lib/rates-admin/rates-filters";
 import { cn } from "@/lib/utils/cn";
 
 type RatesQuickChipsProps = {

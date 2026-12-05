@@ -6,7 +6,7 @@ import { LuX } from "react-icons/lu";
 
 import { studioButtonClass } from "@/components/ui";
 import { getTripBuilderReadiness } from "@/lib/api";
-import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "@/lib/trip-builder";
+import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "@pureluxe/domain";
 import { pageRoutes } from "@/lib/routes";
 import { formatTripStatus } from "@/lib/trips/journey-format";
 import { cn } from "@/lib/utils/cn";

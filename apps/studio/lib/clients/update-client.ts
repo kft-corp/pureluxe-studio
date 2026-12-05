@@ -10,10 +10,10 @@ import {
   clientMessages,
   type UpdateClientInput,
 } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
 import { AUDIT_CLIENT_FIELDS } from "./client-fields";
 import { resolveClientTierId } from "./client-tiers";
-import { requireActiveClient } from "./require-active-client";
 
 function toAuditValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;

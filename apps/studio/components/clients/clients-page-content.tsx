@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import { listSectionCopy } from "@/config/page-copy";
 import type { ClientDirectoryData } from "@/lib/api/clients";
-import type { ClientDirectoryFilters } from "@/lib/clients";
+import type { ClientDirectoryFilters } from "@/lib/clients/client-filters";
 import { pageRoutes } from "@/lib/routes";
 
 import { ClientFiltersDialog } from "./client-filters-panel";

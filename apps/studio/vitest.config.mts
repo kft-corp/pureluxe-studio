@@ -6,6 +6,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./", import.meta.url)),
+      "@pureluxe/domain-src": fileURLToPath(new URL("../../packages/domain/src", import.meta.url)),
     },
   },
   test: {

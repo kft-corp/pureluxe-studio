@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LuChevronRight, LuFileText, LuLock } from "react-icons/lu";
 
 import { ActionButton, DETAIL_EMPTY_VALUE } from "@/components/ui";
-import type { ClientProfile } from "@/lib/clients";
+import type { ClientProfile } from "@/lib/clients/client-profile";
 import {
   formatBookingDate,
   formatDocumentStatus,
@@ -13,7 +13,7 @@ import {
   formatPreferenceCategory,
   formatSentiment,
   isDocumentExpiringSoon,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
 import { cn } from "@/lib/utils/cn";
 
 export const NOTE_PREVIEW_CHARS = 280;

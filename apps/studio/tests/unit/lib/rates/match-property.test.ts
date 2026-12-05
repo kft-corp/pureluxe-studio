@@ -12,7 +12,7 @@ vi.mock("@pureluxe/db", () => db);
 import {
   matchPropertyByName,
   namesLooselyMatch,
-} from "@/lib/rates/match-property";
+} from "@pureluxe/domain";
 
 function hit(partial: Partial<PropertySearchHit> & Pick<PropertySearchHit, "id" | "name" | "score">): PropertySearchHit {
   return {

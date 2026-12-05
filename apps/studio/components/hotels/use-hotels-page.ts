@@ -9,20 +9,22 @@ import {
   type HotelDirectoryRow,
 } from "@/lib/api";
 import {
+  HOTEL_DIRECTORY_PAGE_SIZE,
+  hotelDirectoryUrlStateToListQuery,
+  parseHotelDirectoryUrlState,
+  serializeHotelDirectoryUrlState,
+  type HotelDirectoryUrlState,
+} from "@/lib/hotels/hotel-directory-query";
+import {
   applyQuickFiltersToAdvanced,
   countHotelAdvancedFilters,
   EMPTY_HOTEL_ADVANCED_FILTERS,
   HOTEL_ACTIVE_CHIP_SET,
-  HOTEL_DIRECTORY_PAGE_SIZE,
-  hotelDirectoryUrlStateToListQuery,
   isDefaultHotelFilters,
-  parseHotelDirectoryUrlState,
-  serializeHotelDirectoryUrlState,
   syncQuickFiltersWithAdvanced,
   type HotelAdvancedFilters,
-  type HotelDirectoryUrlState,
   type HotelQuickFilter,
-} from "@/lib/hotels";
+} from "@/lib/hotels/hotel-filters";
 import { useDirectoryQuerySync } from "@/lib/directory";
 import { showApiError } from "@/lib/feedback/toast";
 

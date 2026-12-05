@@ -1,5 +1,5 @@
-import type { TripDetail, TripStaySnapshot } from "@/lib/trip-builder";
-import { isQuoteAccepted, isQuoteWithClient } from "@/lib/trips/trip-status";
+import type { TripDetail, TripStaySnapshot } from "@pureluxe/domain";
+import { isQuoteAccepted, isQuoteWithClient } from "@pureluxe/domain/trip-status";
 import { statusNextStep } from "@/lib/trips/journey-next-step";
 
 export const TRIP_STAGES = [

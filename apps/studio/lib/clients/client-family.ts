@@ -18,9 +18,9 @@ import {
   type UpdateClientFamilyInput,
   type UpsertClientFamilyInput,
 } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
 import { refreshClientCompleteness } from "./refresh-client-completeness";
-import { requireActiveClient } from "./require-active-client";
 
 /** Search households by name. */
 export async function searchClientFamilies(

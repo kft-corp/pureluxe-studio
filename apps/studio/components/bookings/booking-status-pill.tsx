@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils/cn";
-import { formatBookingStatus } from "@/lib/bookings";
+import { formatBookingStatus } from "@/lib/bookings/booking-format";
 
 function statusTone(status: string): string {
   if (status === "confirmed" || status === "completed") {

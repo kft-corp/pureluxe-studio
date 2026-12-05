@@ -45,7 +45,7 @@ import {
   LuWallet,
 } from "react-icons/lu";
 
-import type { ServiceTimingIconKey } from "@/lib/bookings";
+import type { ServiceTimingIconKey } from "@/lib/bookings/booking-service-details";
 
 const SERVICE_ICONS: Record<string, IconType> = {
   hotel: LuHotel,

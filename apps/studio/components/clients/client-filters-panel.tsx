@@ -7,7 +7,7 @@ import {
   EMPTY_ADVANCED_FILTERS,
   type ClientAdvancedFilters,
   type ClientDirectoryFilters,
-} from "@/lib/clients";
+} from "@/lib/clients/client-filters";
 import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
 import { studioChipClass } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";

@@ -11,10 +11,8 @@ import {
 } from "@/components/ui";
 import { updateJourneyPayment } from "@/lib/api/trips";
 import { showApiError, showSuccessToast } from "@/lib/feedback";
-import {
-  formatJourneySell,
-  type JourneyPageModel,
-} from "@/lib/trips";
+import { formatJourneySell } from "@/lib/trips/journey-format";
+import type { JourneyPageModel } from "@/lib/trips/get-journey";
 import { cn } from "@/lib/utils/cn";
 
 type JourneyPaymentPanelProps = {

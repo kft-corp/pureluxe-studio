@@ -2,7 +2,7 @@ import { rateMessages, tripLineItemIdSchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { selectAccommodationRate } from "@/lib/trip-builder";
+import { selectAccommodationRate } from "@pureluxe/domain";
 
 /** Select a priced accommodation rate for its stay leg. */
 export const POST = apiRoute<{ id: string }>(

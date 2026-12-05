@@ -7,9 +7,11 @@ const lookups = vi.hoisted(() => ({
 }));
 
 vi.mock("@pureluxe/db", () => ({ findClientFamily: lookups.findClientFamily }));
-vi.mock("@/lib/clients/require-active-client", () => ({ requireActiveClient: lookups.requireActiveClient }));
+vi.mock("@pureluxe/domain-src/clients/require-active-client", () => ({
+  requireActiveClient: lookups.requireActiveClient,
+}));
 
-import { partyLabel, planParty, planStays } from "@/lib/trip-builder/actions/plan-trip";
+import { partyLabel, planParty, planStays } from "@pureluxe/domain";
 
 const MEHTAS: FamilyMembership = {
   family_id: "fam-1",

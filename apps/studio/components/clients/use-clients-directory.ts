@@ -9,15 +9,17 @@ import {
   type ClientDirectoryData,
   type ClientDirectoryItem,
 } from "@/lib/api/clients";
+import { CLIENT_DIRECTORY_PAGE_SIZE } from "@/lib/clients/client-limits";
 import {
-  CLIENT_DIRECTORY_PAGE_SIZE,
-  countAdvancedFilters,
-  EMPTY_ADVANCED_FILTERS,
   parseClientDirectoryUrlState,
   serializeClientDirectoryUrlState,
-  type ClientAdvancedFilters,
   type ClientDirectoryUrlState,
-} from "@/lib/clients";
+} from "@/lib/clients/client-directory-query";
+import {
+  countAdvancedFilters,
+  EMPTY_ADVANCED_FILTERS,
+  type ClientAdvancedFilters,
+} from "@/lib/clients/client-filters";
 import { useDirectoryQuerySync } from "@/lib/directory";
 import { showApiError } from "@/lib/feedback/toast";
 

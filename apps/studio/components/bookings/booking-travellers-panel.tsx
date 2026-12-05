@@ -15,8 +15,8 @@ import {
   formatTravellerGender,
   formatTravellerRole,
   isLeadTravellerRole,
-} from "@/lib/bookings";
-import { formatNationality } from "@/lib/clients";
+} from "@/lib/bookings/booking-format";
+import { formatNationality } from "@/lib/clients/client-format";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

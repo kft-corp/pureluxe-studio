@@ -19,14 +19,14 @@ import {
   ToolbarMenu,
 } from "@/components/ui";
 import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
-import type { BookingDetail } from "@/lib/bookings";
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
 import {
   displayOrDash,
   formatBookingMoney,
   formatBookingStatus,
   resolveBookingDeadline,
-  tripBuilderOwnsStay,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
+import { tripBuilderOwnsStay } from "@/lib/bookings/trip-builder-booking";
 import { getBookingConfirmConfig } from "@/lib/bookings/confirm-dialog-config";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";

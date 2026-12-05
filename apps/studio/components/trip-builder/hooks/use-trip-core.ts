@@ -5,9 +5,9 @@ import { useRef, useState } from "react";
 import type { NormalizedRateOption } from "@pureluxe/rates";
 
 import { getTripBuilderTrip, listTripBuilderTrips } from "@/lib/api";
-import type { StayDraft } from "@/lib/trip-builder/intents";
-import { isQuoteAccepted, isTripClosed } from "@/lib/trips/trip-status";
-import type { TripDetail, TripListItem } from "@/lib/trip-builder";
+import type { TripDetail, TripListItem } from "@pureluxe/domain";
+import type { StayDraft } from "@pureluxe/domain/intents";
+import { isQuoteAccepted, isTripClosed } from "@pureluxe/domain/trip-status";
 
 import {
   draftFromStay,

@@ -7,6 +7,8 @@ import {
   type TeamMember,
 } from "@pureluxe/db";
 
+import { isStudioLoginRole } from "@pureluxe/shared";
+
 import { accessDeniedError, accountInactiveError } from "../errors";
 import type { GoogleProfile } from "../oauth";
 
@@ -40,6 +42,10 @@ export async function authorizeStudioSignIn(
       invite,
       name: profile.name,
     });
+  }
+
+  if (!isStudioLoginRole(member.role)) {
+    throw accessDeniedError();
   }
 
   await touchTeamMemberLastLogin(member.id);

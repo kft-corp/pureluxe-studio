@@ -1,6 +1,6 @@
 "use client";
 
-import type { TripDetail, TripListItem } from "@/lib/trip-builder";
+import type { TripDetail, TripListItem } from "@pureluxe/domain";
 
 import { TripBuilderChatPane } from "./trip-builder-chat-pane";
 import { TripBuilderComposer } from "./trip-builder-composer";

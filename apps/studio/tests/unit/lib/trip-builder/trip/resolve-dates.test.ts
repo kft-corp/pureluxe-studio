@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultRoomCount, resolveTripDates } from "@/lib/trip-builder/trip/resolve-dates";
+import { defaultRoomCount, resolveTripDates } from "@pureluxe/domain";
 
 describe("resolveTripDates", () => {
   it("keeps full dates as given", () => {

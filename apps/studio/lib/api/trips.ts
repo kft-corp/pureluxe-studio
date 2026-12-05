@@ -7,7 +7,7 @@ import type {
 import type { JourneyCard, ListJourneysResult } from "@pureluxe/db";
 
 import { apiRoutes } from "@/lib/routes";
-import type { JourneyPageModel } from "@/lib/trips";
+import type { JourneyPageModel } from "@/lib/trips/get-journey";
 
 import { fetchApi } from "./client";
 

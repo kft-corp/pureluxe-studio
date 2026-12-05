@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
     "@pureluxe/ai",
     "@pureluxe/auth",
     "@pureluxe/db",
+    "@pureluxe/domain",
     "@pureluxe/rates",
     "@pureluxe/shared",
   ],

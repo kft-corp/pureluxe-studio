@@ -16,9 +16,9 @@ import {
   type ClientPreference,
   type ClientTierSummary,
 } from "@pureluxe/db";
+import { requireActiveClient } from "@pureluxe/domain";
 
 import { PROFILE_LIST_LIMITS } from "./client-limits";
-import { requireActiveClient } from "./require-active-client";
 
 export type ClientProfile = {
   client: Client & {

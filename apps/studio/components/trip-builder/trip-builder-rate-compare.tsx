@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { RateCompareCard, RateCompareHotel, RateCompareRoom } from "@pureluxe/ai/chat-stream";
 import { rateMessages } from "@pureluxe/shared";
 
-import { formatRoomMoney, roundMoney } from "@/lib/rates/price-math";
+import { formatRoomMoney, roundMoney } from "@pureluxe/domain/price-math";
 import { cn } from "@/lib/utils/cn";
 
 /** First rooms shown per hotel; advisor expands for the rest. */

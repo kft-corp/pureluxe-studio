@@ -7,10 +7,10 @@ import {
   type CreateBookingInput,
 } from "@pureluxe/shared";
 
-import { requireActiveClient } from "@/lib/clients/require-active-client";
+import { requireActiveClient } from "@pureluxe/domain";
+import { nightsBetween } from "@pureluxe/domain/booking-dates";
 
 import { buildBookingDetail, type BookingDetail } from "./booking-detail";
-import { nightsBetween } from "./booking-dates";
 
 function cleanServiceDetails(
   patch: Record<string, unknown> | undefined,

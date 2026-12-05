@@ -4,8 +4,8 @@ import Link from "next/link";
 import { LuUsers } from "react-icons/lu";
 
 import { ActionButton, ContentSection, UserAvatar } from "@/components/ui";
-import type { ClientProfile } from "@/lib/clients";
-import { formatFamilyRole } from "@/lib/clients";
+import type { ClientProfile } from "@/lib/clients/client-profile";
+import { formatFamilyRole } from "@/lib/clients/client-format";
 import { pageRoutes } from "@/lib/routes";
 
 type ClientFamilyListProps = {

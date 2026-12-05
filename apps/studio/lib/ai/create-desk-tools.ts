@@ -8,12 +8,15 @@ import {
   listClientsQuerySchema,
   listJourneysQuerySchema,
 } from "@pureluxe/shared";
+import {
+  answerAtlasStay,
+  findHotels,
+  loadHotelStayFacts,
+  type AtlasHotelChoice,
+} from "@pureluxe/domain";
 
 import { getBookingDetail, listBookingDirectory } from "@/lib/bookings";
 import { listClientDirectory, searchClients } from "@/lib/clients";
-import { findHotels } from "@/lib/rates/find-hotels";
-import { answerAtlasStay, type AtlasHotelChoice } from "@/lib/trip-builder/stays/atlas-stay";
-import { loadHotelStayFacts } from "@/lib/trip-builder/stays/hotel-contract-facts";
 import { listJourneyDirectory } from "@/lib/trips";
 
 import { toClientListRow } from "./to-client-list-row";

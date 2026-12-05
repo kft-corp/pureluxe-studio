@@ -2,8 +2,7 @@ import type { OpenRateOffer, TripFacts } from "@pureluxe/ai";
 
 import { buildQuoteBreakup } from "@/components/trip-builder/quote-price";
 import { resolveNextStep, resolveTripStage, tripStays } from "@/components/trip-builder/stages";
-import type { ChildAgeFact } from "@/lib/trip-builder/party/child-ages-for-facts";
-import type { TripDetail, TripRateSnapshot } from "@/lib/trip-builder";
+import type { ChildAgeFact, TripDetail, TripRateSnapshot } from "@pureluxe/domain";
 
 function toRateFact(rate: TripRateSnapshot) {
   return {

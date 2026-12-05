@@ -1,8 +1,8 @@
 "use client";
 
 import { studioButtonClass } from "@/components/ui";
-import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "@/lib/trip-builder";
-import { isQuoteAccepted, isQuoteWithClient } from "@/lib/trips/trip-status";
+import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "@pureluxe/domain";
+import { isQuoteAccepted, isQuoteWithClient } from "@pureluxe/domain/trip-status";
 import { cn } from "@/lib/utils/cn";
 
 import { legPillLabel } from "./stages";

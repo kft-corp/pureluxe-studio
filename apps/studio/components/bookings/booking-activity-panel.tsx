@@ -4,13 +4,13 @@ import Link from "next/link";
 import { LuHistory } from "react-icons/lu";
 
 import { ContentSection, DETAIL_EMPTY_VALUE, DetailField } from "@/components/ui";
+import type { BookingAuditEntry } from "@/lib/bookings/booking-activity";
 import {
-  BOOKING_DETAIL_LIST_LIMITS,
   formatBookingAuditAction,
   formatBookingDateTime,
   formatTripLinked,
-  type BookingAuditEntry,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
+import { BOOKING_DETAIL_LIST_LIMITS } from "@/lib/bookings/booking-limits";
 import { pageRoutes } from "@/lib/routes";
 
 import { bookingDetailIcons } from "./booking-detail-icons";

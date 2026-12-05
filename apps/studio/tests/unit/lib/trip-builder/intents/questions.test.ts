@@ -5,7 +5,7 @@ import {
   isPlaceQuestion,
   isTripQuestion,
   wantsHotelSearch,
-} from "@/lib/trip-builder/intents";
+} from "@pureluxe/domain/intents";
 
 describe("isPlaceQuestion", () => {
   it.each([

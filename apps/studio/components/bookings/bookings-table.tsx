@@ -19,7 +19,7 @@ import {
   formatBookingServiceType,
   formatTripLinked,
   resolveBookingDeadline,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

@@ -14,6 +14,7 @@ import type {
   TripAgentHandlers,
   TripChange,
 } from "../types";
+import type { AgentToolAudience, AgentToolMode } from "./tool-policy";
 
 /** Zod object, or object + `.refine()` (ZodEffects). LangChain accepts both at runtime. */
 export type ToolSchema = z.ZodTypeAny;
@@ -29,6 +30,10 @@ export type AgentToolSpec<Schema extends ToolSchema = ToolSchema, Handlers = Tri
   schema: Schema;
   /** read tools run in parallel; others change the trip, one at a time, and reload it after. */
   risk: AgentToolRisk;
+  /** Doors allowed to call this tool. Studio chat and team MCP share team tools. */
+  audienceAllowlist: readonly AgentToolAudience[];
+  /** Permission mode for this tool: read, write, delete, or Studio-only write. */
+  mode: AgentToolMode;
   /** Shown to the advisor while it runs, e.g. "Finding the client…". Plain, professional, and never names internals. */
   progress(input: z.infer<Schema>): string;
   run(

@@ -2,7 +2,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatMessage, ChatStreamEvent, TripDetail } from "@/lib/trip-builder";
+import type { TripDetail } from "@pureluxe/domain";
+import type { ChatMessage, ChatStreamEvent } from "@/lib/trip-builder";
 
 const nav = vi.hoisted(() => ({
   tripParam: null as string | null,

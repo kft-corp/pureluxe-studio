@@ -4,6 +4,7 @@ import type { AgentChoice } from "../../tools";
 import type { UpcomingTripMatch } from "../types";
 
 import { defineHomeTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 import { clientId, leadChoice, looseDate, stayInput, toStayRequest } from "./trip-inputs";
 
 const tripCreateInput = z
@@ -72,6 +73,8 @@ export const tripCreateTool = defineHomeTool({
   ].join(" "),
   schema: tripCreateInput,
   risk: "undo",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "write",
   progress: () => "Creating the trip…",
   run: async (input, handlers, call) => {
     const result = await handlers.createTrip(
@@ -105,6 +108,8 @@ export const tripOpenTool = defineHomeTool({
   ].join(" "),
   schema: z.object({ trip_id: z.string().uuid().describe("Trip id from history_search_trips or trip_create.") }).strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Opening the trip…",
   run: (input, handlers) => handlers.openTrip({ tripId: input.trip_id }),
   opens: (result) => {

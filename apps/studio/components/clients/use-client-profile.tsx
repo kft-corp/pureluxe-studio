@@ -12,12 +12,12 @@ import {
   updateClientDocument,
   updateClientPreference,
 } from "@/lib/api/clients";
-import type { ClientProfile } from "@/lib/clients";
+import type { ClientProfile } from "@/lib/clients/client-profile";
 import {
   getClientConfirmConfig,
   type ClientConfirmState,
   type ClientDocumentConfirmAction,
-} from "@/lib/clients";
+} from "@/lib/clients/confirm-dialog-config";
 import { showApiError, showOptionalSuccessToast } from "@/lib/feedback/toast";
 import { pageRoutes } from "@/lib/routes";
 

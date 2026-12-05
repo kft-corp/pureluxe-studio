@@ -1,6 +1,6 @@
 import type { NormalizedRateOption } from "@pureluxe/rates";
 
-import type { TripDetail, TripRateSnapshot } from "@/lib/trip-builder";
+import type { TripDetail, TripRateSnapshot } from "@pureluxe/domain";
 
 import { formatMoney, type CostUpdate } from "./trip-builder-helpers";
 

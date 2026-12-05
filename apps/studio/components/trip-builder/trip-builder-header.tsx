@@ -6,7 +6,7 @@ import {
   LuPanelRightOpen,
 } from "react-icons/lu";
 
-import type { TripDetail, TripListItem } from "@/lib/trip-builder";
+import type { TripDetail, TripListItem } from "@pureluxe/domain";
 import { studioFocusRing } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 

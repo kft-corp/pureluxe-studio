@@ -1,5 +1,6 @@
-/** Built-in roles seeded in migration 001 — not an exhaustive list. */
+/** Built-in Studio login roles. Identity-only roles are seeded separately. */
 export const DEFAULT_STUDIO_ROLE_SLUGS = [
+  "super_admin",
   "advisor",
   "ops",
   "finance",
@@ -17,6 +18,7 @@ export type StudioRoleRecord = {
   label: string;
   description: string | null;
   active: boolean;
+  studio_login: boolean;
   sort_order: number;
   created_at: string;
   updated_at: string;

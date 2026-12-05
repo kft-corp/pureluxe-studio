@@ -3,7 +3,7 @@
 import { LuFileText } from "react-icons/lu";
 
 import { ActionButton, ContentSection, EmptyState } from "@/components/ui";
-import { sortDocumentsByUrgency } from "@/lib/clients";
+import { sortDocumentsByUrgency } from "@/lib/clients/client-format";
 
 import {
   DocumentListItem,

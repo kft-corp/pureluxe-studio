@@ -2,7 +2,7 @@ import { tripLineItemIdSchema, updateStayOptionSchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { updateSavedStayOption } from "@/lib/trip-builder";
+import { updateSavedStayOption } from "@pureluxe/domain";
 
 /** Edit the client price or wording on a room saved for the options quote. */
 export const PATCH = apiRoute<{ id: string }>(

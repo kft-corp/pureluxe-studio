@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { getTripBuilderReadiness } from "@/lib/api";
-import type { TripDetail } from "@/lib/trip-builder";
+import type { TripDetail } from "@pureluxe/domain";
 import {
   buildAdvisorPath,
   type AdvisorPath,
 } from "@/lib/trips/advisor-path";
-import { isQuoteAccepted, isQuoteWithClient, isTripClosed } from "@/lib/trips/trip-status";
+import { isQuoteAccepted, isQuoteWithClient, isTripClosed } from "@pureluxe/domain/trip-status";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

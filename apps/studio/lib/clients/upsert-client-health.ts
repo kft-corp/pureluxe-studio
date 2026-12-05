@@ -4,9 +4,9 @@ import {
   type ClientHealthProfile,
 } from "@pureluxe/db";
 import type { UpsertClientHealthInput } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
 import { refreshClientCompleteness } from "./refresh-client-completeness";
-import { requireActiveClient } from "./require-active-client";
 
 /** Create or update health profile for a Studio client. */
 export async function upsertClientHealth(

@@ -19,9 +19,9 @@ import {
   type CreateClientDocumentInput,
   type UpdateClientDocumentInput,
 } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
 import { refreshClientCompleteness } from "./refresh-client-completeness";
-import { requireActiveClient } from "./require-active-client";
 
 async function requireClientDocument(clientId: string, documentId: string) {
   const document = await findClientDocumentById(documentId);

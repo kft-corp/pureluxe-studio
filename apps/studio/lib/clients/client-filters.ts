@@ -1,7 +1,4 @@
-import { listClientDirectoryFilterValues } from "@pureluxe/db";
 import type { ClientSourceFilter, ListClientsQuery } from "@pureluxe/shared";
-
-import { getActiveClientTiers } from "./client-tiers";
 
 export type ClientFilterOption = {
   value: string;
@@ -26,16 +23,6 @@ export type ClientDirectoryFilters = {
   toggles: ClientFilterToggle[];
   created_date_range: { enabled: true };
 };
-
-type CurrentOwner = {
-  memberId: string;
-  name: string;
-};
-
-function meOwnerLabel(name: string | null | undefined): string {
-  const trimmed = name?.trim();
-  return trimmed ? `Me (${trimmed})` : "Me";
-}
 
 /** Applied advanced filters on the directory list. */
 export type ClientAdvancedFilters = {
@@ -115,40 +102,3 @@ export type RelationshipOwnerOption = {
   id: string;
   name: string;
 };
-
-/** Active team members available as account / relationship owners. */
-export async function listRelationshipOwnerOptions(): Promise<
-  RelationshipOwnerOption[]
-> {
-  const values = await listClientDirectoryFilterValues();
-  return values.owners;
-}
-
-/** Filter catalog for the directory dialog. */
-export async function getClientDirectoryFilters(
-  currentOwner?: CurrentOwner | null,
-): Promise<ClientDirectoryFilters> {
-  const [values, tiers] = await Promise.all([
-    listClientDirectoryFilterValues(),
-    getActiveClientTiers(),
-  ]);
-
-  const currentMemberId = currentOwner?.memberId;
-  const owners = currentMemberId
-    ? values.owners.filter((member) => member.id !== currentMemberId)
-    : values.owners;
-
-  return {
-    tiers: tiers.map((tier) => ({
-      value: tier.slug,
-      label: tier.label,
-    })),
-    review_statuses: STATIC_REVIEW,
-    sources: STATIC_SOURCES,
-    owners,
-    me_label: meOwnerLabel(currentOwner?.name),
-    completeness: STATIC_COMPLETENESS,
-    toggles: STATIC_TOGGLES,
-    created_date_range: { enabled: true },
-  };
-}

@@ -6,7 +6,7 @@ import { hotelMessages } from "@pureluxe/shared";
 import {
   EMPTY_HOTEL_ADVANCED_FILTERS,
   type HotelAdvancedFilters,
-} from "@/lib/hotels";
+} from "@/lib/hotels/hotel-filters";
 import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
 import { cn } from "@/lib/utils/cn";
 

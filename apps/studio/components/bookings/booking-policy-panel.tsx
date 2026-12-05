@@ -6,7 +6,7 @@ import {
   formatBookingDate,
   formatBookingDateTime,
   formatBookingStatus,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
 
 import type { BookingEditSection } from "./booking-edit-section-dialog";
 import { bookingDetailIcons } from "./booking-detail-icons";

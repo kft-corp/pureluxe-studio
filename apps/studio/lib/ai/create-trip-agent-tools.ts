@@ -1,26 +1,25 @@
 import type { ToolCallRef, TripAgentHandlers, TripChange } from "@pureluxe/ai";
 import { AppError } from "@pureluxe/shared";
 
-import { getClientProfile } from "@/lib/clients";
-import { listOpenRateOffers, readRateSnapshot } from "@/lib/rates/rate-search-store";
-import {
-  getTripDetail,
-  getTripReadiness,
-  type TripDetail,
-} from "@/lib/trip-builder";
-import { loadChildAgeFacts } from "@/lib/trip-builder/party/child-ages-for-facts";
 import {
   acceptAndSelectQuoteFinal,
   addQuoteLines,
   addQuoteOptions,
   clearQuoteSection,
   editQuoteLines,
+  getTripDetail,
+  getTripReadiness,
+  listOpenRateOffers,
   listQuoteLinesForAgent,
+  loadChildAgeFacts,
   previewQuote,
   proposeTripSplit,
+  readRateSnapshot,
+  recheckChosenRate,
   removeQuoteOption,
   removeTripStay,
   rewriteQuoteSection,
+  searchRatesForHotels,
   selectQuoteFinal,
   sendQuote,
   setQuoteClientPrices,
@@ -33,9 +32,10 @@ import {
   undoTripChange,
   usePastedQuote,
   type TripChangeContext,
-} from "@/lib/trip-builder/actions";
-import { recheckChosenRate } from "@/lib/trip-builder/rates/recheck-chosen-rate";
-import { searchRatesForHotels } from "@/lib/trip-builder/rates/search-rates-for-hotels";
+  type TripDetail,
+} from "@pureluxe/domain";
+
+import { getClientProfile } from "@/lib/clients";
 
 import { loadChatHistory } from "@/lib/trip-builder/chat/chat-history";
 

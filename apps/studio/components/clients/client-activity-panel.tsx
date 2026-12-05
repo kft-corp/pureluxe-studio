@@ -7,7 +7,7 @@ import {
   formatAuditAction,
   formatBookingDate,
   titleCaseWords,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
 import { pageRoutes } from "@/lib/routes";
 
 import {

@@ -11,17 +11,14 @@ import {
   type UpdateBookingInput,
 } from "@pureluxe/shared";
 
-import {
-  syncClientPriceFromChoices,
-  syncTripCommercials,
-} from "@/lib/trip-builder/pricing/sync-trip-totals";
+import { syncClientPriceFromChoices, syncTripCommercials } from "@pureluxe/domain";
+import { nightsBetween } from "@pureluxe/domain/booking-dates";
 
 import { AUDIT_BOOKING_FIELDS } from "./booking-fields";
 import {
   buildBookingDetail,
   type BookingDetail,
 } from "./booking-detail";
-import { nightsBetween } from "./booking-dates";
 import { requireEditableBooking } from "./require-active-booking";
 import {
   PRICING_LOCK_FIELDS,

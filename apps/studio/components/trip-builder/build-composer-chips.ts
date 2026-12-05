@@ -1,4 +1,5 @@
-import type { ChatReplyCards, TripDetail } from "@/lib/trip-builder";
+import type { TripDetail } from "@pureluxe/domain";
+import type { ChatReplyCards } from "@/lib/trip-builder";
 
 import type { TripChatAction } from "./hooks/use-trip-chat";
 import type { TripBuilderChip } from "./trip-builder-action-chip";

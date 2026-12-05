@@ -1,13 +1,13 @@
 "use client";
 
 import { ContentSection, DetailField } from "@/components/ui";
+import type { BookingTripCommercial } from "@/lib/bookings/booking-detail";
 import {
   displayOrDash,
   formatBookingMoney,
   formatBookingSource,
-  tripBuilderOwnsStay,
-  type BookingTripCommercial,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
+import { tripBuilderOwnsStay } from "@/lib/bookings/trip-builder-booking";
 
 import type { BookingEditSection } from "./booking-edit-section-dialog";
 import {

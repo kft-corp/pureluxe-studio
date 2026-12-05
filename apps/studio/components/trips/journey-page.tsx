@@ -27,7 +27,7 @@ import {
   SnapshotCard,
   studioButtonClass,
 } from "@/components/ui";
-import type { JourneyPageModel, JourneyStop, JourneyStopKind } from "@/lib/trips";
+import type { JourneyPageModel, JourneyStop, JourneyStopKind } from "@/lib/trips/get-journey";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 

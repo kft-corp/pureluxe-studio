@@ -13,7 +13,8 @@ import { tripMessages } from "@pureluxe/shared";
 
 import { studioFocusRing } from "@/components/ui";
 import { showWarningToast } from "@/lib/feedback";
-import type { ChatMessage, TripDetail } from "@/lib/trip-builder";
+import type { TripDetail } from "@pureluxe/domain";
+import type { ChatMessage } from "@/lib/trip-builder";
 import { cn } from "@/lib/utils/cn";
 
 import { AgentPurivaMark } from "./agent-puriva-mark";

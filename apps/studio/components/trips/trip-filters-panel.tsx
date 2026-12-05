@@ -7,7 +7,7 @@ import {
   EMPTY_TRIP_ADVANCED_FILTERS,
   type TripAdvancedFilters,
   type TripOwnerFilterOption,
-} from "@/lib/trips";
+} from "@/lib/trips/journey-filters";
 import { cn } from "@/lib/utils/cn";
 
 type TripFiltersDialogProps = {

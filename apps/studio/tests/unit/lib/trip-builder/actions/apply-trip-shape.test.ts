@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TripDetail } from "@/lib/trip-builder";
+import type { TripDetail } from "@pureluxe/domain";
 import { makeClient, makeStay, makeTripDetail } from "@/tests/factories/trips";
 
 const services = vi.hoisted(() => ({
@@ -18,14 +18,14 @@ vi.mock("@pureluxe/db", () => ({
   deleteLineItemsForLeg: vi.fn(),
   updateTrip: services.dbUpdateTrip,
 }));
-vi.mock("@/lib/trip-builder/trip/update-trip", () => ({ updateTrip: services.updateTrip }));
-vi.mock("@/lib/trip-builder/stays/add-trip-leg", () => ({ addTripLeg: services.addTripLeg }));
-vi.mock("@/lib/trip-builder/stays/revise-trip-leg", () => ({ reviseTripLeg: services.reviseTripLeg }));
-vi.mock("@/lib/trip-builder/stays/remove-trip-leg", () => ({ removeTripLeg: services.removeTripLeg }));
-vi.mock("@/lib/trip-builder/stays/set-trip-stay", () => ({ setTripStay: services.setTripStay }));
-vi.mock("@/lib/trip-builder/stays/stay-side-effects", () => ({ markQuoteStale: vi.fn() }));
-vi.mock("@/lib/trip-builder/trip/get-trip-detail", () => ({ getTripDetail: services.getTripDetail }));
-vi.mock("@/lib/trip-builder/party/trip-party", () => ({
+vi.mock("@pureluxe/domain-src/trip/update-trip", () => ({ updateTrip: services.updateTrip }));
+vi.mock("@pureluxe/domain-src/stays/add-trip-leg", () => ({ addTripLeg: services.addTripLeg }));
+vi.mock("@pureluxe/domain-src/stays/revise-trip-leg", () => ({ reviseTripLeg: services.reviseTripLeg }));
+vi.mock("@pureluxe/domain-src/stays/remove-trip-leg", () => ({ removeTripLeg: services.removeTripLeg }));
+vi.mock("@pureluxe/domain-src/stays/set-trip-stay", () => ({ setTripStay: services.setTripStay }));
+vi.mock("@pureluxe/domain-src/stays/stay-side-effects", () => ({ markQuoteStale: vi.fn() }));
+vi.mock("@pureluxe/domain-src/trip/get-trip-detail", () => ({ getTripDetail: services.getTripDetail }));
+vi.mock("@pureluxe/domain-src/party/trip-party", () => ({
   addTripTravellers: services.addTripTravellers,
   changeTripLead: vi.fn(),
   confirmTripTravellers: vi.fn(),
@@ -33,8 +33,7 @@ vi.mock("@/lib/trip-builder/party/trip-party", () => ({
   partyCounts: () => ({ adults: 2, children: 0 }),
 }));
 
-import { applyTripShape } from "@/lib/trip-builder/actions/apply-trip-shape";
-import type { TripShape } from "@/lib/trip-builder/actions/trip-shape";
+import { applyTripShape, type TripShape } from "@pureluxe/domain";
 
 const ACTOR = { memberId: "member-1" };
 const CLIENT = makeClient({ id: "c1", display_name: "Aarav Mehta" });

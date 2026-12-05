@@ -2,7 +2,7 @@ import { tripIdSchema } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute, noStore } from "@/lib/api/route-handler";
-import { getTripDetail } from "@/lib/trip-builder";
+import { getTripDetail } from "@pureluxe/domain";
 
 /** Studio trip aggregate — assigned only. */
 export const GET = apiRoute<{ id: string }>(

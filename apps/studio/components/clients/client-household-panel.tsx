@@ -3,7 +3,7 @@
 import { LuUsers } from "react-icons/lu";
 
 import { ActionButton, ContentSection, EmptyState } from "@/components/ui";
-import { formatRelationshipType } from "@/lib/clients";
+import { formatRelationshipType } from "@/lib/clients/client-format";
 
 import { ClientFamilyList } from "./client-family-list";
 import {

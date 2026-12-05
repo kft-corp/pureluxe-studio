@@ -2,7 +2,7 @@ import { tripIdSchema, tripMessages, updateTripQuoteSchema } from "@pureluxe/sha
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { getTripQuote, updateTripQuote } from "@/lib/trip-builder";
+import { getTripQuote, updateTripQuote } from "@pureluxe/domain";
 
 /** Load the quote draft (sell price and wording). */
 export const GET = apiRoute<{ id: string }>(

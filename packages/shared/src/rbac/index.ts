@@ -76,3 +76,13 @@ export function hasAnyPermission(
 export function moduleReadPermission(module: StudioModule): PermissionSlug {
   return buildPermissionSlug(module, "read");
 }
+
+export {
+  IDENTITY_ONLY_ROLE_SLUGS,
+  SIGNED_ROLE_SLUGS,
+  STUDIO_LOGIN_ROLE_SLUGS,
+  isStudioLoginRole,
+  type IdentityOnlyRoleSlug,
+  type SignedRoleSlug,
+  type StudioLoginRoleSlug,
+} from "./roles";

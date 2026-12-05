@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "pnpm --filter @pureluxe/studio dev",
     "dev:studio": "pnpm --filter @pureluxe/studio dev",
+    "dev:mcp": "pnpm --filter @pureluxe/mcp dev",
     "build": "pnpm --filter @pureluxe/studio build",
     "build:studio": "pnpm --filter @pureluxe/studio build",
     "lint": "pnpm --filter @pureluxe/studio lint",
@@ -13,7 +14,8 @@
     "test:unit": "vitest run --project \"*:unit\"",
     "test:studio": "vitest run --project \"studio:*\"",
     "eval:agent": "pnpm --filter @pureluxe/studio eval:agent",
-    "start": "pnpm --filter @pureluxe/studio start"
+    "start": "pnpm --filter @pureluxe/studio start",
+    "start:mcp": "pnpm --filter @pureluxe/mcp start"
   },
   "engines": {
     "node": ">=20"

@@ -12,7 +12,7 @@ import {
 import { listSectionCopy } from "@/config/page-copy";
 import type { BookingDirectoryData } from "@/lib/api/bookings";
 import { pageRoutes } from "@/lib/routes";
-import type { BookingOwnerFilterOption } from "@/lib/bookings";
+import type { BookingOwnerFilterOption } from "@/lib/bookings/booking-filters";
 
 import { BookingFiltersDialog } from "./booking-filters-panel";
 import { BookingQuickChips } from "./booking-quick-chips";

@@ -23,8 +23,6 @@ export {
   type ClientDirectoryUrlState,
 } from "./client-directory-query";
 export {
-  getClientDirectoryFilters,
-  listRelationshipOwnerOptions,
   EMPTY_CLIENT_DIRECTORY_FILTERS,
   type ClientDirectoryFilters,
   type ClientFilterOption,
@@ -34,6 +32,10 @@ export {
   EMPTY_ADVANCED_FILTERS,
   countAdvancedFilters,
 } from "./client-filters";
+export {
+  getClientDirectoryFilters,
+  listRelationshipOwnerOptions,
+} from "./client-filter-catalog";
 export {
   getActiveClientTiers,
   pickDefaultClientTierId,

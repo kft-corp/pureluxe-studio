@@ -33,7 +33,7 @@ import {
   formatTimezone,
   isDocumentExpiringSoon,
   sortDocumentsByUrgency,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
 import { cn } from "@/lib/utils/cn";
 import { phoneDigitsForHref } from "@pureluxe/shared";
 

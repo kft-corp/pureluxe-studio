@@ -14,15 +14,18 @@ import {
   normalizeTimeOfDay,
 } from "@/components/ui";
 import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
-import type { BookingDetail } from "@/lib/bookings";
 import {
   BOARD_BASIS_PRESETS,
-  BOOKING_CHANNEL_PRESETS,
   boardBasisFormStateFromDetails,
-  formatBookingStatus,
   resolveBoardBasisFields,
-  tripBuilderOwnsStay,
-} from "@/lib/bookings";
+} from "@pureluxe/domain/booking-board-basis";
+
+import type { BookingDetail } from "@/lib/bookings/booking-detail";
+import {
+  BOOKING_CHANNEL_PRESETS,
+  formatBookingStatus,
+} from "@/lib/bookings/booking-format";
+import { tripBuilderOwnsStay } from "@/lib/bookings/trip-builder-booking";
 import {
   dayAfter,
   dirtyPatch,

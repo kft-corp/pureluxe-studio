@@ -5,7 +5,7 @@ import {
   parseStayMessage,
   partyReady,
   type StayDraft,
-} from "@/lib/trip-builder/intents";
+} from "@pureluxe/domain/intents";
 
 const EMPTY: StayDraft = {
   hotel: "",

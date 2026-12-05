@@ -4,7 +4,7 @@ import {
   isQuoteSelectFinalUndo,
   QUOTE_SELECT_FINAL_UNDO,
   type QuoteSelectFinalUndoPayload,
-} from "@/lib/trip-builder/actions/quote-changes";
+} from "@pureluxe/domain";
 
 /** Stage 4: Undo payload shape for quote_select_final (booking reverse path). */
 describe("quote_select_final undo payload (Stage 4)", () => {

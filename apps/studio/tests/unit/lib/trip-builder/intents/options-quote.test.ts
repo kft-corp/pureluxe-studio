@@ -8,7 +8,7 @@ import {
   parseOptionsWording,
   splitTrailingPrice,
   wantsOptionsPreview,
-} from "@/lib/trip-builder/intents";
+} from "@pureluxe/domain/intents";
 
 describe("parseMoneyReply", () => {
   it.each([

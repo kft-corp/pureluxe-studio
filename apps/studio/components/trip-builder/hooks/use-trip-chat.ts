@@ -11,7 +11,8 @@ import {
   streamTripChat,
 } from "@/lib/api";
 import { showApiError, showWarningToast } from "@/lib/feedback";
-import type { ChatMessage, TripDetail } from "@/lib/trip-builder";
+import type { TripDetail } from "@pureluxe/domain";
+import type { ChatMessage } from "@/lib/trip-builder";
 
 import { applyChatStreamEvent, makeOptimisticUserMessage } from "../apply-chat-stream-event";
 

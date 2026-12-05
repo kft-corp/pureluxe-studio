@@ -2,7 +2,7 @@ import { setTripStaySchema, tripIdSchema, tripMessages } from "@pureluxe/shared"
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute, noStore } from "@/lib/api/route-handler";
-import { setTripStay } from "@/lib/trip-builder";
+import { setTripStay } from "@pureluxe/domain";
 
 /** Set Phase 1 fixed stay — hotel + city + dates. */
 export const POST = apiRoute<{ id: string }>(

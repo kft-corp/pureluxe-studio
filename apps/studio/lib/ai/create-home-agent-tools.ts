@@ -1,9 +1,9 @@
 import type { HomeAgentHandlers } from "@pureluxe/ai";
 import { AppError } from "@pureluxe/shared";
 
+import { createTripFromChat, requireAssignedTrip } from "@pureluxe/domain";
+
 import { getClientProfile } from "@/lib/clients";
-import { requireAssignedTrip } from "@/lib/trip-builder/access/require-assigned-trip";
-import { createTripFromChat } from "@/lib/trip-builder/actions";
 
 import { createDeskTools, type DeskActor } from "./create-desk-tools";
 import { toClientBrief } from "./to-client-brief";

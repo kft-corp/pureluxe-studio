@@ -1,4 +1,4 @@
-import { isConfirmReply, isDeclineReply } from "@/lib/trip-builder/intents";
+import { isConfirmReply, isDeclineReply } from "@pureluxe/domain/intents";
 
 import type { Offer } from "./trip-builder-helpers";
 

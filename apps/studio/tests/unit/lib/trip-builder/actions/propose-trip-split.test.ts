@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { planStays, rangeLabel } from "@/lib/trip-builder/actions/plan-trip";
+import { planStays, rangeLabel } from "@pureluxe/domain";
 
 /**
  * Stage 4 multi-city split: planStays builds the proposed legs; the card summary

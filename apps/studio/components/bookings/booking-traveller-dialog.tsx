@@ -14,11 +14,11 @@ import { Modal, ModalButton, modalFieldClassName } from "@/components/ui/modal";
 import {
   formatTravellerGender,
   formatTravellerRole,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-format";
 import {
   clientTitleSelectOptions,
   normalizeClientTitle,
-} from "@/lib/clients";
+} from "@/lib/clients/client-format";
 import { resolveCountryCode } from "@/lib/geo/country-code";
 import { showWarningToast } from "@/lib/feedback/toast";
 import { cn } from "@/lib/utils/cn";

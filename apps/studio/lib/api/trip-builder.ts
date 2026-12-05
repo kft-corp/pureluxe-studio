@@ -31,14 +31,12 @@ import {
 } from "@pureluxe/shared";
 
 import type {
-  ChatMessage,
-  ChatMessagePage,
-  ChatStreamEvent,
-  TripDetail,
   StayPropertyMatch,
+  TripDetail,
   TripListResult,
   TripQuoteSnapshot,
-} from "@/lib/trip-builder";
+} from "@pureluxe/domain";
+import type { ChatMessage, ChatMessagePage, ChatStreamEvent } from "@/lib/trip-builder";
 import { apiRoutes } from "@/lib/routes";
 
 import { ApiRequestError, fetchApi } from "./client";

@@ -31,7 +31,7 @@ import {
   tripMessages,
 } from "@pureluxe/shared";
 
-import { requireAssignedTrip } from "../access/require-assigned-trip";
+import { requireAssignedTrip } from "@pureluxe/domain";
 import { holdTripRunLock, type TripRunLock } from "./agent-run-lock";
 import { prefetchAgentTurn, streamAgentTurn, type AgentPrefetch } from "./agent-turn";
 import { advisorRowFields, agentRequestFromRow } from "./chat-turn-request";

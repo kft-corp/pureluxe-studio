@@ -27,7 +27,15 @@ export {
   type HomeAgentTurnInput,
   type TripAgentTurnInput,
 } from "./run-turn";
-export { HOME_AGENT_TOOLS, TRIP_AGENT_TOOLS, findAgentTool } from "./tools";
+export {
+  HOME_AGENT_TOOLS,
+  STUDIO_AUDIENCE,
+  TEAM_AUDIENCE,
+  TRIP_AGENT_TOOLS,
+  findAgentTool,
+  type AgentToolAudience,
+  type AgentToolMode,
+} from "./tools";
 export type {
   AgentAction,
   AgentToolRisk,

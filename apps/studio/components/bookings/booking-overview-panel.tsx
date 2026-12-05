@@ -12,10 +12,12 @@ import {
   formatBookingServiceType,
   formatBookingSource,
   formatFlightRoute,
+} from "@/lib/bookings/booking-format";
+import {
   listServiceDetailFields,
   resolveServiceTimingCards,
-  tripBuilderOwnsStay,
-} from "@/lib/bookings";
+} from "@/lib/bookings/booking-service-details";
+import { tripBuilderOwnsStay } from "@/lib/bookings/trip-builder-booking";
 import { pageRoutes } from "@/lib/routes";
 
 import {

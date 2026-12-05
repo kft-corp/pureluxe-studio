@@ -573,3 +573,22 @@ export {
   recordTripUndo,
   type InsertAgentTurnInput,
 } from "./agent";
+export {
+  findChangeRequestById,
+  findClientSafeTrip,
+  insertChangeRequest,
+  listChangeRequests,
+  listClientSafeKbEntities,
+  listClientSafeTripLineItems,
+  listClientSafeTrips,
+  reviewChangeRequest,
+  type InsertChangeRequestInput,
+  type ListChangeRequestsInput,
+  type ReviewChangeRequestInput,
+} from "./core";
+export {
+  insertToolCall,
+  listToolCalls,
+  type InsertToolCallInput,
+  type ListToolCallsInput,
+} from "./audit";

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { defineDeskTool } from "./define-tool";
+import { TEAM_AUDIENCE } from "./tool-policy";
 
 export const placeGetNotesTool = defineDeskTool({
   name: "place_get_notes",
@@ -59,6 +60,8 @@ export const placeGetNotesTool = defineDeskTool({
     })
     .strict(),
   risk: "read",
+  audienceAllowlist: TEAM_AUDIENCE,
+  mode: "read",
   progress: () => "Gathering destination information…",
   run: (input, handlers) =>
     handlers.getPlaceNotes({

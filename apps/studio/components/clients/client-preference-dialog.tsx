@@ -11,8 +11,8 @@ import {
   createClientPreference,
   updateClientPreference,
 } from "@/lib/api/clients";
-import type { ClientProfile } from "@/lib/clients";
-import { formatPreferenceCategory } from "@/lib/clients";
+import type { ClientProfile } from "@/lib/clients/client-profile";
+import { formatPreferenceCategory } from "@/lib/clients/client-format";
 import {
   showApiError,
   showOptionalSuccessToast,

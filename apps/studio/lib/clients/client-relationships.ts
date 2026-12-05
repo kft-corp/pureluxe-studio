@@ -10,8 +10,8 @@ import {
   clientMessages,
   type CreateClientRelationshipInput,
 } from "@pureluxe/shared";
+import { requireActiveClient } from "@pureluxe/domain";
 
-import { requireActiveClient } from "./require-active-client";
 
 /** Link a non-household related person. */
 export async function createClientRelationship(

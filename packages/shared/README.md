@@ -25,3 +25,7 @@ return Response.json({ error: messages.error.accessDenied }, { status: 403 });
 ```
 
 Use the same strings and schemas in API routes and UI.
+
+## Import rule
+
+Every package and door may import `@pureluxe/shared`. This package never imports apps, `@pureluxe/db`, or `@pureluxe/ai`.

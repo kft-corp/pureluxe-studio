@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanPlaceName } from "@/lib/trip-builder/actions/place-names";
+import { cleanPlaceName } from "@pureluxe/domain";
 
 describe("cleanPlaceName", () => {
   it.each([

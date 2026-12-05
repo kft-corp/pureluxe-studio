@@ -1,4 +1,4 @@
-import type { TripRateSnapshot, TripStaySnapshot } from "@/lib/trip-builder";
+import type { TripRateSnapshot, TripStaySnapshot } from "@pureluxe/domain";
 
 export type QuoteBreakup = {
   hotelNet: string | null;

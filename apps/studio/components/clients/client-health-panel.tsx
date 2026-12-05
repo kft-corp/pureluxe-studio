@@ -8,7 +8,7 @@ import {
   DetailField,
   EmptyState,
 } from "@/components/ui";
-import { displayOrDash, formatDietaryLine } from "@/lib/clients";
+import { displayOrDash, formatDietaryLine } from "@/lib/clients/client-format";
 import { formatPhoneDisplay, phoneDigitsForHref } from "@pureluxe/shared";
 
 import type { ClientEditSection } from "./client-edit-section-dialog";

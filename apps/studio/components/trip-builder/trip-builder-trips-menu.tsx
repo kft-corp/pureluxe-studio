@@ -4,12 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { LuFolderOpen } from "react-icons/lu";
 
 import { formatRelativeTime } from "@/lib/team/format-relative-time";
-import type { TripListItem } from "@/lib/trip-builder";
+import type { TripListItem } from "@pureluxe/domain";
 import {
   displayTripSubtitle,
   displayTripTitle,
   tripTitleInitial,
-} from "@/lib/trip-builder/trip/trip-title";
+} from "@pureluxe/domain/trip-title";
 import { studioFocusRing } from "@/components/ui";
 import { cn } from "@/lib/utils/cn";
 

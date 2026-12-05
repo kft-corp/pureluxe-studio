@@ -2,7 +2,7 @@ import { generateTripQuoteSchema, tripIdSchema, tripMessages } from "@pureluxe/s
 
 import { apiSuccess } from "@/lib/api";
 import { apiRoute } from "@/lib/api/route-handler";
-import { generateOptionsQuotePdf } from "@/lib/trip-builder";
+import { generateOptionsQuotePdf } from "@pureluxe/domain";
 
 /** Generate the options quote PDF from the rooms saved for the client. */
 export const POST = apiRoute<{ id: string }>(

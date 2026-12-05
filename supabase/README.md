@@ -37,7 +37,7 @@ Creates:
 
 Seeds default permissions and grants for `advisor`, `ops`, `finance`, and `admin`.
 
-`team_members.role` and `studio_invites.role` reference `studio_roles.slug` — add new roles by inserting into `studio_roles`, no migration required.
+`team_members.role` and `studio_invites.role` reference `studio_roles.slug`. Migration `043` adds the signed roles. `studio_login = true` only for Studio team roles.
 
 Also adds reusable `set_updated_at()` trigger helper, enables RLS (server `service_role` only), and grants `service_role` table access (needed when auto-expose is off).
 
@@ -215,3 +215,31 @@ SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 Use the **service role** key only on the server. Never expose it in the browser.
 
 App code uses `@pureluxe/db` — `listActiveStudioRoles()` for invite/RBAC UIs.
+
+## Phase 0 Stage C — foundations
+
+Migration: `migrations/043_phase0_foundations.sql`
+
+Apply after `042`. Same Supabase project.
+
+| Object | Purpose |
+|---|---|
+| `studio_roles` | Signed 9 roles. `studio_login` is true only for Super Admin / Admin / Advisor / Ops / Finance |
+| `studio_permissions` | Adds `audit.read`, `approvals.read`, `approvals.write` |
+| `studio_role_permissions` | Seeds grants. Identity-only roles get none |
+| `change_requests` | Proposal queue: pending / approved / rejected |
+| `tool_calls` | Door / MCP audit. Does not replace `client_audit_log` or `booking_audit_log` |
+| `client_trips_safe` | Shared trips, gross sell totals only |
+| `client_trip_line_items_safe` | Shared quote lines, `sell_amount` only |
+| `client_kb_entities_safe` | Client-ready KB rows; no internal notes |
+
+### RLS plan
+
+1. Door authenticates the person and resolves role + door.
+2. Tool policy checks allowlist + mode.
+3. RLS re-checks row scope.
+4. `service_role` stays server-only. Studio and MCP servers may use it. A client MCP call must never run as `service_role`.
+5. New tables enable RLS. `anon` and `authenticated` have no policies, so they see no rows. `service_role` bypasses RLS.
+6. Phase 3 adds client / assistant row policies when those logins exist.
+
+Client-safe reads go through the views above, not `SELECT *` on base tables.
