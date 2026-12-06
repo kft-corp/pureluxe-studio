@@ -23,6 +23,16 @@ import {
 
 import { buildRateSearchNotes } from "./rate-search-pack";
 import {
+  groupTeamRateRooms,
+  hotelFactsFromRateOptions,
+  teamRateComparePlanning,
+  teamRateOptionFromNormalized,
+  type TeamRateComparePlanning,
+  type TeamRateHotelFacts,
+  type TeamRateOption,
+  type TeamRateRoomGroup,
+} from "../rates/mcp-rate-payload";
+import {
   bestRoomMatch,
   cancelHintBonus,
   hotelNameMatch,
@@ -312,41 +322,52 @@ export async function readRateSnapshot(tripId: string): Promise<RateSnapshot> {
 /** MCP snapshot with every stored room. Studio keeps the short RateSnapshot. */
 export async function readTeamRateSnapshot(tripId: string): Promise<
   RateSnapshot & {
-    rooms_detail?: Array<{
-      rate_ref: string;
-      hotel: string | null;
-      room: string;
-      board: string | null;
-      cost_internal: number;
-      currency: string;
-      rate_source_code: string;
-      availability_status: RateSearchResult["availability_status"];
-      recommended: boolean;
-      cancellation: string | null;
-      payment: string | null;
-      inclusions: string[];
-    }>;
+    rooms_detail?: TeamRateOption[];
+    rooms?: TeamRateRoomGroup[];
+    hotel_facts?: TeamRateHotelFacts[];
+    compare_planning?: TeamRateComparePlanning[];
   }
 > {
   const snapshot = await readRateSnapshot(tripId);
   if (snapshot.status !== "found") return snapshot;
   const search = await findLatestRateSearch(tripId);
+  if (!search) return snapshot;
+  const stored = search.results;
+  const options = stored.map((row) =>
+    teamRateOptionFromNormalized(
+      {
+        ...toOption(row, search),
+        room_name: row.room_title,
+      },
+      row.id,
+    ),
+  );
+  const byHotel = new Map<string, NormalizedRateOption[]>();
+  for (const row of stored) {
+    const key = row.property_name?.trim() || "hotel";
+    const list = byHotel.get(key) ?? [];
+    list.push(toOption(row, search));
+    byHotel.set(key, list);
+  }
+  const rooms = groupTeamRateRooms(options);
+  const hotel_facts = [...byHotel.entries()]
+    .map(([hotel, hotelOptions]) => hotelFactsFromRateOptions(hotel, hotelOptions))
+    .filter((facts): facts is TeamRateHotelFacts => Boolean(facts));
+  const optionsByHotel = new Map<string, TeamRateOption[]>();
+  for (const option of options) {
+    const key = option.property_name?.trim() || "hotel";
+    const list = optionsByHotel.get(key) ?? [];
+    list.push(option);
+    optionsByHotel.set(key, list);
+  }
   return {
     ...snapshot,
-    rooms_detail: (search?.results ?? []).map((row) => ({
-      rate_ref: row.id,
-      hotel: row.property_name,
-      room: row.room_title,
-      board: row.board,
-      cost_internal: Number(row.team_cost),
-      currency: row.currency,
-      rate_source_code: row.rate_source_code,
-      availability_status: row.availability_status,
-      recommended: row.recommended,
-      cancellation: row.cancellation,
-      payment: row.payment,
-      inclusions: row.inclusions,
-    })),
+    rooms_detail: options,
+    rooms,
+    hotel_facts,
+    compare_planning: [...optionsByHotel.entries()]
+      .map(([hotel, hotelOptions]) => teamRateComparePlanning(hotel, hotelOptions))
+      .filter((row): row is TeamRateComparePlanning => Boolean(row)),
   };
 }
 

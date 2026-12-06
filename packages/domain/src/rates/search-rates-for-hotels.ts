@@ -33,6 +33,14 @@ import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
 import { persistStayPartyFromRatesSearch } from "../stays/persist-stay-party";
 
 import { buildRateCompare } from "./build-rate-compare";
+import {
+  packTeamRateHotel,
+  teamRateComparePlanning,
+  type TeamRateComparePlanning,
+  type TeamRateHotelFacts,
+  type TeamRateOption,
+  type TeamRateRoomGroup,
+} from "./mcp-rate-payload";
 import { loadPartyPricingContext } from "./party-pricing-context";
 import {
   formatNearbyDatesHint,
@@ -119,6 +127,9 @@ export type HotelRateSearchOutcome = {
    * Never applied to trip stays unless the advisor asks to search those dates.
    */
   nearby_dates?: NearbyDateOption[];
+  /** MCP planning groups: same room/bed/view with every meal rate. */
+  rooms?: TeamRateRoomGroup[];
+  hotel_facts?: TeamRateHotelFacts | null;
 };
 
 export type SearchRatesForHotelsInput = {
@@ -167,9 +178,14 @@ export type SearchRatesForHotelsResult = {
   rooms: number;
   hotels: Array<
     | HotelRateSearchOutcome
-    | (Omit<HotelRateSearchOutcome, "options"> & { option_count: number })
+    | (Omit<HotelRateSearchOutcome, "options"> & {
+        option_count: number;
+        options?: TeamRateOption[];
+      })
   >;
   compare: RateCompareCard;
+  /** MCP hotel compare: cheapest overall vs cheapest refundable, with source. */
+  compare_planning?: TeamRateComparePlanning[];
   /**
    * False when dates/party/rooms match the last open search and every requested
    * hotel was already in that search (incl. a 1-hotel re-pull after markup).
@@ -270,6 +286,35 @@ function resultFromOutcomes(input: {
     preference: input.preference,
     searchedAt: input.searchedAt,
   });
+  const packedHotels = input.includeOptions
+    ? input.hotels.map((hotel) => {
+        const packed = packTeamRateHotel({
+          hotel: hotel.hotel,
+          options: hotel.options,
+          resultIds: hotel.result_ids,
+        });
+        return {
+          ...hotel,
+          options: packed.options,
+          rooms: packed.rooms,
+          hotel_facts: packed.hotel_facts,
+          option_count: packed.options.length,
+        };
+      })
+    : input.hotels.map(({ options, ...rest }) => ({
+        ...rest,
+        option_count: options.length,
+      }));
+  const comparePlanning = input.includeOptions
+    ? packedHotels
+        .map((hotel) =>
+          teamRateComparePlanning(
+            hotel.hotel,
+            "options" in hotel && Array.isArray(hotel.options) ? hotel.options : [],
+          ),
+        )
+        .filter((row): row is TeamRateComparePlanning => Boolean(row))
+    : undefined;
   return {
     destination: input.destination,
     check_in: input.checkIn,
@@ -277,17 +322,9 @@ function resultFromOutcomes(input: {
     adults: input.adults,
     children: input.children,
     rooms: input.rooms,
-    hotels: input.includeOptions
-      ? input.hotels.map((hotel) => ({
-          ...hotel,
-          options: hotel.options.map(({ raw: _raw, ...option }) => option),
-          option_count: hotel.options.length,
-        }))
-      : input.hotels.map(({ options, ...rest }) => ({
-          ...rest,
-          option_count: options.length,
-        })),
+    hotels: packedHotels,
     compare,
+    compare_planning: comparePlanning,
     show_compare_card: input.showCompareCard,
     notes: input.notes,
     preference: input.preference,

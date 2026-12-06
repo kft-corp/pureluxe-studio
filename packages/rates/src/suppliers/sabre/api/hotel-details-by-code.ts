@@ -51,6 +51,13 @@ export async function searchHotelDetailsByCode(
             PropertyInfo: true,
             LocationInfo: true,
             Amenities: true,
+            Descriptions: {
+              Description: [
+                { Type: "CancellationPolicy" },
+                { Type: "GuaranteePolicy" },
+                { Type: "DepositPolicy" },
+              ],
+            },
           },
           MediaRef: {
             MaxItems: "5",

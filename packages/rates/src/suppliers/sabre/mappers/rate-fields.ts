@@ -121,11 +121,66 @@ export function textIndicatesBreakfastIncluded(
   return false;
 }
 
+function mealsIncludedBlock(rate: Record<string, unknown>): Record<string, unknown> | null {
+  return asRecord(rate.MealsIncluded);
+}
+
+function mealPlanDescriptionOf(rate: Record<string, unknown>): string | null {
+  return (
+    asString(rate.MealPlanDescription) ??
+    asString(mealsIncludedBlock(rate)?.MealPlanDescription)
+  );
+}
+
+function mealPlanCodeOf(rate: Record<string, unknown>): string | null {
+  return (
+    asString(rate.MealPlanCode) ??
+    asString(mealsIncludedBlock(rate)?.MealPlanCode)
+  );
+}
+
+function mealFlag(value: unknown): boolean | null {
+  if (value === true || value === "true" || value === "True" || value === 1) {
+    return true;
+  }
+  if (value === false || value === "false" || value === "False" || value === 0) {
+    return false;
+  }
+  return null;
+}
+
+export function pickMealsIncluded(rate: Record<string, unknown>): {
+  breakfast: boolean | null;
+  lunch: boolean | null;
+  dinner: boolean | null;
+} {
+  const meals = mealsIncludedBlock(rate);
+  return {
+    breakfast: mealFlag(meals?.Breakfast ?? rate.Breakfast),
+    lunch: mealFlag(meals?.Lunch ?? rate.Lunch),
+    dinner: mealFlag(meals?.Dinner ?? rate.Dinner),
+  };
+}
+
+function rateMealHaystack(rate: Record<string, unknown>): string {
+  return [
+    asString(rate.RatePlanName),
+    asString(asRecord(rate.RoomDescription)?.Name),
+    mealPlanDescriptionOf(rate),
+    ...textList(rate.RoomDescriptionTexts),
+    ...textList(rate.RatePlanDescriptionTexts),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
+  if (pickMealsIncluded(rate).breakfast === true) return true;
+
   // 1) Trust Sabre meal / board fields first.
   for (const field of [
-    asString(rate.MealPlanDescription),
-    asString(rate.MealPlanCode),
+    mealPlanDescriptionOf(rate),
+    mealPlanCodeOf(rate),
     asString(rate.BoardCode),
     asString(rate.Board),
   ]) {
@@ -148,10 +203,13 @@ function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
   }
 
   // 4) Description texts — only explicit include phrasing (never bare "breakfast").
-  for (const text of textList(rate.RatePlanDescriptionTexts)) {
+  for (const text of [
+    ...textList(rate.RatePlanDescriptionTexts),
+    ...textList(rate.RoomDescriptionTexts),
+  ]) {
     if (deniesBreakfast(text)) continue;
     if (
-      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b/i.test(
+      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b|\bbuffet\s+breakfast\b/i.test(
         text,
       )
     ) {
@@ -162,21 +220,39 @@ function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
   return false;
 }
 
+/**
+ * Advisor meal label. Prefer rate plan + room text over a misleading Sabre
+ * meal description (e.g. All inclusive coded as "Buffet breakfast").
+ */
 export function pickBoard(rate: Record<string, unknown>): string | null {
-  const board =
-    asString(rate.MealPlanDescription) ??
-    asString(rate.MealPlanCode) ??
-    asString(rate.BoardCode) ??
-    asString(rate.Board);
+  const hay = rateMealHaystack(rate);
+  if (/\ball[\s-]?inclus/i.test(hay)) return "All inclusive";
+  if (/\bfull[\s-]?board\b/i.test(hay)) return "Full board";
+  if (/\bhalf[\s-]?board\b/i.test(hay) || /\bmodified\s+american\b/i.test(hay)) {
+    return "Half board";
+  }
+
+  const meals = pickMealsIncluded(rate);
+  if (meals.lunch === true && meals.dinner === true) return "Full board";
+  if (meals.dinner === true && meals.lunch !== true && /\bdinner\b/i.test(hay)) {
+    return "Half board";
+  }
+
+  const code = mealPlanCodeOf(rate);
+  if (code === "12") return "Half board";
+
+  const board = mealPlanDescriptionOf(rate) ?? asString(rate.BoardCode) ?? asString(rate.Board);
   const hasBreakfast = rateMentionsBreakfast(rate);
   const isRoomOnly =
     !board || /^(ro|room\s*only)$/i.test(board.trim().replace(/\s+/g, " "));
 
-  // Breakfast often lives on the rate plan name while MealPlan stays RO.
   if (hasBreakfast && (isRoomOnly || textIndicatesBreakfastIncluded(board))) {
-    return "Room with breakfast";
+    return "Breakfast";
   }
-  if (board) return board;
+  if (hasBreakfast) return "Breakfast";
+  if (board && !/^american$/i.test(board.trim()) && !/^buffet\s+breakfast$/i.test(board.trim())) {
+    return board;
+  }
   // GDS room rates without a meal plan are typically room-only.
   if (asString(rate.RoomType) || asString(rate.RatePlanName)) {
     return "Room only";
@@ -337,6 +413,23 @@ export function pickCancelPenaltyNights(
     if (!penalty) continue;
     const nights = penaltyNightsFromPenalty(penalty);
     if (nights != null) return nights;
+  }
+  return null;
+}
+
+/** Refundable flag from the first Sabre cancel penalty. */
+export function pickRefundable(rate: Record<string, unknown>): boolean | null {
+  const penaltiesBlock =
+    asRecord(rate.CancelPenalties) ?? asRecord(rate.CancellationPenalties);
+  for (const row of asArray(
+    penaltiesBlock?.CancelPenalty ??
+      penaltiesBlock?.CancellationPenalty ??
+      rate.CancelPenalty,
+  )) {
+    const penalty = asRecord(row);
+    if (!penalty) continue;
+    const flag = asSabreBool(penalty.Refundable);
+    if (flag != null) return flag;
   }
   return null;
 }
@@ -550,6 +643,57 @@ export function pickAcceptedPaymentCards(
   return codes;
 }
 
+export type SabreCommissionFacts = {
+  percent: number | null;
+  amount: number | null;
+  type: string | null;
+  description: string | null;
+};
+
+/** Commission percent / amount when Sabre sent a Commission block. */
+export function pickCommissionFacts(
+  rate: Record<string, unknown>,
+): SabreCommissionFacts | null {
+  const commission = asRecord(rate.Commission) ?? asRecord(rate.Commissions);
+  if (!commission) return null;
+  const percent = asNumber(commission.Percent);
+  const amount = asNumber(commission.Amount);
+  const type = asString(commission.Type);
+  const description =
+    textList(
+      asRecord(commission.CommissionDescription)?.Text ?? commission.Description,
+    )[0] ?? null;
+  if (percent == null && amount == null && !type && !description) return null;
+  return { percent, amount, type, description };
+}
+
+function pickRateNotes(rate: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const details =
+    asRecord(rate.AdditionalDetails)?.AdditionalDetail ?? rate.AdditionalDetail;
+  for (const row of asArray(details)) {
+    const item = asRecord(row);
+    if (!item) {
+      const text = textFromUnknown(row);
+      if (text) out.push(text);
+      continue;
+    }
+    const label = asString(item.Description) ?? "Note";
+    const text = textList(asRecord(item.Text)?.Text ?? item.Text)[0] ?? asString(item.Text);
+    if (text) out.push(`${label}: ${text}`);
+  }
+  return out;
+}
+
+function pickGuaranteeRule(rate: Record<string, unknown>): string | null {
+  const guarantee = asRecord(rate.Guarantee);
+  const text =
+    textList(asRecord(guarantee?.GuaranteeDescription)?.Text)[0] ??
+    asString(guarantee?.GuaranteeDescription) ??
+    asString(rate.GuaranteeDescription);
+  return text;
+}
+
 /** Commissionable / non-commissionable from Sabre Commission block or text. */
 export function pickCommissionable(
   rate: Record<string, unknown>,
@@ -722,6 +866,17 @@ export function pickInclusions(rate: Record<string, unknown>): string[] {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(text);
+  }
+  if (out.length === 0) {
+    const roomText = textList(rate.RoomDescriptionTexts)[0] ?? null;
+    if (
+      roomText &&
+      /\b(breakfast|half[\s-]?board|full[\s-]?board|all[\s-]?inclus|dinner|lunch|meal)\b/i.test(
+        roomText,
+      )
+    ) {
+      out.push(roomText);
+    }
   }
   return out;
 }
@@ -952,6 +1107,15 @@ export type SabreHotelAdvisorFacts = {
   amenities: string[];
   /** Same amenities with ComplimentaryInd when Sabre sends it. */
   amenity_details: SabreAmenityFlag[];
+  chain_name: string | null;
+  brand_name: string | null;
+  address: string | null;
+  phone: string | null;
+  property_type: string | null;
+  images: string[];
+  cancellation_policy: string | null;
+  guarantee_policy: string | null;
+  deposit_policy: string | null;
 };
 
 const EMPTY_HOTEL_FACTS: SabreHotelAdvisorFacts = {
@@ -962,6 +1126,15 @@ const EMPTY_HOTEL_FACTS: SabreHotelAdvisorFacts = {
   check_out_time: null,
   amenities: [],
   amenity_details: [],
+  chain_name: null,
+  brand_name: null,
+  address: null,
+  phone: null,
+  property_type: null,
+  images: [],
+  cancellation_policy: null,
+  guarantee_policy: null,
+  deposit_policy: null,
 };
 
 /** Sabre policy clocks are often "1400" / "1200" — format for advisors. */
@@ -1011,6 +1184,32 @@ function pickPolicyClock(
   return null;
 }
 
+function pickHotelDescription(
+  descriptive: Record<string, unknown> | null,
+  type: string,
+): string | null {
+  if (!descriptive) return null;
+  const descriptions = asRecord(descriptive.Descriptions) ?? descriptive;
+  for (const row of asArray(descriptions?.Description ?? descriptive.Description)) {
+    const item = asRecord(row);
+    if (!item) continue;
+    const text = asRecord(item.Text) ?? item;
+    const kind =
+      asString(text.Type) ??
+      asString(item.Type) ??
+      asString(asRecord(item.Text)?.Type);
+    if (kind !== type) continue;
+    const value =
+      asString(text.value) ??
+      asString(text.Value) ??
+      textList(text.Text)[0] ??
+      textList(item.Text)[0] ??
+      asString(item.value);
+    if (value) return value;
+  }
+  return null;
+}
+
 /**
  * Compact hotel facts for Trip Builder notes (not a full amenity dump).
  * Pass HotelDescriptiveInfo when present (Details); Avail often nests less.
@@ -1045,6 +1244,17 @@ export function extractHotelAdvisorFacts(
     asString(asRecord(address?.CityName)?.value) ??
     asString(address?.CityName) ??
     null;
+  const addressLine = [asString(address?.AddressLine1), asString(address?.AddressLine2)]
+    .filter(Boolean)
+    .join(", ");
+  const phone = asString(asRecord(location?.Contact)?.Phone);
+  const propertyType =
+    asArray(
+      asRecord(propertyInfo?.PropertyTypeInfo ?? hotelInfo?.PropertyTypeInfo)
+        ?.PropertyType,
+    )
+      .map((row) => asString(asRecord(row)?.Description))
+      .find(Boolean) ?? null;
 
   const check_in_time = pickPolicyClock(propertyInfo, "CheckIn");
   const check_out_time = pickPolicyClock(propertyInfo, "CheckOut");
@@ -1074,9 +1284,9 @@ export function extractHotelAdvisorFacts(
         label,
         complimentary: complimentaryFromAmenity(amenity),
       });
-      if (amenity_details.length >= 10) break;
+      if (amenity_details.length >= 16) break;
     }
-    if (amenity_details.length >= 10) break;
+    if (amenity_details.length >= 16) break;
   }
 
   return {
@@ -1087,7 +1297,39 @@ export function extractHotelAdvisorFacts(
     check_out_time,
     amenities: amenity_details.map((row) => row.label),
     amenity_details,
+    chain_name: asString(hotelInfo?.ChainName),
+    brand_name: asString(hotelInfo?.BrandName),
+    address: addressLine || null,
+    phone,
+    property_type: propertyType,
+    images: [],
+    cancellation_policy: pickHotelDescription(descriptive, "CancellationPolicy"),
+    guarantee_policy: pickHotelDescription(descriptive, "GuaranteePolicy"),
+    deposit_policy: pickHotelDescription(descriptive, "DepositPolicy"),
   };
+}
+
+/** Hotel photo URLs from GetHotelDetails HotelMediaInfo. */
+export function extractHotelImages(
+  details: Record<string, unknown> | null | undefined,
+  limit = 6,
+): string[] {
+  const media = asRecord(asRecord(details?.HotelMediaInfo)?.MediaItems);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const row of asArray(media?.MediaItem)) {
+    const item = asRecord(row);
+    const images = asArray(asRecord(item?.ImageItems)?.Image);
+    const url =
+      images
+        .map((image) => asString(asRecord(image)?.Url))
+        .find(Boolean) ?? null;
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    out.push(url);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 function extractRatesFromRooms(
@@ -1140,6 +1382,10 @@ function extractRatesFromRooms(
         ProductName: ratePlanName,
         RoomType: roomType,
         RoomTypeCode: room.RoomTypeCode,
+        RoomViewDescription: asString(room.RoomViewDescription),
+        AccessibleRoom: room.AccessibleRoom,
+        Adults: room.Adults,
+        Children: room.Children,
         BedType: bedType,
         MaxOccupancy: maxOccupancy,
         AdvancePurchase: isAdvancePurchase(plan, ratePlanName),
@@ -1173,12 +1419,19 @@ function extractRatesFromRooms(
           money.AdditionalFeesInclusive ??
           plan.AdditionalFeesInclusive ??
           null,
+        MealsIncluded: plan.MealsIncluded ?? money.MealsIncluded ?? null,
         MealPlanDescription:
           asString(money.MealPlanDescription) ??
-          asString(plan.MealPlanDescription),
+          asString(plan.MealPlanDescription) ??
+          asString(asRecord(plan.MealsIncluded)?.MealPlanDescription) ??
+          asString(asRecord(money.MealsIncluded)?.MealPlanDescription),
         MealPlanCode:
-          asString(money.MealPlanCode) ?? asString(plan.MealPlanCode),
+          asString(money.MealPlanCode) ??
+          asString(plan.MealPlanCode) ??
+          asString(asRecord(plan.MealsIncluded)?.MealPlanCode) ??
+          asString(asRecord(money.MealsIncluded)?.MealPlanCode),
         BoardCode: asString(money.BoardCode) ?? asString(plan.BoardCode),
+        AdditionalDetails: money.AdditionalDetails ?? plan.AdditionalDetails ?? null,
         // Name only — Text is policy and must not become the room title.
         RoomRateDescription: roomDescName ? [{ Name: roomDescName }] : undefined,
       });
@@ -1278,6 +1531,16 @@ export function sabreCommercialFingerprint(quote: RawRateInput): string {
     sabreCancelFamily(quote.cancellation_summary),
     inclusions,
     planKey,
+    typeof raw.bed_type === "string" ? raw.bed_type.trim().toLowerCase() : "",
+    typeof raw.room_view === "string" ? raw.room_view.trim().toLowerCase() : "",
+    typeof raw.product_code === "string" ? raw.product_code.trim().toLowerCase() : "",
+    Array.isArray(raw.room_amenities)
+      ? raw.room_amenities
+          .filter((line): line is string => typeof line === "string")
+          .map((line) => line.trim().toLowerCase())
+          .sort()
+          .join(",")
+      : "",
   ].join("|");
 }
 
@@ -1357,6 +1620,7 @@ export function mapRateInfosToQuotes(
     const cancelDeadline = pickCancelDeadline(rate, input.checkIn);
     const cancelPenaltyNights = pickCancelPenaltyNights(rate);
     const commissionable = pickCommissionable(rate);
+    const commission = pickCommissionFacts(rate);
     const acceptedCards = pickAcceptedPaymentCards(rate);
     const limitedAvailability = pickLimitedAvailability(rate);
     const nightlyRates = pickNightlyRates(rate);
@@ -1401,11 +1665,19 @@ export function mapRateInfosToQuotes(
         rate_plan_type_description: asString(rate.RatePlanTypeDescription),
         room_type: asString(rate.RoomType),
         bed_type: asString(rate.BedType),
+        room_view: asString(rate.RoomViewDescription),
+        accessible_room: asSabreBool(rate.AccessibleRoom),
+        occupancy_adults: asNumber(rate.Adults),
+        occupancy_children: asNumber(rate.Children),
         max_occupancy: asNumber(rate.MaxOccupancy),
+        meal_plan_code: mealPlanCodeOf(rate),
+        meal_plan_description: mealPlanDescriptionOf(rate),
+        meals_included: pickMealsIncluded(rate),
         advance_purchase: rate.AdvancePurchase === true,
         payment_timing: pickPaymentTiming(rate),
         accepted_payment_cards: acceptedCards,
         commissionable,
+        commission,
         limited_availability: limitedAvailability,
         cancel_deadline: cancelDeadline,
         cancel_penalty_nights: cancelPenaltyNights,
@@ -1416,6 +1688,15 @@ export function mapRateInfosToQuotes(
         amount_before_tax: asNumber(rate.AmountBeforeTax),
         tax_amount: tax.amount,
         tax_currency: tax.currency,
+        fee_amount: asNumber(asRecord(rate.Fees)?.Amount),
+        refundable: pickRefundable(rate),
+        prepaid: asSabreBool(rate.PrepaidIndicator),
+        guarantee_type:
+          asString(asRecord(rate.Guarantee)?.GuaranteeType) ??
+          asString(rate.GuaranteeType),
+        guarantee_rule: pickGuaranteeRule(rate),
+        rate_notes: pickRateNotes(rate),
+        programme: null,
         tax_inclusive: taxInclusive,
         fees_inclusive: feesInclusive,
         supplier_currency: supplierCurrency,
@@ -1435,6 +1716,15 @@ export function mapRateInfosToQuotes(
         hotel_check_out_time: facts?.check_out_time ?? null,
         hotel_amenities: facts?.amenities ?? [],
         hotel_amenity_details: facts?.amenity_details ?? [],
+        hotel_chain_name: facts?.chain_name ?? null,
+        hotel_brand_name: facts?.brand_name ?? null,
+        hotel_address: facts?.address ?? null,
+        hotel_phone: facts?.phone ?? null,
+        hotel_property_type: facts?.property_type ?? null,
+        hotel_images: facts?.images ?? [],
+        hotel_cancellation_policy: facts?.cancellation_policy ?? null,
+        hotel_guarantee_policy: facts?.guarantee_policy ?? null,
+        hotel_deposit_policy: facts?.deposit_policy ?? null,
         supplier: "sabre",
         source: input.source,
         shop_step: input.shopStep,
@@ -1445,10 +1735,8 @@ export function mapRateInfosToQuotes(
   return dedupeQuotes(quotes);
 }
 
-/** Hard cap after Details map — never persist dozens of near-duplicate Sabre rows. */
-const MAX_SABRE_WORKING_SET = 25;
-/** Diversity shortlist for rate layer / LLM / compare (UI still takes top 5). */
-const MAX_SABRE_SHORTLIST = 12;
+/** Safety ceiling after Avail+Details merge. Distinct commercial rates stay. */
+const MAX_SABRE_PERSIST = 80;
 
 function sabreRoomTypeKey(quote: RawRateInput): string {
   const fromRaw =
@@ -1470,6 +1758,8 @@ function sabreSlotKey(quote: RawRateInput): string {
   const band = Number.isFinite(cost) ? (Math.round(cost * 100) / 100).toFixed(2) : "";
   return [
     sabreRoomTypeKey(quote),
+    typeof quote.raw?.bed_type === "string" ? quote.raw.bed_type.trim().toLowerCase() : "",
+    typeof quote.raw?.room_view === "string" ? quote.raw.room_view.trim().toLowerCase() : "",
     band,
     (quote.board ?? "").trim().toLowerCase(),
     sabreCancelFamily(quote.cancellation_summary),
@@ -1478,12 +1768,13 @@ function sabreSlotKey(quote: RawRateInput): string {
 }
 
 /**
- * Keep a scannable set after Avail+Details merge: cheapest, negotiated,
- * cancel-friendly, distinct room types — never the full Sabre dump.
+ * Keep every distinct mapped Sabre rate after Avail+Details merge.
+ * True commercial twins still collapse. A safety ceiling only applies on
+ * unusually large shops.
  */
 export function shortlistSabreQuotes(quotes: RawRateInput[]): RawRateInput[] {
   const collapsed = dedupeQuotes(quotes);
-  if (collapsed.length <= MAX_SABRE_SHORTLIST) return collapsed;
+  if (collapsed.length <= MAX_SABRE_PERSIST) return collapsed;
 
   const usable = collapsed.filter(
     (quote) =>
@@ -1491,24 +1782,19 @@ export function shortlistSabreQuotes(quotes: RawRateInput[]): RawRateInput[] {
       quote.cost_internal > 0 &&
       quote.availability_status !== "unavailable",
   );
-  const pool = (usable.length > 0 ? usable : collapsed)
-    .slice()
-    .sort((a, b) => {
-      const byCost = sabreQuoteCost(a) - sabreQuoteCost(b);
-      if (byCost !== 0) return byCost;
-      const aNeg = a.rate_source_code === "gds_negotiated" ? 0 : 1;
-      const bNeg = b.rate_source_code === "gds_negotiated" ? 0 : 1;
-      return aNeg - bNeg;
-    })
-    .slice(0, MAX_SABRE_WORKING_SET);
-
-  if (pool.length <= MAX_SABRE_SHORTLIST) return pool;
+  const pool = (usable.length > 0 ? usable : collapsed).slice().sort((a, b) => {
+    const byCost = sabreQuoteCost(a) - sabreQuoteCost(b);
+    if (byCost !== 0) return byCost;
+    const aNeg = a.rate_source_code === "gds_negotiated" ? 0 : 1;
+    const bNeg = b.rate_source_code === "gds_negotiated" ? 0 : 1;
+    return aNeg - bNeg;
+  });
 
   const picked: RawRateInput[] = [];
   const seen = new Set<RawRateInput>();
   const seenSlots = new Set<string>();
   const take = (quote: RawRateInput | undefined) => {
-    if (!quote || seen.has(quote) || picked.length >= MAX_SABRE_SHORTLIST) {
+    if (!quote || seen.has(quote) || picked.length >= MAX_SABRE_PERSIST) {
       return;
     }
     const slot = sabreSlotKey(quote);
@@ -1527,24 +1813,23 @@ export function shortlistSabreQuotes(quotes: RawRateInput[]): RawRateInput[] {
         !seen.has(quote),
     ),
   );
-  take(
-    pool.find(
+
+  const seenTypes = new Set(
+    picked.map(
       (quote) =>
-        Boolean(quote.cancellation_summary?.trim()) && !seen.has(quote),
+        `${sabreRoomTypeKey(quote)}|${String(quote.raw?.bed_type ?? "")}|${String(quote.raw?.room_view ?? "")}`,
     ),
   );
-
-  const seenTypes = new Set(picked.map(sabreRoomTypeKey));
   for (const quote of pool) {
-    if (picked.length >= MAX_SABRE_SHORTLIST) break;
-    const key = sabreRoomTypeKey(quote);
+    if (picked.length >= MAX_SABRE_PERSIST) break;
+    const key = `${sabreRoomTypeKey(quote)}|${String(quote.raw?.bed_type ?? "")}|${String(quote.raw?.room_view ?? "")}`;
     if (seenTypes.has(key)) continue;
     seenTypes.add(key);
     take(quote);
   }
 
   for (const quote of pool) {
-    if (picked.length >= MAX_SABRE_SHORTLIST) break;
+    if (picked.length >= MAX_SABRE_PERSIST) break;
     take(quote);
   }
 

@@ -3,6 +3,7 @@ import type { RateSourceCode } from "../../../types";
 import { asRecord, asString } from "../helpers";
 import {
   extractHotelAdvisorFacts,
+  extractHotelImages,
   extractPricedRateRows,
   mapRateInfosToQuotes,
 } from "./rate-fields";
@@ -46,6 +47,9 @@ export function mapHotelDetailsToQuotes(
     hotelName,
     rates: extractPricedRateRows(details),
     shopStep: "details",
-    hotelFacts: extractHotelAdvisorFacts(hotelInfo, descriptiveInfo),
+    hotelFacts: {
+      ...extractHotelAdvisorFacts(hotelInfo, descriptiveInfo),
+      images: extractHotelImages(details),
+    },
   });
 }

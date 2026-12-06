@@ -110,6 +110,7 @@ export {
   type SabreDiscoverHotel,
   type SabrePriceCheckFailureReason,
   type SabrePriceCheckMapped,
+  type SabrePriceCheckConfirmed,
   type SabreRequestOptions,
   type SearchHotelDetailsByCodeInput,
   type SearchHotelRatesByCodeInput,

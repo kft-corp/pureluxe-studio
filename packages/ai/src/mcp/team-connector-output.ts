@@ -121,24 +121,37 @@ const ratesSearchOutputSchema = z
                 z
                   .object({
                     room_name: z.string().nullable().optional(),
+                    room_label: z.string().nullable().optional(),
+                    room_type: z.string().nullable().optional(),
+                    bed: z.string().nullable().optional(),
+                    view: z.string().nullable().optional(),
                     board: z.string().nullable().optional(),
                     cost_internal: z.number().optional(),
                     currency: z.string().optional(),
                     cancellation_summary: z.string().nullable().optional(),
                     payment_summary: z.string().nullable().optional(),
                     inclusions: z.array(z.string()).optional(),
+                    extras: z.array(z.string()).optional(),
                     rate_ref: z.string().nullable().optional(),
+                    rate_source_label: z.string().optional(),
+                    programme: z.string().nullable().optional(),
+                    refundable: z.boolean().nullable().optional(),
+                    upgrade_from: z.string().nullable().optional(),
+                    upgrade_delta: z.number().nullable().optional(),
                     client_fit: z.string().optional(),
                     recommended_for_client: z.boolean().optional(),
                   })
                   .passthrough(),
               )
               .optional(),
+            rooms: z.array(z.unknown()).optional(),
+            hotel_facts: z.unknown().optional(),
           })
           .passthrough(),
       )
       .optional(),
     compare: z.unknown().optional(),
+    compare_planning: z.array(z.unknown()).optional(),
     client_selected: z.boolean().optional(),
     client_name: z.string().nullable().optional(),
     client_note: z.string().nullable().optional(),
@@ -199,6 +212,28 @@ const placeNotesOutputSchema = z
   })
   .passthrough();
 
+const quoteReviewSchema = z
+  .object({
+    title: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    document_status: z.string().nullable().optional(),
+    has_file: z.boolean().optional(),
+    lines: z
+      .array(
+        z
+          .object({
+            id: z.string(),
+            label: z.string(),
+            text: z.string(),
+          })
+          .passthrough(),
+      )
+      .optional(),
+    rooms: z.array(z.unknown()).optional(),
+    review_flags: z.array(z.string()).optional(),
+  })
+  .passthrough();
+
 const quotePreviewOutputSchema = z
   .object({
     ...tripAttach,
@@ -206,8 +241,11 @@ const quotePreviewOutputSchema = z
     summary: z.string().optional(),
     url: z.string().optional(),
     expires_in: z.number().optional(),
+    quote_review: quoteReviewSchema.optional(),
   })
   .passthrough();
+
+const ratesPriceCheckOutputSchema = TEAM_MCP_RESULT_SCHEMA;
 
 const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   ping: mcpPingResultSchema,
@@ -217,6 +255,7 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   hotel_get: hotelGetOutputSchema,
   place_get_notes: placeNotesOutputSchema,
   rates_search: ratesSearchOutputSchema,
+  rates_price_check: ratesPriceCheckOutputSchema,
   trip_get: tripGetOutputSchema,
   quote_preview: quotePreviewOutputSchema,
 };

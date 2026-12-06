@@ -19,9 +19,11 @@ import {
   ratePlanMatchesRequested,
   readApplicationResults,
   sabreChildPricingHeadsUp,
+  sabreShopWarnings,
   sabreEmptyTeamMessage,
   sabreErrorTeamMessage,
   sabreLog,
+  sabreProgrammeLabelFromRows,
   sabreRatePlanCodesFromRows,
   validateStayDates,
   type RoomOccupancy,
@@ -36,6 +38,21 @@ import {
 } from "./mappers";
 
 type GdsSource = Extract<RateSourceCode, "gds_public" | "gds_negotiated">;
+
+/** Attach programme labels from configured codes. Access codes stay in raw only. */
+function stampProgrammeLabels(
+  quotes: RawRateInput[],
+  rows: AdapterContext["negotiated_rate_codes"],
+): RawRateInput[] {
+  if (!rows || rows.length === 0) return quotes;
+  return quotes.map((quote) => {
+    const raw = quote.raw && typeof quote.raw === "object" ? quote.raw : {};
+    const code = typeof raw.rate_plan_code === "string" ? raw.rate_plan_code : null;
+    const programme = sabreProgrammeLabelFromRows(code, rows);
+    if (!programme) return quote;
+    return { ...quote, raw: { ...raw, programme } };
+  });
+}
 
 type StayParty = SearchHotelRatesStay;
 
@@ -451,12 +468,18 @@ export async function searchSabre(
         responsesForChildScan,
       );
       const multiHeadsUp = rateMessages.warn.sabreMultiOccupancyShopped;
-      const message = [multiHeadsUp, childHeadsUp].filter(Boolean).join(" ");
+      const shopWarnings = sabreShopWarnings(responsesForChildScan);
+      const message = [multiHeadsUp, childHeadsUp, ...shopWarnings]
+        .filter(Boolean)
+        .join(" ");
 
       return {
         source,
         status: "ok",
-        quotes: shortlistSabreQuotes(merged.quotes),
+        quotes: stampProgrammeLabels(
+          shortlistSabreQuotes(merged.quotes),
+          ctx.negotiated_rate_codes,
+        ),
         message: message || undefined,
       };
     }
@@ -485,18 +508,23 @@ export async function searchSabre(
       );
     }
 
-    quotes = shortlistSabreQuotes(quotes);
+    quotes = stampProgrammeLabels(
+      shortlistSabreQuotes(quotes),
+      ctx.negotiated_rate_codes,
+    );
 
     const childHeadsUp = sabreChildPricingHeadsUp(
       children,
       shopped.responses,
     );
+    const shopWarnings = sabreShopWarnings(shopped.responses);
+    const message = [childHeadsUp, ...shopWarnings].filter(Boolean).join(" ");
 
     return {
       source,
       status: "ok",
       quotes,
-      message: childHeadsUp ?? undefined,
+      message: message || undefined,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

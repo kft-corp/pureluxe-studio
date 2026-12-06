@@ -38,6 +38,7 @@ export {
   type SabreConfig,
   type SabreDiscoverHotel,
   type SabrePriceCheckFailureReason,
+  type SabrePriceCheckConfirmed,
   type SabrePriceCheckMapped,
   type SabreRequestOptions,
   type SearchHotelDetailsByCodeInput,

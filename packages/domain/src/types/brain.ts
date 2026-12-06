@@ -151,6 +151,7 @@ export type QuotePreviewResult = {
   summary: string;
   url: string;
   expires_in: number;
+  quote_review?: unknown;
 };
 
 export type QuoteSelectFinalInput = {
@@ -181,6 +182,8 @@ export type TripChange = {
   undo: boolean;
   unchanged?: true;
   url?: string;
+  expires_in?: number;
+  quote_review?: unknown;
   add_status?: QuoteAddStatus;
 };
 

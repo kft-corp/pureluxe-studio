@@ -267,7 +267,12 @@ export function clientFitForRoom(
   room: {
     room_name?: string | null;
     room?: string | null;
+    room_label?: string | null;
     board?: string | null;
+    view?: string | null;
+    bed?: string | null;
+    room_description?: string | null;
+    room_amenities?: string[] | null;
     inclusions?: string[] | null;
   },
   brief: TeamClientBrief | null,
@@ -279,7 +284,17 @@ export function clientFitForRoom(
       recommended_for_client: false,
     };
   }
-  const text = [room.room_name, room.room, room.board, ...(room.inclusions ?? [])]
+  const text = [
+    room.room_name,
+    room.room,
+    room.room_label,
+    room.board,
+    room.view,
+    room.bed,
+    room.room_description,
+    ...(room.room_amenities ?? []),
+    ...(room.inclusions ?? []),
+  ]
     .filter(Boolean)
     .join(" ");
   const client_fit = fitLine(

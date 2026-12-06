@@ -37,3 +37,29 @@ export function ratePlanMatchesRequested(
   const needle = ratePlanCode.trim().toUpperCase();
   return requested.some((code) => code.trim().toUpperCase() === needle);
 }
+
+/** Programme label for a returned plan code. Never returns the access code. */
+export function sabreProgrammeLabelFromRows(
+  ratePlanCode: string | null | undefined,
+  rows: NegotiatedRateCode[] | null | undefined,
+): string | null {
+  if (!ratePlanCode?.trim() || !rows || rows.length === 0) return null;
+  const needle = ratePlanCode.trim().toUpperCase();
+  for (const row of rows) {
+    const supplier = (row.supplier_key ?? "").trim().toLowerCase();
+    if (supplier && supplier !== "sabre") continue;
+    const code = (row.code ?? "").trim();
+    const label = (row.label ?? "").trim();
+    if (!code || !label) continue;
+    if (code.toUpperCase() === needle) return label;
+  }
+  return null;
+}
+
+/** True when the plan code is a configured access code and must stay off MCP. */
+export function sabreRatePlanCodeIsAccessCode(
+  ratePlanCode: string | null | undefined,
+  rows: NegotiatedRateCode[] | null | undefined,
+): boolean {
+  return sabreProgrammeLabelFromRows(ratePlanCode, rows) != null;
+}

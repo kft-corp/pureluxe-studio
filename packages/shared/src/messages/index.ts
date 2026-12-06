@@ -20,6 +20,7 @@ import {
   rateMessages,
   rateShopAgeMs,
   rateSourceLabel,
+  mcpRateSourceLabel,
   roomCountAskForParty,
 } from "./rates";
 import { ratesAdminMessages } from "./rates-admin";
@@ -81,6 +82,7 @@ export {
   rateShopAgeMs,
   ratesAdminMessages,
   rateSourceLabel,
+  mcpRateSourceLabel,
   roomCountAskForParty,
   teamMessages,
   tripMessages,

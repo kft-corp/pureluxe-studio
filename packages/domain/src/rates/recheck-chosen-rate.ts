@@ -10,6 +10,7 @@ import {
   searchHotelDetailsByCode,
   type RateSourceCode,
   type RawRateInput,
+  type SabrePriceCheckConfirmed,
 } from "@pureluxe/rates";
 import { AppError, rateMessages, rateSourceLabel } from "@pureluxe/shared";
 
@@ -60,6 +61,10 @@ export type PriceRecheckResult = {
   needs_live_check: boolean;
   /** True when advisor should search rates again for this hotel. */
   requires_reshop: boolean;
+  price_changed: boolean | null;
+  price_difference: number | null;
+  /** Confirmed Sabre facts from the live check. Never includes RateKey or BookingKey. */
+  confirmed: SabrePriceCheckConfirmed | null;
 };
 
 function textValue(value: unknown): string | null {
@@ -249,7 +254,26 @@ function skippedResult(
     currency_today: null,
     update: null,
     needs_live_check: false,
-    requires_reshop: false,
+        requires_reshop: false,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
+  };
+}
+
+function withLiveCheck(
+  result: PriceRecheckResult,
+  check: {
+    priceChanged?: boolean;
+    priceDifference?: number | null;
+    confirmed?: SabrePriceCheckConfirmed | null;
+  } | null,
+): PriceRecheckResult {
+  return {
+    ...result,
+    price_changed: check?.priceChanged ?? result.price_changed,
+    price_difference: check?.priceDifference ?? result.price_difference,
+    confirmed: check?.confirmed ?? result.confirmed,
   };
 }
 
@@ -296,7 +320,10 @@ function compareTodayCost(
       currency_today: todayCurrency,
       update: null,
       needs_live_check: true,
-      requires_reshop: false,
+        requires_reshop: false,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
     };
   }
 
@@ -319,7 +346,10 @@ function compareTodayCost(
       currency_today: todayCurrency,
       update: null,
       needs_live_check: true,
-      requires_reshop: false,
+        requires_reshop: false,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
     };
   }
 
@@ -341,7 +371,10 @@ function compareTodayCost(
       currency: todayCurrency || row.currency || "USD",
     },
     needs_live_check: true,
-    requires_reshop: false,
+        requires_reshop: false,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
   };
 }
 
@@ -414,6 +447,9 @@ async function fallbackReshop(
         update: null,
         needs_live_check: true,
         requires_reshop: true,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
       };
     }
 
@@ -484,6 +520,9 @@ async function recheckComboGds(
       update: null,
       needs_live_check: true,
       requires_reshop: true,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
     };
   }
 
@@ -525,6 +564,9 @@ async function recheckComboGds(
           update: null,
           needs_live_check: true,
           requires_reshop: true,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
         };
       }
       return {
@@ -541,6 +583,9 @@ async function recheckComboGds(
         update: null,
         needs_live_check: true,
         requires_reshop: false,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
       };
     }
 
@@ -561,6 +606,9 @@ async function recheckComboGds(
         update: null,
         needs_live_check: true,
         requires_reshop: true,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
       };
     }
     totalToday += segmentCost;
@@ -591,15 +639,18 @@ async function recheckComboGds(
     price_check_currency: todayCurrency,
   });
 
-  const compared = compareTodayCost(
-    row,
-    header,
-    label,
-    hotel,
-    room,
-    totalToday,
-    todayCurrency,
-    anyChanged,
+  const compared = withLiveCheck(
+    compareTodayCost(
+      row,
+      header,
+      label,
+      hotel,
+      room,
+      totalToday,
+      todayCurrency,
+      anyChanged,
+    ),
+    { priceChanged: anyChanged, priceDifference: null, confirmed: null },
   );
   return {
     ...compared,
@@ -647,6 +698,9 @@ async function recheckOneGds(
       update: null,
       needs_live_check: true,
       requires_reshop: true,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
     };
   }
 
@@ -677,6 +731,9 @@ async function recheckOneGds(
         update: null,
         needs_live_check: true,
         requires_reshop: true,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
       };
     }
     return {
@@ -692,7 +749,10 @@ async function recheckOneGds(
       currency_today: null,
       update: null,
       needs_live_check: true,
-      requires_reshop: false,
+        requires_reshop: false,
+        price_changed: null,
+        price_difference: null,
+        confirmed: null,
     };
   }
 
@@ -714,21 +774,27 @@ async function recheckOneGds(
 
   if (todayCost == null) {
     if (!check.priceChanged) {
-      return {
-        status: "unchanged",
-        note: `${header}\n\nToday's GDS check: cost has **not** changed. Book with the hotel, then confirm in **Bookings**.`,
-        rate_source_code: row.rate_source_code,
-        rate_source_label: label,
-        hotel,
-        room,
-        cost_on_file: row.cost_internal,
-        currency_on_file: row.currency,
-        cost_today: null,
-        currency_today: todayCurrency,
-        update: null,
-        needs_live_check: true,
-        requires_reshop: false,
-      };
+      return withLiveCheck(
+        {
+          status: "unchanged",
+          note: `${header}\n\nToday's GDS check: cost has **not** changed. Book with the hotel, then confirm in **Bookings**.`,
+          rate_source_code: row.rate_source_code,
+          rate_source_label: label,
+          hotel,
+          room,
+          cost_on_file: row.cost_internal,
+          currency_on_file: row.currency,
+          cost_today: null,
+          currency_today: todayCurrency,
+          update: null,
+          needs_live_check: true,
+          requires_reshop: false,
+          price_changed: null,
+          price_difference: null,
+          confirmed: null,
+        },
+        check,
+      );
     }
     const fallback = await fallbackReshop(detail, row, line, header, label, hotel, room);
     if (fallback) return fallback;
@@ -746,18 +812,24 @@ async function recheckOneGds(
       update: null,
       needs_live_check: true,
       requires_reshop: true,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
     };
   }
 
-  return compareTodayCost(
-    row,
-    header,
-    label,
-    hotel,
-    room,
-    todayCost,
-    todayCurrency,
-    check.priceChanged,
+  return withLiveCheck(
+    compareTodayCost(
+      row,
+      header,
+      label,
+      hotel,
+      room,
+      todayCost,
+      todayCurrency,
+      check.priceChanged,
+    ),
+    check,
   );
 }
 

@@ -63,6 +63,7 @@ export {
   rateShopAgeMs,
   ratesAdminMessages,
   rateSourceLabel,
+  mcpRateSourceLabel,
   roomCountAskForParty,
   teamMessages,
   tripMessages,

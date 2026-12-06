@@ -156,6 +156,53 @@ function collectAppTexts(response: unknown): string[] {
   return texts;
 }
 
+/** Advisor-facing Sabre shop warnings, unique and short. */
+export function sabreShopWarnings(responses: unknown[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const response of responses) {
+    const root = asRecord(response);
+    const rs =
+      asRecord(root?.GetHotelAvailRS) ??
+      asRecord(root?.GetHotelDetailsRS) ??
+      root;
+    const app = asRecord(rs?.ApplicationResults);
+    if (!app) continue;
+    for (const key of ["Warning", "Error"] as const) {
+      for (const row of asArray(app[key])) {
+        const block = asRecord(row);
+        if (!block) continue;
+        const short =
+          asString(block.ShortText) ??
+          asString(block.message) ??
+          asString(block.Message);
+        const values: string[] = [];
+        if (short) values.push(short);
+        for (const systemRow of asArray(block.SystemSpecificResults)) {
+          const system = asRecord(systemRow);
+          if (!system) continue;
+          for (const msgRow of asArray(system.Message)) {
+            const msg = asRecord(msgRow);
+            const value =
+              asString(msg?.value) ??
+              asString(msg?.Value) ??
+              (typeof msgRow === "string" ? msgRow : null);
+            if (value) values.push(value);
+          }
+        }
+        for (const value of values) {
+          const keyText = value.toLowerCase();
+          if (seen.has(keyText)) continue;
+          seen.add(keyText);
+          out.push(rateMessages.warn.sabreShopWarning(value));
+          if (out.length >= 4) return out;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /** Sabre warned / erred that child pricing was not applied. */
 export function responseSignalsChildPricingIgnored(
   response: unknown,

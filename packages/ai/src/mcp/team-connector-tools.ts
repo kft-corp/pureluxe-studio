@@ -171,7 +171,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "list_my_access",
     title: "List my access",
     description:
-      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Call this after ping and follow the skill for the rest of the chat. Connector tools return full JSON; present every hotel, room, price, cancel, payment, and hotel fact from that JSON. Does not read client or trip records.",
+      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Call this after ping and follow the skill for the rest of the chat. Connector tools return full JSON; present every hotel, room, price, rate source, cancel, payment, and hotel fact from that JSON. Does not read client or trip records.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,

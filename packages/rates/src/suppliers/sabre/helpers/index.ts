@@ -37,6 +37,8 @@ export { asArray, asNumber, asRecord, asString } from "./json";
 export { sabreLog } from "./log";
 export {
   ratePlanMatchesRequested,
+  sabreProgrammeLabelFromRows,
+  sabreRatePlanCodeIsAccessCode,
   sabreRatePlanCodesFromRows,
 } from "./negotiated-codes";
 export {
@@ -49,6 +51,7 @@ export {
   isRestrictedPropertyResult,
   responseSignalsChildPricingIgnored,
   sabreChildPricingHeadsUp,
+  sabreShopWarnings,
   sabreEmptyTeamMessage,
   sabreErrorTeamMessage,
   type SabreEmptyKind,

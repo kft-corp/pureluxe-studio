@@ -25,4 +25,15 @@ export const mcpMessages = {
     metricsWindowInvalid:
       "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
   },
+  quoteReview: {
+    missingTitle: "The quote has no title yet.",
+    missingNote: "The quote has no client note yet.",
+    stalePdf: "The options quote PDF is out of date.",
+    missingSell: "A quote room has no client price yet.",
+    missingCancel: "A quote room has no cancellation line yet.",
+    pendingStay: "A stay still has pricing to follow.",
+    dietNotOnQuote: "Client diet notes are not mentioned on the quote.",
+    mobilityNotOnQuote: "Client mobility notes are not mentioned on the quote.",
+    reviewPdf: "Review the options quote PDF",
+  },
 } as const;

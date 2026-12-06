@@ -11,6 +11,7 @@ export {
   mapHotelPriceCheckResponse,
   type SabrePriceCheckFailureReason,
   type SabrePriceCheckMapped,
+  type SabrePriceCheckConfirmed,
 } from "./hotel-price-check";
 export {
   mapHotelRatesToQuotes,
@@ -20,7 +21,10 @@ export {
   availNeedsDetailsEnrichment,
   dedupeQuotes,
   extractHotelAdvisorFacts,
+  extractHotelImages,
   extractPricedRateRows,
+  pickMealsIncluded,
+  pickRefundable,
   formatSabrePolicyClock,
   formatSabreAbsoluteDeadline,
   mapRateInfosToQuotes,
@@ -28,6 +32,7 @@ export {
   pickAcceptedPaymentCards,
   pickCancelDeadline,
   pickCancelPenaltyNights,
+  pickCommissionFacts,
   pickCommissionable,
   pickLimitedAvailability,
   pickNightlyRates,

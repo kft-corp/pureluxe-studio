@@ -1,6 +1,8 @@
 import type { ChildAgeFact, TripDetail, TripRateSnapshot } from "@pureluxe/domain";
 import type { OpenRateOffer } from "@pureluxe/domain/brain";
 
+import { mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
+
 import { resolveNextStep, resolveTripStage } from "../context";
 import type { TripFacts } from "../types";
 
@@ -12,6 +14,7 @@ function toRateFact(rate: TripRateSnapshot) {
     cost_internal: rate.cost_internal,
     currency: rate.currency,
     rate_source_code: rate.rate_source_code,
+    rate_source_label: mcpRateSourceLabel(rate.rate_source_code),
     selected: rate.selected,
     sell_amount: rate.sell_amount,
     inclusions: rate.inclusions,
@@ -143,9 +146,21 @@ export function toTeamTripFacts(
     readiness,
   };
 
+  const quoteReady =
+    facts.quote.document_status === "ready" && facts.quote.has_file === true;
+  const quoteOpen =
+    facts.status !== "quote_sent" &&
+    facts.status !== "waiting_on_client" &&
+    facts.status !== "booking" &&
+    facts.status !== "confirmed" &&
+    facts.status !== "completed";
+
   return {
     ...facts,
     stage: resolveTripStage(facts),
-    next_step: resolveNextStep(facts),
+    next_step:
+      quoteReady && quoteOpen
+        ? mcpMessages.quoteReview.reviewPdf
+        : resolveNextStep(facts),
   };
 }

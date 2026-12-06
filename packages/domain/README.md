@@ -16,7 +16,7 @@ src/
 ├── rates/           # search, compare, attach, paste, price check
 ├── rate-helpers/    # property match, shop store, price math, hotel find
 ├── pricing/         # quote draft, commercials, hotel booking sync
-├── options-quote/   # quote PDF, line edits, signed URL
+├── options-quote/   # quote PDF, line edits, signed URL, quote review
 ├── actions/         # agent trip/quote changes
 ├── intents/         # pure message parsers (client-safe)
 ├── bookings/        # nights and board-basis helpers used by trip booking sync

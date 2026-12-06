@@ -27,49 +27,49 @@ export const TEAM_MCP_TOOL_DESCRIPTIONS: Record<string, string> = {
   trip_propose_split:
     "Propose a multi-city stay split. Does not change the trip until trip_set_stays applies the same stays. Returns the proposed stays, dates, and summary. Show the proposed cities and nights, then apply only after they agree.",
   trip_set_client:
-    "Set the trip lead client. By default their household travels too. Returns the change summary and the saved trip. Restate the new trip shape from trip.",
+    "Set the trip lead client. By default their household travels too. Returns the change summary and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately. Restate the new trip shape from trip.",
   trip_set_travellers:
-    "Add or remove travellers, or change adult/child/infant. Pass stated ages when known. Returns the change summary and the saved trip. Restate the new party from trip.",
+    "Add or remove travellers, or change adult/child/infant. Pass stated ages when known. Returns the change summary and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately. Restate the new party from trip.",
   trip_set_dates:
-    "Set trip start and end. MM-DD is allowed when the year was not given; the result has the exact dates. Returns the change summary and the saved trip. Restate the dates from trip.",
+    "Set trip start and end. MM-DD is allowed when the year was not given; the result has the exact dates. Returns the change summary and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately. Restate the dates from trip.",
   trip_set_stays:
-    "Replace the stay list in order, with optional hotel and rooms. Pass the full list. hotel null clears a hotel. Returns the change summary and the saved trip. Restate every stay from trip.",
+    "Replace the stay list in order, with optional hotel and rooms. Pass the full list. hotel null clears a hotel. Returns the change summary and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately. Restate every stay from trip.",
   trip_shift_dates:
-    "Move the trip and every stay by the same number of days. Returns the change summary and the saved trip. Restate the new dates from trip.",
+    "Move the trip and every stay by the same number of days. Returns the change summary and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately. Restate the new dates from trip.",
   trip_undo:
-    "Undo the latest trip change, once, within 24 hours. Returns what was undone and the saved trip.",
+    "Undo the latest trip change, once, within 24 hours. Returns what was undone and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately.",
   trip_remove_stay:
-    "Remove one stay by city. Returns the change summary and the saved trip. Restate the remaining stays from trip.",
+    "Remove one stay by city. Returns the change summary and the saved trip. If the options PDF already exists, also returns url, expires_in, and quote_review. Give that PDF url immediately. Restate the remaining stays from trip.",
   rates_search:
-    "Search live or contracted rates for up to 5 hotels. Requires destination, hotels, check-in, check-out, rooms, and adults. Returns every hotel status, note, alternatives, nearby dates, full room options with rate_ref, client_fit, and recommended_for_client, plus the compare card: room, meal, cost, cancel, payment, inclusions, rate_ref, client_fit, and recommended_for_client. List every room. recommended_for_client is a hint; do not drop unmatched rooms. If a client is selected, name fit and mismatch per room. Cost is advisor-only. A search is a current shop, not a hold.",
+    "Search live or contracted rates for up to 5 hotels. Requires destination, hotels, check-in, check-out, rooms, and adults. Returns every hotel status, note, alternatives, nearby dates, hotel_facts, compare_planning, every distinct room option, and rooms grouped by room type, bed, view, and amenities. Each option includes rate_source_label (Contracted, Sabre Public GDS, Sabre Negotiated GDS, Bedbank, Wholesale, or Pasted quote), programme when present, meal, meal plan text, Cost, taxes, fees, extras, refundable, cancel deadline, payment, guarantee, inclusions, occupancy, nightly rates, plan text, commission, upgrade_from, upgrade_delta, rate_ref, client_fit, and recommended_for_client. hotel_facts includes check-in/out, address, amenities, and hotel cancel, guarantee, and deposit text when Sabre sent them. compare_planning shows cheapest overall and cheapest refundable per hotel. List every room group: source, default meal first, then every higher meal with Cost and the extra vs default. recommended_for_client is a hint; do not drop unmatched rooms. If a client is selected, name fit and mismatch per room. Cost is advisor-only. Never return a rate access code. A search is a current shop, not a hold. Never invent a meal add-on that was not returned.",
   rates_get_snapshot:
-    "Read the last rate search on this trip. Returns status found, expired, or none, plus every stored room in rooms_detail: hotel, room, meal, cost, cancel, payment, inclusions, availability, rate_ref, client_fit, and recommended_for_client. List every rooms_detail row. If a client is selected, name fit and mismatch per room. If expired, say the rates are no longer current and offer a new search.",
+    "Read the last rate search on this trip. Returns status found, expired, or none, plus every stored room in rooms_detail, rooms grouped by room_label with meal upgrades, hotel_facts, and compare_planning. Each room includes rate_source_label, programme when present, meal, Cost, refundable, cancel, payment, inclusions, extras, availability, rate_ref, client_fit, and recommended_for_client. List every rooms_detail row and name the rate source. If a client is selected, name fit and mismatch per room. If expired, say the rates are no longer current and offer a new search.",
   rates_price_check:
-    "Recheck today's hotel cost for a chosen room. Pass hotel and room, or omit both to recheck selected rooms. Returns status, cost on file, today's cost, and the note.",
+    "Recheck today's hotel cost for a chosen room. Pass hotel and room, or omit both to recheck selected rooms. Returns status, rate_source_label, cost on file, today's cost, whether the price moved, the difference, confirmed meal, cancel, guarantee, inclusions, nightly split, and rate notes when the live check returned them, plus the note. Never return a booking or rate key.",
   rates_use_pasted_quote:
-    "Add a room from a pasted supplier quote when live or contracted rates are missing. Pass hotel, paste_text, and city on multi-city trips. Returns the change summary and the saved trip.",
+    "Add a room from a pasted supplier quote when live or contracted rates are missing. Pass hotel, paste_text, and city on multi-city trips. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately.",
   quote_add_options:
-    "Add or update quote rooms with markup_percent or client_price. Pass rate_ref from the last shop. Returns add_status, summary, and the saved trip. If need_markup, ask for percent or sell. If not_found, retry once with rate_ref. If stale_needs_refresh, say the shop needs a fresh search. On ok, list quote rooms with Cost and Sell from trip.",
+    "Add or update quote rooms with markup_percent or client_price. Pass rate_ref from the last shop. Returns add_status, summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. If need_markup, ask for percent or sell. If not_found, retry once with rate_ref. If stale_needs_refresh, say the shop needs a fresh search. On ok, list quote rooms with Cost and Sell, give the PDF url immediately, and review quote_review.",
   quote_set_client_price:
-    "Set the absolute client price on rooms already on the quote. Returns the change summary and the saved trip. Restate each room's new client price from trip.",
+    "Set the absolute client price on rooms already on the quote. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately and restate each room's new client price from trip.",
   quote_set_wording:
-    "Set the options quote title and/or client note. Returns the change summary and the saved trip. Restate the title and note from trip.",
+    "Set the options quote title and/or client note. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately and restate the title and note from trip.",
   quote_list_lines:
     "List printable options-quote lines with id, label, and text. Use this before rewriting a line.",
   quote_edit_lines:
-    "Rewrite or delete specific quote lines by id, or find-and-replace wording. Call quote_list_lines first. Returns the change summary and the saved trip.",
+    "Rewrite or delete specific quote lines by id, or find-and-replace wording. Call quote_list_lines first. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately.",
   quote_add_lines:
-    "Add bullets to inclusions, extras, arrival, transfers, or shared. Returns the change summary and the saved trip.",
+    "Add bullets to inclusions, extras, arrival, transfers, or shared. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately.",
   quote_rewrite_section:
-    "Rewrite a quote section into clear client English from stored facts. Returns the change summary and the saved trip.",
+    "Rewrite a quote section into clear client English from stored facts. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately.",
   quote_remove_option:
-    "Remove quote rooms, or clear_all. Returns the change summary and the saved trip. Restate the rooms that remain on the quote.",
+    "Remove quote rooms, or clear_all. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately and restate the rooms that remain on the quote.",
   quote_clear_section:
-    "Clear one quote section. Returns the change summary and the saved trip.",
+    "Clear one quote section. Returns the change summary, the saved trip, and when the PDF rebuilt: url, expires_in, and quote_review. Give the PDF url immediately.",
   quote_preview:
-    "Build or open the options quote PDF. Pass force true to rebuild. Returns the PDF url, expiry in seconds, and summary. Give the advisor that url so they can open the PDF. If the link expired, call this tool again. The PDF link comes only from this tool.",
+    "Build or open the options quote PDF. Pass force true to rebuild. Returns the PDF url, expiry in seconds, summary, and quote_review: title, notes, document_status, lines, rooms, and review_flags. Give the advisor that url immediately so they can open the PDF. Present every quote_review line and every review_flags item as a suggested improvement. If the link expired, call this tool again.",
   quote_send:
-    "Mark the quote sent after the PDF is ready and the advisor says they sent it. Returns the change summary and the saved trip. Accept, room select, booking, and payment stay in Studio.",
+    "Mark the quote sent after the PDF is ready and the advisor says they sent it. If they only ask to send it, do not call this tool: give the PDF url, show phone, email, or WhatsApp from trip, and wait until they say they sent it. Returns the change summary, the saved trip, and the PDF url when the file is ready. Accept, room select, booking, and payment stay in Studio.",
 };
 
 export function teamMcpToolDescription(name: string, fallback: string): string {

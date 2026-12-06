@@ -1,0 +1,102 @@
+import { mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
+
+import type { TeamClientBrief } from "../access/team-desk";
+import type { TripDetail } from "../trip/trip-detail";
+
+import { loadOptionsQuoteDocument } from "./options-quote";
+import { listQuoteLines, type QuoteLine } from "./options-quote-lines";
+
+export type TeamQuoteReviewRoom = {
+  hotel: string | null;
+  room: string;
+  meal: string | null;
+  sell_amount: number | null;
+  currency: string | null;
+  rate_source_label: string;
+  cancellation: string | null;
+  payment: string | null;
+  inclusions: string[];
+};
+
+export type TeamQuoteReview = {
+  title: string | null;
+  notes: string | null;
+  document_status: string | null;
+  has_file: boolean;
+  lines: QuoteLine[];
+  rooms: TeamQuoteReviewRoom[];
+  review_flags: string[];
+};
+
+function textHas(haystack: string, needle: string | null | undefined): boolean {
+  const value = needle?.trim().toLowerCase();
+  if (!value) return true;
+  return haystack.includes(value);
+}
+
+/** Printable quote review for the team connector after a PDF is ready. */
+export async function buildTeamQuoteReview(
+  detail: TripDetail,
+  brief: TeamClientBrief | null,
+): Promise<TeamQuoteReview> {
+  const document = await loadOptionsQuoteDocument(detail);
+  const lines = listQuoteLines(document);
+  const lineText = lines.map((row) => row.text).join(" ").toLowerCase();
+  const rooms = detail.rates.candidates.map((row) => ({
+    hotel: row.property_name,
+    room: row.title,
+    meal: row.subtitle,
+    sell_amount: row.sell_amount,
+    currency: row.currency,
+    rate_source_label: mcpRateSourceLabel(row.rate_source_code),
+    cancellation: row.cancellation_policy,
+    payment: row.payment_policy,
+    inclusions: row.inclusions,
+  }));
+  const flags: string[] = [];
+  const title = detail.options_quote.title?.trim() || document.title?.trim() || null;
+  const notes = detail.options_quote.notes?.trim() || null;
+  if (!detail.options_quote.title?.trim()) flags.push(mcpMessages.quoteReview.missingTitle);
+  if (!notes) flags.push(mcpMessages.quoteReview.missingNote);
+  const status = detail.options_quote.document?.status ?? null;
+  const hasFile = detail.options_quote.document?.has_file ?? false;
+  if (rooms.length > 0 && (status !== "ready" || !hasFile)) {
+    flags.push(mcpMessages.quoteReview.stalePdf);
+  }
+  if (rooms.some((room) => room.sell_amount == null)) {
+    flags.push(mcpMessages.quoteReview.missingSell);
+  }
+  if (rooms.some((room) => !room.cancellation?.trim())) {
+    flags.push(mcpMessages.quoteReview.missingCancel);
+  }
+  const pricedLegs = new Set(
+    detail.rates.candidates
+      .filter((row) => row.sell_amount != null && row.leg_id)
+      .map((row) => row.leg_id as string),
+  );
+  if (
+    detail.stays.some(
+      (stay) =>
+        Boolean(stay.city.trim() || stay.check_in || stay.check_out) &&
+        !pricedLegs.has(stay.leg_id),
+    )
+  ) {
+    flags.push(mcpMessages.quoteReview.pendingStay);
+  }
+  const diets = brief?.health?.dietary_restrictions ?? [];
+  if (diets.some((diet) => !textHas(lineText, diet))) {
+    flags.push(mcpMessages.quoteReview.dietNotOnQuote);
+  }
+  if (brief?.health?.mobility_notes && !textHas(lineText, brief.health.mobility_notes)) {
+    flags.push(mcpMessages.quoteReview.mobilityNotOnQuote);
+  }
+  return {
+    title,
+    notes,
+    document_status: status,
+    has_file: hasFile,
+    lines,
+    rooms,
+    review_flags: flags,
+  };
+}

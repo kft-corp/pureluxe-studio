@@ -69,6 +69,19 @@ export const rateMessages = {
     offline_manual: "Pasted",
     unknown: "Rate",
   },
+  /**
+   * Connector rate source labels. Name the live GDS so the advisor can see
+   * contracted vs Sabre public vs Sabre negotiated.
+   */
+  mcpSource: {
+    offline_contracted: "Contracted",
+    gds_negotiated: "Sabre Negotiated GDS",
+    gds_public: "Sabre Public GDS",
+    ota_bedbank: "Bedbank",
+    wholesale: "Wholesale",
+    offline_manual: "Pasted quote",
+    unknown: "Rate",
+  },
   error: {
     tripNotFound: "We couldn't find that trip.",
     legNotFound: "We couldn't find that trip leg.",
@@ -213,6 +226,7 @@ export const rateMessages = {
       "Child pricing may not have been applied. Rates shown are likely adult-priced — confirm with the hotel before quoting. Use the returned room price as cost (do not invent a child add-on).",
     sabreMultiOccupancyShopped:
       "Mixed guest setups were priced as separate rooms and combined below — booking may be two room reservations on one trip.",
+    sabreShopWarning: (text: string) => `Shop note: ${text}`,
     contractedOccupancyUnknown:
       "Occupancy limits are not on file for some room categories — confirm max guests with the hotel before quoting.",
   },
@@ -281,5 +295,27 @@ export function rateSourceLabel(
       return rateMessages.source.offline_manual;
     default:
       return rateMessages.source.unknown;
+  }
+}
+
+/** Connector label for where a rate came from. Studio labels stay supplier-agnostic. */
+export function mcpRateSourceLabel(
+  code: string | null | undefined,
+): string {
+  switch (code) {
+    case "offline_contracted":
+      return rateMessages.mcpSource.offline_contracted;
+    case "gds_negotiated":
+      return rateMessages.mcpSource.gds_negotiated;
+    case "gds_public":
+      return rateMessages.mcpSource.gds_public;
+    case "ota_bedbank":
+      return rateMessages.mcpSource.ota_bedbank;
+    case "wholesale":
+      return rateMessages.mcpSource.wholesale;
+    case "offline_manual":
+      return rateMessages.mcpSource.offline_manual;
+    default:
+      return rateMessages.mcpSource.unknown;
   }
 }

@@ -1,0 +1,513 @@
+import type { NormalizedRateOption } from "@pureluxe/rates";
+import { mcpRateSourceLabel } from "@pureluxe/shared";
+
+export type TeamRateMealsIncluded = {
+  breakfast: boolean | null;
+  lunch: boolean | null;
+  dinner: boolean | null;
+};
+
+export type TeamRateNightly = {
+  start: string;
+  end: string;
+  amount: number;
+  currency: string;
+};
+
+export type TeamRateCommission = {
+  percent: number | null;
+  amount: number | null;
+  type: string | null;
+  description: string | null;
+};
+
+/** One stored shop rate with advisor planning fields. Cost stays team-only. */
+export type TeamRateOption = {
+  property_id: string | null;
+  property_name: string | null;
+  room_name: string | null;
+  room_label: string | null;
+  room_type: string | null;
+  bed: string | null;
+  view: string | null;
+  room_description: string | null;
+  room_amenities: string[];
+  accessible_room: boolean | null;
+  board: string | null;
+  check_in: string;
+  check_out: string;
+  currency: string;
+  cost_internal: number;
+  rate_source_code: NormalizedRateOption["rate_source_code"];
+  rate_source_label: string;
+  programme: string | null;
+  rate_plan_type: string | null;
+  rate_plan_description: string | null;
+  inclusions: string[];
+  cancellation_summary: string | null;
+  payment_summary: string | null;
+  availability_status: NormalizedRateOption["availability_status"];
+  recommended: boolean;
+  rate_ref: string | null;
+  rate_plan_name: string | null;
+  product_code: string | null;
+  meal_plan_code: string | null;
+  meal_plan_description: string | null;
+  meals_included: TeamRateMealsIncluded | null;
+  amount_before_tax: number | null;
+  amount_after_tax: number | null;
+  average_nightly_rate: number | null;
+  highest_nightly_rate: number | null;
+  tax_amount: number | null;
+  fee_amount: number | null;
+  tax_inclusive: boolean | null;
+  fees_inclusive: boolean | null;
+  refundable: boolean | null;
+  cancel_deadline: string | null;
+  cancel_penalty_nights: number | null;
+  prepaid: boolean | null;
+  payment_timing: string | null;
+  guarantee_type: string | null;
+  guarantee_rule: string | null;
+  accepted_payment_cards: string[];
+  commissionable: boolean | null;
+  commission: TeamRateCommission | null;
+  extras: string[];
+  fee_lines: string[];
+  nightly_rates: TeamRateNightly[];
+  rate_terms: string | null;
+  rate_notes: string[];
+  limited_availability: boolean | null;
+  advance_purchase: boolean | null;
+  occupancy_adults: number | null;
+  occupancy_children: number | null;
+  max_occupancy: number | null;
+  supplier_currency: string | null;
+  supplier_amount_after_tax: number | null;
+  default_meal: string | null;
+  upgrade_from: string | null;
+  upgrade_delta: number | null;
+};
+
+export type TeamRateRoomGroup = {
+  room_label: string;
+  room_type: string | null;
+  bed: string | null;
+  view: string | null;
+  room_amenities: string[];
+  accessible_room: boolean | null;
+  default_meal: string | null;
+  default_cost: number | null;
+  currency: string | null;
+  rate_source_label: string | null;
+  programme: string | null;
+  rates: Array<{
+    rate_ref: string | null;
+    board: string | null;
+    meal_plan_description: string | null;
+    cost_internal: number;
+    upgrade_from: string | null;
+    upgrade_delta: number | null;
+    refundable: boolean | null;
+    cancel_deadline: string | null;
+    cancellation_summary: string | null;
+    payment_summary: string | null;
+    guarantee_type: string | null;
+    guarantee_rule: string | null;
+    inclusions: string[];
+    rate_plan_name: string | null;
+    rate_plan_description: string | null;
+    rate_source_label: string;
+    programme: string | null;
+    extras: string[];
+    nightly_rates: TeamRateNightly[];
+    rate_notes: string[];
+    commissionable: boolean | null;
+    commission: TeamRateCommission | null;
+  }>;
+};
+
+export type TeamRateComparePlanning = {
+  hotel: string | null;
+  rate_source_label: string | null;
+  programme: string | null;
+  cheapest_overall: number | null;
+  cheapest_refundable: number | null;
+  average_nightly: number | null;
+  currency: string | null;
+  refundable: boolean | null;
+  cancellation_deadline: string | null;
+  breakfast: boolean | null;
+  default_meal: string | null;
+};
+
+export type TeamRateHotelFacts = {
+  hotel: string | null;
+  sabre_hotel_code: string | null;
+  chain_name: string | null;
+  brand_name: string | null;
+  rating: string | null;
+  quality: string | null;
+  property_type: string | null;
+  city: string | null;
+  address: string | null;
+  phone: string | null;
+  check_in_time: string | null;
+  check_out_time: string | null;
+  amenities: string[];
+  amenity_details: Array<{ label: string; complimentary: boolean | null }>;
+  images: string[];
+  cancellation_policy: string | null;
+  guarantee_policy: string | null;
+  deposit_policy: string | null;
+  rate_from: number | null;
+  rate_to: number | null;
+  currency: string | null;
+};
+
+function rawOf(option: NormalizedRateOption): Record<string, unknown> {
+  return option.raw && typeof option.raw === "object" ? option.raw : {};
+}
+
+function asRawString(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return null;
+}
+
+function asRawNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function asRawBool(value: unknown): boolean | null {
+  if (value === true || value === "true" || value === "True") return true;
+  if (value === false || value === "false" || value === "False") return false;
+  return null;
+}
+
+function asRawStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((row): row is string => typeof row === "string" && Boolean(row.trim()))
+    .map((row) => row.trim());
+}
+
+function nightlyFromRaw(value: unknown): TeamRateNightly[] {
+  if (!Array.isArray(value)) return [];
+  const out: TeamRateNightly[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object") continue;
+    const rec = row as Record<string, unknown>;
+    const start = asRawString(rec.start);
+    const end = asRawString(rec.end);
+    const amount = asRawNumber(rec.amount);
+    const currency = asRawString(rec.currency);
+    if (!start || !end || amount == null || !currency) continue;
+    out.push({ start, end, amount, currency });
+  }
+  return out;
+}
+
+function commissionFromRaw(value: unknown): TeamRateCommission | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const rec = value as Record<string, unknown>;
+  const percent = asRawNumber(rec.percent);
+  const amount = asRawNumber(rec.amount);
+  const type = asRawString(rec.type);
+  const description = asRawString(rec.description);
+  if (percent == null && amount == null && !type && !description) return null;
+  return { percent, amount, type, description };
+}
+
+function mealsFromRaw(raw: Record<string, unknown>): TeamRateMealsIncluded | null {
+  const meals = raw.meals_included;
+  if (!meals || typeof meals !== "object" || Array.isArray(meals)) return null;
+  const row = meals as Record<string, unknown>;
+  return {
+    breakfast: asRawBool(row.breakfast),
+    lunch: asRawBool(row.lunch),
+    dinner: asRawBool(row.dinner),
+  };
+}
+
+function amenityDetailsFromRaw(
+  value: unknown,
+): Array<{ label: string; complimentary: boolean | null }> {
+  if (!Array.isArray(value)) return [];
+  const out: Array<{ label: string; complimentary: boolean | null }> = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object") continue;
+    const rec = row as Record<string, unknown>;
+    const label = asRawString(rec.label);
+    if (!label) continue;
+    out.push({ label, complimentary: asRawBool(rec.complimentary) });
+  }
+  return out;
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** Display label: room type, bed, view, and distinct room amenities. */
+export function teamRateRoomLabel(option: {
+  room_name?: string | null;
+  room_type?: string | null;
+  bed?: string | null;
+  view?: string | null;
+  room_amenities?: string[] | null;
+}): string {
+  const parts = [
+    option.room_type?.trim() || option.room_name?.trim() || "Room",
+    option.bed?.trim() || null,
+    option.view?.trim() || null,
+    ...(option.room_amenities ?? []).map((row) => row.trim()).filter(Boolean),
+  ].filter((part): part is string => Boolean(part));
+  return parts.join(" · ");
+}
+
+function groupKey(option: TeamRateOption): string {
+  return [
+    (option.property_name ?? "").trim().toLowerCase(),
+    (option.room_type ?? option.room_name ?? "room").trim().toLowerCase(),
+    (option.bed ?? "").trim().toLowerCase(),
+    (option.view ?? "").trim().toLowerCase(),
+    option.room_amenities
+      .map((row) => row.trim().toLowerCase())
+      .sort()
+      .join(","),
+  ].join("|");
+}
+
+/** Pack one stored option for MCP. Drops opaque supplier raw. */
+export function teamRateOptionFromNormalized(
+  option: NormalizedRateOption,
+  rateRef: string | null,
+): TeamRateOption {
+  const raw = rawOf(option);
+  const roomType = asRawString(raw.room_type) ?? option.room_name;
+  const bed = asRawString(raw.bed_type);
+  const view = asRawString(raw.room_view);
+  const roomAmenities = asRawStringList(raw.room_amenities);
+  return {
+    property_id: option.property_id,
+    property_name: option.property_name,
+    room_name: option.room_name,
+    room_label: teamRateRoomLabel({
+      room_name: option.room_name,
+      room_type: roomType,
+      bed,
+      view,
+      room_amenities: roomAmenities,
+    }),
+    room_type: roomType,
+    bed,
+    view,
+    room_description: asRawString(raw.room_description),
+    room_amenities: roomAmenities,
+    accessible_room: asRawBool(raw.accessible_room),
+    board: option.board,
+    check_in: option.check_in,
+    check_out: option.check_out,
+    currency: option.currency,
+    cost_internal: option.cost_internal,
+    rate_source_code: option.rate_source_code,
+    rate_source_label: mcpRateSourceLabel(option.rate_source_code),
+    programme: asRawString(raw.programme),
+    rate_plan_type:
+      asRawString(raw.rate_plan_type_description) ?? asRawString(raw.rate_plan_type),
+    rate_plan_description: asRawString(raw.rate_plan_description),
+    inclusions: option.inclusions,
+    cancellation_summary: option.cancellation_summary,
+    payment_summary: option.payment_summary,
+    availability_status: option.availability_status,
+    recommended: option.recommended,
+    rate_ref: rateRef,
+    rate_plan_name: asRawString(raw.rate_plan_name),
+    product_code: asRawString(raw.product_code),
+    meal_plan_code: asRawString(raw.meal_plan_code),
+    meal_plan_description: asRawString(raw.meal_plan_description),
+    meals_included: mealsFromRaw(raw),
+    amount_before_tax: asRawNumber(raw.amount_before_tax),
+    amount_after_tax: asRawNumber(raw.amount_after_tax),
+    average_nightly_rate: asRawNumber(raw.average_nightly_rate),
+    highest_nightly_rate: asRawNumber(raw.highest_nightly_rate),
+    tax_amount: asRawNumber(raw.tax_amount),
+    fee_amount: asRawNumber(raw.fee_amount),
+    tax_inclusive: asRawBool(raw.tax_inclusive),
+    fees_inclusive: asRawBool(raw.fees_inclusive),
+    refundable: asRawBool(raw.refundable),
+    cancel_deadline: asRawString(raw.cancel_deadline),
+    cancel_penalty_nights: asRawNumber(raw.cancel_penalty_nights),
+    prepaid: asRawBool(raw.prepaid),
+    payment_timing: asRawString(raw.payment_timing),
+    guarantee_type: asRawString(raw.guarantee_type),
+    guarantee_rule: asRawString(raw.guarantee_rule),
+    accepted_payment_cards: asRawStringList(raw.accepted_payment_cards),
+    commissionable: asRawBool(raw.commissionable),
+    commission: commissionFromRaw(raw.commission),
+    extras: asRawStringList(raw.room_extra_lines),
+    fee_lines: asRawStringList(raw.fee_lines),
+    nightly_rates: nightlyFromRaw(raw.nightly_rates),
+    rate_terms: asRawString(raw.rate_terms),
+    rate_notes: asRawStringList(raw.rate_notes),
+    limited_availability: asRawBool(raw.limited_availability),
+    advance_purchase: asRawBool(raw.advance_purchase),
+    occupancy_adults: asRawNumber(raw.occupancy_adults),
+    occupancy_children: asRawNumber(raw.occupancy_children),
+    max_occupancy: asRawNumber(raw.max_occupancy),
+    supplier_currency: asRawString(raw.supplier_currency),
+    supplier_amount_after_tax: asRawNumber(raw.supplier_amount_after_tax),
+    default_meal: null,
+    upgrade_from: null,
+    upgrade_delta: null,
+  };
+}
+
+/** Same room + bed + view + amenities, cheapest meal is the default. */
+export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup[] {
+  const groups = new Map<string, TeamRateOption[]>();
+  for (const option of options) {
+    const key = groupKey(option);
+    const list = groups.get(key) ?? [];
+    list.push(option);
+    groups.set(key, list);
+  }
+
+  return [...groups.values()].map((rows) => {
+    const ordered = rows
+      .slice()
+      .sort((a, b) => a.cost_internal - b.cost_internal);
+    const base = ordered[0]!;
+    const defaultMeal = base.board;
+    const defaultCost = base.cost_internal;
+    for (const row of rows) {
+      row.default_meal = defaultMeal;
+      row.upgrade_from = row === base ? null : defaultMeal;
+      row.upgrade_delta =
+        row === base ? 0 : roundMoney(row.cost_internal - defaultCost);
+    }
+    return {
+      room_label: base.room_label ?? teamRateRoomLabel(base),
+      room_type: base.room_type,
+      bed: base.bed,
+      view: base.view,
+      room_amenities: base.room_amenities,
+      accessible_room: base.accessible_room,
+      default_meal: defaultMeal,
+      default_cost: defaultCost,
+      currency: base.currency,
+      rate_source_label: base.rate_source_label,
+      programme: base.programme,
+      rates: ordered.map((row) => ({
+        rate_ref: row.rate_ref,
+        board: row.board,
+        meal_plan_description: row.meal_plan_description,
+        cost_internal: row.cost_internal,
+        upgrade_from: row.upgrade_from,
+        upgrade_delta: row.upgrade_delta,
+        refundable: row.refundable,
+        cancel_deadline: row.cancel_deadline,
+        cancellation_summary: row.cancellation_summary,
+        payment_summary: row.payment_summary,
+        guarantee_type: row.guarantee_type,
+        guarantee_rule: row.guarantee_rule,
+        inclusions: row.inclusions,
+        rate_plan_name: row.rate_plan_name,
+        rate_plan_description: row.rate_plan_description,
+        rate_source_label: row.rate_source_label,
+        programme: row.programme,
+        extras: row.extras,
+        nightly_rates: row.nightly_rates,
+        rate_notes: row.rate_notes,
+        commissionable: row.commissionable,
+        commission: row.commission,
+      })),
+    };
+  });
+}
+
+export function hotelFactsFromRateOptions(
+  hotel: string,
+  options: NormalizedRateOption[],
+): TeamRateHotelFacts | null {
+  if (options.length === 0) return null;
+  const raw = rawOf(options[0]!);
+  const costs = options
+    .map((row) => row.cost_internal)
+    .filter((cost) => Number.isFinite(cost));
+  return {
+    hotel: options[0]?.property_name ?? hotel,
+    sabre_hotel_code: asRawString(raw.sabre_hotel_code),
+    chain_name: asRawString(raw.hotel_chain_name),
+    brand_name: asRawString(raw.hotel_brand_name),
+    rating: asRawString(raw.hotel_rating),
+    quality: asRawString(raw.hotel_quality),
+    property_type: asRawString(raw.hotel_property_type),
+    city: asRawString(raw.hotel_city),
+    address: asRawString(raw.hotel_address),
+    phone: asRawString(raw.hotel_phone),
+    check_in_time: asRawString(raw.hotel_check_in_time),
+    check_out_time: asRawString(raw.hotel_check_out_time),
+    amenities: asRawStringList(raw.hotel_amenities),
+    amenity_details: amenityDetailsFromRaw(raw.hotel_amenity_details),
+    images: asRawStringList(raw.hotel_images),
+    cancellation_policy: asRawString(raw.hotel_cancellation_policy),
+    guarantee_policy: asRawString(raw.hotel_guarantee_policy),
+    deposit_policy: asRawString(raw.hotel_deposit_policy),
+    rate_from: costs.length > 0 ? Math.min(...costs) : null,
+    rate_to: costs.length > 0 ? Math.max(...costs) : null,
+    currency: options[0]?.currency ?? null,
+  };
+}
+
+export function packTeamRateHotel(input: {
+  hotel: string;
+  options: NormalizedRateOption[];
+  resultIds: string[];
+}): {
+  options: TeamRateOption[];
+  rooms: TeamRateRoomGroup[];
+  hotel_facts: TeamRateHotelFacts | null;
+} {
+  const options = input.options.map((option, index) =>
+    teamRateOptionFromNormalized(option, input.resultIds[index] ?? null),
+  );
+  const rooms = groupTeamRateRooms(options);
+  return {
+    options,
+    rooms,
+    hotel_facts: hotelFactsFromRateOptions(input.hotel, input.options),
+  };
+}
+
+/** Cheapest overall vs cheapest refundable for MCP hotel compare. */
+export function teamRateComparePlanning(
+  hotel: string,
+  options: TeamRateOption[],
+): TeamRateComparePlanning | null {
+  if (options.length === 0) return null;
+  const ordered = options
+    .slice()
+    .sort((a, b) => a.cost_internal - b.cost_internal);
+  const cheapest = ordered[0]!;
+  const refundable = ordered.find((row) => row.refundable === true) ?? null;
+  return {
+    hotel: cheapest.property_name ?? hotel,
+    rate_source_label: cheapest.rate_source_label,
+    programme: cheapest.programme,
+    cheapest_overall: cheapest.cost_internal,
+    cheapest_refundable: refundable?.cost_internal ?? null,
+    average_nightly: cheapest.average_nightly_rate,
+    currency: cheapest.currency,
+    refundable: cheapest.refundable,
+    cancellation_deadline: cheapest.cancel_deadline,
+    breakfast: cheapest.meals_included?.breakfast ?? null,
+    default_meal: cheapest.board,
+  };
+}

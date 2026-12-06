@@ -8,6 +8,7 @@ import { toTeamTripFacts } from "@pureluxe/ai";
 import {
   addQuoteLines,
   addQuoteOptions,
+  buildTeamQuoteReview,
   clearQuoteSection,
   clientFitForExperience,
   clientFitForHotel,
@@ -56,7 +57,7 @@ import {
   type TripChangeContext,
   type TripDetail,
 } from "@pureluxe/domain";
-import { AppError, mcpMessages } from "@pureluxe/shared";
+import { AppError, mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
 
 export type TeamMcpHandlers = TripAgentHandlers & HomeAgentHandlers;
 
@@ -131,13 +132,21 @@ async function withQuotePdfPreview(
   tripId: string,
   actor: { memberId: string },
   change: TripChange,
+  brief: TeamClientBrief | null,
+  force: boolean,
 ): Promise<TripChange> {
   if (change.unchanged) return change;
   try {
-    await previewQuote(tripId, { force: true }, actor);
+    const preview = await previewQuote(tripId, { force }, actor);
+    const detail = await getTripDetail(tripId, actor);
     return {
       ...change,
-      summary: `${change.summary} The options quote is rebuilt.`,
+      summary: force
+        ? `${change.summary} The options quote is rebuilt.`
+        : change.summary,
+      url: preview.url,
+      expires_in: preview.expires_in,
+      quote_review: await buildTeamQuoteReview(detail, brief),
     };
   } catch {
     return change;
@@ -190,6 +199,14 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       latest = after;
     },
   });
+
+  async function withPdfIfQuoteChanged(changeResult: TripChange, force: boolean) {
+    const tripId = options.tripId;
+    if (!tripId) return changeResult;
+    const detail = latest ?? (await loadDetail());
+    const brief = await leadBrief(detail);
+    return withQuotePdfPreview(tripId, actor, changeResult, brief, force);
+  }
 
   return {
     searchClients: (input) => searchTeamClients(input),
@@ -369,6 +386,20 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           ...room,
           ...clientFitForRoom(room, brief),
         })),
+        rooms: (snapshot.rooms ?? []).map((group) => ({
+          ...group,
+          ...clientFitForRoom(
+            {
+              room_name: group.room_type,
+              room_label: group.room_label,
+              board: group.default_meal,
+              view: group.view,
+              bed: group.bed,
+              room_amenities: group.room_amenities,
+            },
+            brief,
+          ),
+        })),
       };
     },
 
@@ -404,9 +435,28 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
             ...hotel,
             options: hotel.options.map((option, index) => ({
               ...option,
-              rate_ref: hotel.result_ids[index] ?? null,
+              rate_ref:
+                ("rate_ref" in option && option.rate_ref) ||
+                hotel.result_ids[index] ||
+                null,
               ...clientFitForRoom(option, brief),
             })),
+            rooms: Array.isArray(hotel.rooms)
+              ? hotel.rooms.map((group) => ({
+                  ...group,
+                  ...clientFitForRoom(
+                    {
+                      room_name: group.room_type,
+                      room_label: group.room_label,
+                      board: group.default_meal,
+                      view: group.view,
+                      bed: group.bed,
+                      room_amenities: group.room_amenities,
+                    },
+                    brief,
+                  ),
+                }))
+              : hotel.rooms,
           };
         }),
         compare: {
@@ -422,8 +472,8 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       };
     },
 
-    priceCheckRate: (input) =>
-      recheckChosenRate(
+    priceCheckRate: async (input) => {
+      const result = await recheckChosenRate(
         {
           tripId: requireTripId(options.tripId),
           lineItemId: input.lineItemId,
@@ -431,76 +481,99 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           room: input.room,
         },
         actor,
-      ),
+      );
+      if ("results" in result) {
+        return {
+          ...result,
+          results: result.results.map((row) => ({
+            ...row,
+            rate_source_label: mcpRateSourceLabel(row.rate_source_code),
+          })),
+        };
+      }
+      return {
+        ...result,
+        rate_source_label: mcpRateSourceLabel(result.rate_source_code),
+      };
+    },
 
-    setClient: (input) => setTripClient(change("trip_set_client", input), input),
-    setTravellers: (input) =>
-      setTripTravellers(change("trip_set_travellers", input), input),
-    setDates: (input) => setTripDates(change("trip_set_dates", input), input),
-    setStays: (input) => setTripStays(change("trip_set_stays", input), input),
-    removeStay: (input) => removeTripStay(change("trip_remove_stay", input), input),
-    shiftDates: (input) => shiftTrip(change("trip_shift_dates", input), input),
-    undo: () => undoTripChange(change("trip_undo", {})),
+    setClient: async (input) =>
+      withPdfIfQuoteChanged(await setTripClient(change("trip_set_client", input), input), false),
+    setTravellers: async (input) =>
+      withPdfIfQuoteChanged(
+        await setTripTravellers(change("trip_set_travellers", input), input),
+        false,
+      ),
+    setDates: async (input) =>
+      withPdfIfQuoteChanged(await setTripDates(change("trip_set_dates", input), input), false),
+    setStays: async (input) =>
+      withPdfIfQuoteChanged(await setTripStays(change("trip_set_stays", input), input), false),
+    removeStay: async (input) =>
+      withPdfIfQuoteChanged(await removeTripStay(change("trip_remove_stay", input), input), false),
+    shiftDates: async (input) =>
+      withPdfIfQuoteChanged(await shiftTrip(change("trip_shift_dates", input), input), false),
+    undo: async () => withPdfIfQuoteChanged(await undoTripChange(change("trip_undo", {})), false),
 
     addQuoteOptions: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await addQuoteOptions(change("quote_add_options", input), input),
+        true,
       ),
     setQuoteClientPrices: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await setQuoteClientPrices(change("quote_set_client_price", input), input),
+        true,
       ),
     removeQuoteOption: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await removeQuoteOption(change("quote_remove_option", input), input),
+        true,
       ),
     setQuoteWording: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await setQuoteWording(change("quote_set_wording", input), input),
+        true,
       ),
     editQuoteLines: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await editQuoteLines(change("quote_edit_lines", input), input),
+        true,
       ),
     addQuoteLines: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await addQuoteLines(change("quote_add_lines", input), input),
+        true,
       ),
     clearQuoteSection: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await clearQuoteSection(change("quote_clear_section", input), input),
+        true,
       ),
     rewriteQuoteSection: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await rewriteQuoteSection(change("quote_rewrite_section", input), input),
+        true,
       ),
     listQuoteLines: () =>
       listQuoteLinesForAgent(requireTripId(options.tripId), actor),
-    previewQuote: (input) =>
-      previewQuote(requireTripId(options.tripId), input, actor),
+    previewQuote: async (input) => {
+      const tripId = requireTripId(options.tripId);
+      const preview = await previewQuote(tripId, input, actor);
+      const detail = await getTripDetail(tripId, actor);
+      latest = detail;
+      const brief = await leadBrief(detail);
+      return {
+        ...preview,
+        quote_review: await buildTeamQuoteReview(detail, brief),
+      };
+    },
     usePastedQuote: async (input) =>
-      withQuotePdfPreview(
-        requireTripId(options.tripId),
-        actor,
+      withPdfIfQuoteChanged(
         await usePastedQuote(change("rates_use_pasted_quote", input), input),
+        true,
       ),
-    sendQuote: () => sendQuote(change("quote_send", {})),
+    sendQuote: async () =>
+      withPdfIfQuoteChanged(await sendQuote(change("quote_send", {})), false),
     selectFinal: async () => {
       throw new AppError({
         userMessage: mcpMessages.error.unknownTool,

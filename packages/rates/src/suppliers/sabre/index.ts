@@ -90,4 +90,5 @@ export {
   type SabreDiscoverHotel,
   type SabrePriceCheckFailureReason,
   type SabrePriceCheckMapped,
+  type SabrePriceCheckConfirmed,
 } from "./mappers";

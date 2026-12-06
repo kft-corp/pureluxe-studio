@@ -138,7 +138,7 @@ export async function searchRatesForLeg(
   });
 
   const needsNegotiated = plan.steps.some(
-    (step) => step.source === "gds_negotiated",
+    (step) => step.source === "gds_negotiated" || step.source === "gds_public",
   );
   const negotiated_rate_codes = needsNegotiated
     ? await listActiveNegotiatedRateCodes()
