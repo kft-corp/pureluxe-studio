@@ -380,3 +380,13 @@ export {
   type ToolCallMode,
   type ToolCallResult,
 } from "./tool-calls";
+export {
+  mcpListMyAccessInputSchema,
+  mcpListMyAccessResultSchema,
+  mcpPingInputSchema,
+  mcpPingResultSchema,
+  type McpListMyAccessInput,
+  type McpListMyAccessResult,
+  type McpPingInput,
+  type McpPingResult,
+} from "./mcp";

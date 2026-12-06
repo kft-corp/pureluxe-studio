@@ -1,4 +1,12 @@
-export { authorizeStudioSignIn, type StudioSignInResult } from "./authorize";
+export {
+  authorizeMcpTeamMember,
+  authorizeMcpTeamSignIn,
+  authorizeStudioSignIn,
+  loadMcpTeamMemberById,
+  type McpSignInResult,
+  type McpTeamMember,
+  type StudioSignInResult,
+} from "./authorize";
 export {
   accessDeniedError,
   accountInactiveError,
@@ -24,7 +32,10 @@ export {
   type StudioSessionData,
 } from "./session";
 export {
+  getGoogleOAuthEnv,
   getStudioAuthEnv,
+  googleOAuthEnvSchema,
   studioAuthEnvSchema,
+  type GoogleOAuthEnv,
   type StudioAuthEnv,
 } from "./validation";

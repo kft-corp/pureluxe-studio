@@ -6,6 +6,7 @@ import { commonMessages } from "./common";
 import { dbMessages } from "./db";
 import { hotelMessages } from "./hotels";
 import { importMessages } from "./imports";
+import { mcpMessages } from "./mcp";
 import {
   RATE_SHOP_DRAFT_HOURS,
   RATE_SHOP_DRAFT_MS,
@@ -66,6 +67,7 @@ export {
   dbMessages,
   hotelMessages,
   importMessages,
+  mcpMessages,
   RATE_SHOP_DRAFT_HOURS,
   RATE_SHOP_DRAFT_MS,
   RATE_SHOP_FRESH_HOURS,

@@ -25,7 +25,7 @@ export class AppError extends Error {
 /** Turn any thrown value into an AppError with friendly copy. */
 export function toAppError(
   cause: unknown,
-  fallback = messages.error.somethingWentWrong,
+  fallback: string = messages.error.somethingWentWrong,
 ): AppError {
   if (cause instanceof AppError) return cause;
 

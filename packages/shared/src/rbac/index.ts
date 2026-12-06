@@ -86,3 +86,7 @@ export {
   type SignedRoleSlug,
   type StudioLoginRoleSlug,
 } from "./roles";
+export {
+  TEAM_MCP_READ_PERMISSION,
+  canUseTeamMcp,
+} from "./doors";

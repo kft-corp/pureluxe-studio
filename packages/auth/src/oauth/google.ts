@@ -1,32 +1,39 @@
 import { OAuth2Client } from "google-auth-library";
 
 import { googleProfileError } from "../errors";
-import { getStudioAuthEnv } from "../validation";
+import { getGoogleOAuthEnv, getStudioAuthEnv } from "../validation";
 
 export type GoogleProfile = {
   email: string;
   name: string;
 };
 
-function createOAuth2Client(): OAuth2Client {
-  const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI } =
-    getStudioAuthEnv();
+function studioRedirectUri(): string {
+  return getStudioAuthEnv().GOOGLE_REDIRECT_URI;
+}
+
+function createOAuth2Client(redirectUri?: string): OAuth2Client {
+  const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = getGoogleOAuthEnv();
 
   return new OAuth2Client(
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
-    GOOGLE_REDIRECT_URI,
+    redirectUri ?? studioRedirectUri(),
   );
 }
 
-/** Build the Google consent screen URL for Studio sign-in. */
-export function buildGoogleAuthUrl(state: string): string {
-  const { GOOGLE_CLIENT_ID, GOOGLE_REDIRECT_URI } = getStudioAuthEnv();
-  const client = createOAuth2Client();
+/** Build the Google consent screen URL for Studio or MCP sign-in. */
+export function buildGoogleAuthUrl(
+  state: string,
+  redirectUri?: string,
+): string {
+  const { GOOGLE_CLIENT_ID } = getGoogleOAuthEnv();
+  const resolvedRedirect = redirectUri ?? studioRedirectUri();
+  const client = createOAuth2Client(resolvedRedirect);
 
   return client.generateAuthUrl({
     client_id: GOOGLE_CLIENT_ID,
-    redirect_uri: GOOGLE_REDIRECT_URI,
+    redirect_uri: resolvedRedirect,
     access_type: "online",
     scope: ["openid", "email", "profile"],
     state,
@@ -37,9 +44,10 @@ export function buildGoogleAuthUrl(state: string): string {
 /** Exchange the OAuth code for a verified Google profile. */
 export async function getGoogleProfileFromCode(
   code: string,
+  redirectUri?: string,
 ): Promise<GoogleProfile> {
-  const { GOOGLE_CLIENT_ID } = getStudioAuthEnv();
-  const client = createOAuth2Client();
+  const { GOOGLE_CLIENT_ID } = getGoogleOAuthEnv();
+  const client = createOAuth2Client(redirectUri);
 
   let tokens;
   try {

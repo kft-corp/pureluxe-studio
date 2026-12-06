@@ -10,16 +10,20 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@pureluxe/ai": "workspace:*",
     "@pureluxe/auth": "workspace:*",
     "@pureluxe/db": "workspace:*",
     "@pureluxe/domain": "workspace:*",
     "@pureluxe/rates": "workspace:*",
     "@pureluxe/shared": "workspace:*",
+    "express": "^5.3.0",
+    "jose": "^6.3.0",
     "tsx": "^4.23.15",
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^20",
     "typescript": "^5"
   }

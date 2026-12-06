@@ -243,3 +243,16 @@ Apply after `042`. Same Supabase project.
 6. Phase 3 adds client / assistant row policies when those logins exist.
 
 Client-safe reads go through the views above, not `SELECT *` on base tables.
+
+## Team connector permission
+
+Migration: `migrations/044_team_mcp_permission.sql`
+
+Apply after `043`. Same Supabase project.
+
+| Object | Purpose |
+|---|---|
+| `studio_permissions` | Adds `team_mcp.read` — sign in to the team MCP door |
+| `studio_role_permissions` | Seeds the grant for `super_admin`, `admin`, and `advisor`. Ops and Finance stay off until an admin grants it in Team. Identity-only roles get none |
+
+MCP reloads the signed-in role’s live grants on every request. Removing `team_mcp.read` denies the next connector call.

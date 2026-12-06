@@ -139,6 +139,16 @@ export {
 } from "./errors";
 
 export {
+  TEAM_MCP_ALLOWED_TOOLS,
+  TEAM_MCP_FORBIDDEN_TOOLS,
+  findTeamMcpTool,
+  isTeamMcpAllowedTool,
+  isTeamMcpForbiddenTool,
+  listTeamMcpTools,
+  type McpToolSpec,
+} from "./mcp/team-connector-tools";
+
+export {
   TRIP_BUILDER_STAGES,
   TRIP_BUILDER_STAGE_LABELS,
   type TripBuilderStage,

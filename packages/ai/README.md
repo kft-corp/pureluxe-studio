@@ -10,6 +10,7 @@ Do not copy tool schemas into `apps/mcp`.
 src/
 ├── agent/       # LangGraph turns and tool bindings
 ├── context/     # trip facts → stage + gaps
+├── mcp/         # named MCP tool catalog (ping / list_my_access)
 ├── prompts/     # instructions
 ├── providers/   # Claude helpers
 ├── tools/       # lookup shapes and stream chunks
