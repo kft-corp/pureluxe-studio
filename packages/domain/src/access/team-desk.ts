@@ -540,11 +540,12 @@ export async function getTeamBookingBrief(
   };
 }
 
-/** Hotel facts for team doors. */
+/** Hotel facts for team doors. MCP passes full true for structured facts. */
 export async function getTeamHotelFacts(input: {
   name: string;
   checkIn?: string;
   checkOut?: string;
+  full?: boolean;
 }): Promise<{
   hotels: Array<{
     name: string;
@@ -552,8 +553,15 @@ export async function getTeamHotelFacts(input: {
     country: string | null;
     contracted: boolean;
     facts: string | null;
+    check_in_time?: string | null;
+    check_out_time?: string | null;
+    payment?: string[];
+    cancellation?: string[];
+    offers?: string[];
+    required_charges?: string[];
   }>;
 }> {
+  const matchLimit = input.full ? 10 : HOTEL_MATCHES;
   let properties: Array<{
     id: string;
     name: string;
@@ -563,7 +571,7 @@ export async function getTeamHotelFacts(input: {
   try {
     const ranked = await searchPropertiesRanked({
       query: input.name,
-      limit: HOTEL_MATCHES,
+      limit: matchLimit,
     });
     properties = ranked.map((hit) => ({
       id: hit.id,
@@ -572,7 +580,7 @@ export async function getTeamHotelFacts(input: {
       country: hit.country,
     }));
   } catch {
-    properties = await searchActivePropertiesByName(input.name, HOTEL_MATCHES);
+    properties = await searchActivePropertiesByName(input.name, matchLimit);
   }
 
   const hotels = await Promise.all(
@@ -583,12 +591,22 @@ export async function getTeamHotelFacts(input: {
         checkOut: input.checkOut ?? null,
         contractId: null,
       });
-      return {
+      const row = {
         name: property.name,
         city: property.city ?? null,
         country: property.country ?? null,
         contracted: (facts?.contractCount ?? 0) > 0,
         facts: facts?.chatBrief ?? null,
+      };
+      if (!input.full) return row;
+      return {
+        ...row,
+        check_in_time: facts?.checkInTime ?? null,
+        check_out_time: facts?.checkOutTime ?? null,
+        payment: facts?.paymentLines ?? [],
+        cancellation: facts?.cancellationLines ?? [],
+        offers: facts?.offers ?? [],
+        required_charges: facts?.requiredCharges ?? [],
       };
     }),
   );
@@ -606,14 +624,19 @@ export async function getTeamPlaceNotes(input: {
   travelTo?: string;
   adults?: number;
   children?: number;
+  full?: boolean;
 }): Promise<{
   matched: boolean;
   title: string | null;
   notes: string | null;
   hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
 }> {
+  const question =
+    input.full && !/\b(full|detailed|details|everything|complete)\b/i.test(input.query)
+      ? `${input.query} full detailed`
+      : input.query;
   const atlas = await answerAtlasStay({
-    question: input.query,
+    question,
     cityHint: input.cityHint ?? null,
     destination: input.destination ?? null,
     applyIn: input.applyIn ?? null,

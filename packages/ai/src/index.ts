@@ -157,6 +157,7 @@ export {
   isTeamMcpForbiddenTool,
   listTeamMcpTools,
   teamMcpTripIdMode,
+  toTeamMcpTripDetail,
   toTeamTripFacts,
   type McpToolSpec,
 } from "./mcp";

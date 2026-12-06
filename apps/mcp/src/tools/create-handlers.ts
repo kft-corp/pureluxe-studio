@@ -24,7 +24,7 @@ import {
   loadChildAgeFacts,
   previewQuote,
   proposeTripSplit,
-  readRateSnapshot,
+  readTeamRateSnapshot,
   recheckChosenRate,
   removeQuoteOption,
   removeTripStay,
@@ -206,6 +206,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         name: input.name,
         checkIn: input.checkIn ?? stayDates?.checkIn,
         checkOut: input.checkOut ?? stayDates?.checkOut,
+        full: true,
       });
     },
 
@@ -234,6 +235,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const stayDates = stayDatesForPlace(detail, input.destination ?? null);
       const result = await findHotels({
         ...input,
+        limit: input.limit ?? 10,
         adults: party.adults,
         children: party.children,
         ask: input.ask ?? ask,
@@ -266,6 +268,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         travelTo: input.travelTo ?? stay?.check_out ?? undefined,
         adults: input.adults ?? party.adults,
         children: input.children ?? party.children,
+        full: true,
       });
     },
 
@@ -292,7 +295,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       return toTeamTripFacts(detail, readiness, childAges, openRateOffers);
     },
 
-    getRateSnapshot: () => readRateSnapshot(requireTripId(options.tripId)),
+    getRateSnapshot: () => readTeamRateSnapshot(requireTripId(options.tripId)),
 
     searchRates: (input) =>
       searchRatesForHotels(
@@ -309,6 +312,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           childAges: input.childAges,
           roomOccupancies: input.roomOccupancies,
           hotelCodes: input.hotelCodes,
+          includeOptions: true,
         },
         actor,
       ),

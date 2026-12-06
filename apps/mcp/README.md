@@ -6,7 +6,9 @@ The connector is a locked door: Express HTTP server, Google OAuth, default deny,
 
 Identity: `ping`, `list_my_access`. `list_my_access` returns the versioned advisor skill. Claude should call it after connecting and follow that skill for the rest of the chat.
 
-The same skill is also available as prompt `advisor_skill`, resource `pureluxe://skills/advisor`, and server instructions. Skill text lives in `@pureluxe/ai`. Version `ADVISOR_SKILL_V1.0` covers: use connector tools for commercial facts, keep `trip_id` after create or open, show provenance, do not promise availability, keep Cost and Sell distinct, and leave quote accept, room select, booking, and payment in Studio.
+The same skill is also available as prompt `advisor_skill`, resource `pureluxe://skills/advisor`, and server instructions. Skill text lives in `@pureluxe/ai`. Version `ADVISOR_SKILL_V1.1` covers: use connector tools for commercial facts, keep `trip_id` after create or open, read the full tool JSON, show provenance, do not promise availability, keep Cost and Sell distinct, and leave quote accept, room select, booking, and payment in Studio.
+
+Each MCP tool returns the full structured JSON for that action. Claude restyles the advisor reply from that JSON. Studio Trip Builder keeps its own short chat copy and UI cards.
 
 Metrics: `connector_metrics` reads baseline numbers from `tool_calls` and trips for a date window (default last 7 days, max 90). It returns tool-call count, trips created, share planned on the connector, quotes opened, average minutes from the first trip-scoped call to the first quote PDF, and average successful tool calls to that first quote. First-week figures can be noisy. There is no second audit log.
 
@@ -16,7 +18,7 @@ Lookups: `client_search`, `client_get`, `client_list`, `history_search_trips`, `
 
 Trip shape: `trip_create`, `trip_open`, `trip_get`, `trip_set_client`, `trip_set_travellers`, `trip_set_dates`, `trip_set_stays`, `trip_shift_dates`, `trip_undo`, `trip_propose_split`, `trip_remove_stay`. Trip-scoped calls take `trip_id` from create, open, or history.
 
-Rates and quotes: `rates_search`, `rates_get_snapshot`, `rates_price_check`, `rates_use_pasted_quote`, `quote_add_options`, `quote_set_client_price`, `quote_set_wording`, `quote_list_lines`, `quote_edit_lines`, `quote_add_lines`, `quote_rewrite_section`, `quote_remove_option`, `quote_clear_section`, `quote_preview`, `quote_send`. `quote_preview` returns a short-lived PureLuxe PDF URL.
+Rates and quotes: `rates_search`, `rates_get_snapshot`, `rates_price_check`, `rates_use_pasted_quote`, `quote_add_options`, `quote_set_client_price`, `quote_set_wording`, `quote_list_lines`, `quote_edit_lines`, `quote_add_lines`, `quote_rewrite_section`, `quote_remove_option`, `quote_clear_section`, `quote_preview`, `quote_send`. `rates_search` returns every room option, cost, cancel, payment, and `rate_ref`. `quote_preview` returns a short-lived PureLuxe PDF URL.
 
 Stay Studio-only: `quote_accept_and_select`, `quote_select_final`, booking confirm / amend / cancel, payments, SQL, and passport or bank fields.
 

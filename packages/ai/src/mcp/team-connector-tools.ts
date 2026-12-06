@@ -12,6 +12,7 @@ import { z, type ZodTypeAny } from "zod";
 
 import { findAgentTool, HOME_AGENT_TOOLS, TRIP_AGENT_TOOLS } from "../agent/tools";
 import { TEAM_AUDIENCE, type AgentToolAudience, type AgentToolMode } from "../agent/tools/tool-policy";
+import { teamMcpToolDescription } from "./team-connector-descriptions";
 
 /** One named MCP tool. Schemas stay here; handlers stay in domain. */
 export type McpToolSpec = {
@@ -106,14 +107,15 @@ function tripIdMode(name: string): "required" | "optional" | "none" {
 }
 
 function mcpDescription(name: string, description: string): string {
+  const text = teamMcpToolDescription(name, description);
   const mode = tripIdMode(name);
   if (mode === "required") {
-    return `${description} Pass trip_id from trip_create, trip_open, or history_search_trips.`;
+    return `${text} Pass trip_id from trip_create, trip_open, or history_search_trips. Returns the full tool JSON.`;
   }
   if (mode === "optional") {
-    return `${description} Pass trip_id when a trip is already created or opened so party and dates can be reused.`;
+    return `${text} Pass trip_id when a trip is already created or opened so party and dates can be reused. Returns the full tool JSON.`;
   }
-  return description;
+  return `${text} Returns the full tool JSON.`;
 }
 
 function agentToolSpec(name: string): McpToolSpec {
@@ -150,7 +152,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "list_my_access",
     title: "List my access",
     description:
-      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Use this after connecting and follow the skill for the rest of the chat. Does not read client or trip records.",
+      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Use this after connecting and follow the skill for the rest of the chat. Connector tools return full JSON; restyle the advisor reply from that JSON. Does not read client or trip records.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,

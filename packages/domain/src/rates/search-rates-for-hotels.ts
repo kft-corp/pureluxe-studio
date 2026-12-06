@@ -154,6 +154,8 @@ export type SearchRatesForHotelsInput = {
   silent?: boolean;
   /** Skip sold-out nearby-date probes (e.g. quote-add recovery). */
   skipNearbyProbe?: boolean;
+  /** MCP returns full room options. Studio keeps option_count only. */
+  includeOptions?: boolean;
 };
 
 export type SearchRatesForHotelsResult = {
@@ -163,7 +165,10 @@ export type SearchRatesForHotelsResult = {
   adults: number;
   children: number;
   rooms: number;
-  hotels: Array<Omit<HotelRateSearchOutcome, "options"> & { option_count: number }>;
+  hotels: Array<
+    | HotelRateSearchOutcome
+    | (Omit<HotelRateSearchOutcome, "options"> & { option_count: number })
+  >;
   compare: RateCompareCard;
   /**
    * False when dates/party/rooms match the last open search and every requested
@@ -252,6 +257,7 @@ function resultFromOutcomes(input: {
   showCompareCard: boolean;
   notes: string;
   searchedAt: string | null;
+  includeOptions?: boolean;
 }): SearchRatesForHotelsResult {
   const compare = buildRateCompare({
     destination: input.destination,
@@ -271,10 +277,16 @@ function resultFromOutcomes(input: {
     adults: input.adults,
     children: input.children,
     rooms: input.rooms,
-    hotels: input.hotels.map(({ options, ...rest }) => ({
-      ...rest,
-      option_count: options.length,
-    })),
+    hotels: input.includeOptions
+      ? input.hotels.map((hotel) => ({
+          ...hotel,
+          options: hotel.options.map(({ raw: _raw, ...option }) => option),
+          option_count: hotel.options.length,
+        }))
+      : input.hotels.map(({ options, ...rest }) => ({
+          ...rest,
+          option_count: options.length,
+        })),
     compare,
     show_compare_card: input.showCompareCard,
     notes: input.notes,
@@ -1030,6 +1042,7 @@ export async function searchRatesForHotels(
       notes:
         "Same dates, party and hotels as the last rate search — reused those rates. Rate table not shown again. For markup or sell only, use quote_add_options / quote_set_client_price; do not say you refreshed rates.",
       searchedAt: previousSearch.event.created_at,
+      includeOptions: input.includeOptions === true,
     });
   }
 
@@ -1097,6 +1110,7 @@ export async function searchRatesForHotels(
     showCompareCard: input.silent !== true,
     notes: saved.notes,
     searchedAt: saved.searchedAt ?? new Date().toISOString(),
+    includeOptions: input.includeOptions === true,
   });
 }
 

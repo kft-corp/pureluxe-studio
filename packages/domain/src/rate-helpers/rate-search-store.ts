@@ -309,6 +309,47 @@ export async function readRateSnapshot(tripId: string): Promise<RateSnapshot> {
   };
 }
 
+/** MCP snapshot with every stored room. Studio keeps the short RateSnapshot. */
+export async function readTeamRateSnapshot(tripId: string): Promise<
+  RateSnapshot & {
+    rooms_detail?: Array<{
+      rate_ref: string;
+      hotel: string | null;
+      room: string;
+      board: string | null;
+      cost_internal: number;
+      currency: string;
+      rate_source_code: string;
+      availability_status: RateSearchResult["availability_status"];
+      recommended: boolean;
+      cancellation: string | null;
+      payment: string | null;
+      inclusions: string[];
+    }>;
+  }
+> {
+  const snapshot = await readRateSnapshot(tripId);
+  if (snapshot.status !== "found") return snapshot;
+  const search = await findLatestRateSearch(tripId);
+  return {
+    ...snapshot,
+    rooms_detail: (search?.results ?? []).map((row) => ({
+      rate_ref: row.id,
+      hotel: row.property_name,
+      room: row.room_title,
+      board: row.board,
+      cost_internal: Number(row.team_cost),
+      currency: row.currency,
+      rate_source_code: row.rate_source_code,
+      availability_status: row.availability_status,
+      recommended: row.recommended,
+      cancellation: row.cancellation,
+      payment: row.payment,
+      inclusions: row.inclusions,
+    })),
+  };
+}
+
 /** Load a stored offer as a NormalizedRateOption for quote_add_options. */
 export async function loadStoredRateOption(
   resultId: string,

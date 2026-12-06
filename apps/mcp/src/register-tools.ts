@@ -7,6 +7,7 @@ import {
   findAgentTool,
   redactSensitive,
   teamMcpTripIdMode,
+  toTeamMcpTripDetail,
   toTeamTripFacts,
   type McpToolSpec,
 } from "@pureluxe/ai";
@@ -96,7 +97,25 @@ async function loadTripFacts(
     loadChildAgeFacts(detail),
     listOpenRateOffers(tripId),
   ]);
-  return toTeamTripFacts(detail, readiness, childAges, openRateOffers);
+  return {
+    facts: toTeamTripFacts(detail, readiness, childAges, openRateOffers),
+    detail: toTeamMcpTripDetail(detail),
+  };
+}
+
+async function withSavedTrip(
+  result: unknown,
+  tripId: string | null,
+  memberId: string,
+): Promise<unknown> {
+  if (!tripId) return result;
+  const saved = await loadTripFacts(tripId, memberId);
+  const row = asRecord(result);
+  return {
+    ...row,
+    trip_id: typeof row.trip_id === "string" && row.trip_id ? row.trip_id : tripId,
+    trip: saved.detail,
+  };
 }
 
 async function runAgentTool(
@@ -161,15 +180,21 @@ async function runAgentTool(
     ),
   });
 
-  const facts =
+  const loaded =
     tripId != null ? await loadTripFacts(tripId, context.actor.actorId) : null;
   const result = await agentTool.run(
     parsedAgent.data,
     handlers as never,
     { id: context.requestId },
-    facts,
+    loaded?.facts ?? null,
   );
-  return { result: redactSensitive(result), tripId: tripIdOf(input, result) };
+  const savedTripId = tripIdOf(input, result);
+  return {
+    result: redactSensitive(
+      await withSavedTrip(result, savedTripId, context.actor.actorId),
+    ),
+    tripId: savedTripId,
+  };
 }
 
 async function runTeamMcpTool(
