@@ -10,6 +10,7 @@ export async function writeToolCallAudit(input: {
   mode: ToolCallMode;
   result: ToolCallResult;
   errorCode?: string | null;
+  tripId?: string | null;
 }): Promise<void> {
   try {
     await insertToolCall({
@@ -20,6 +21,7 @@ export async function writeToolCallAudit(input: {
       door: "team_mcp",
       tool_name: input.toolName,
       mode: input.mode,
+      trip_id: input.tripId ?? null,
       result: input.result,
       error_code: input.errorCode ?? null,
     });

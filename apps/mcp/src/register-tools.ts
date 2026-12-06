@@ -1,9 +1,28 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ZodTypeAny } from "zod";
 
+import {
+  ADVISOR_SKILL_RULES,
+  ADVISOR_SKILL_VERSION,
+  findAgentTool,
+  redactSensitive,
+  teamMcpTripIdMode,
+  toTeamTripFacts,
+  type McpToolSpec,
+} from "@pureluxe/ai";
 import { loadMcpTeamMemberById, type ConnectorActor } from "@pureluxe/auth";
-import { listMyConnectorAccess, pingTeamConnector } from "@pureluxe/domain";
+import {
+  getTripDetail,
+  getTripReadiness,
+  listMyConnectorAccess,
+  listOpenRateOffers,
+  loadChildAgeFacts,
+  pingTeamConnector,
+  readTeamConnectorMetrics,
+} from "@pureluxe/domain";
 import {
   AppError,
+  mcpConnectorMetricsInputSchema,
   mcpMessages,
   toAppError,
   type ToolCallMode,
@@ -12,6 +31,7 @@ import {
 import { writeToolCallAudit } from "./audit";
 import { decideTeamMcpTool, listAllowedTeamMcpTools } from "./policy";
 import { assertAdvisorRateLimit } from "./quota";
+import { createTeamMcpHandlers } from "./tools/create-handlers";
 
 export type McpCallContext = {
   actor: ConnectorActor;
@@ -42,9 +62,120 @@ function toolError(message: string): {
   };
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function tripIdOf(input: Record<string, unknown>, result: unknown): string | null {
+  if (typeof input.trip_id === "string" && input.trip_id) return input.trip_id;
+  const row = asRecord(result);
+  return typeof row.trip_id === "string" && row.trip_id ? row.trip_id : null;
+}
+
+function idempotencyKey(
+  actorId: string,
+  toolName: string,
+  requestId: string,
+  input: Record<string, unknown>,
+  repeatable: boolean,
+): string {
+  if (repeatable) return `${requestId}:${toolName}`;
+  return `${actorId}:${toolName}:${JSON.stringify(input)}`;
+}
+
+async function loadTripFacts(
+  tripId: string,
+  memberId: string,
+) {
+  const actor = { memberId };
+  const detail = await getTripDetail(tripId, actor);
+  const [readiness, childAges, openRateOffers] = await Promise.all([
+    getTripReadiness(tripId, actor, detail),
+    loadChildAgeFacts(detail),
+    listOpenRateOffers(tripId),
+  ]);
+  return toTeamTripFacts(detail, readiness, childAges, openRateOffers);
+}
+
+async function runAgentTool(
+  toolName: string,
+  spec: McpToolSpec,
+  context: McpCallContext,
+  raw: unknown,
+): Promise<{ result: unknown; tripId: string | null }> {
+  const parsed = spec.inputSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    throw new AppError({
+      userMessage: parsed.error.issues[0]?.message ?? mcpMessages.error.invalidRequest,
+      code: "mcp.invalid_request",
+      status: 400,
+    });
+  }
+
+  const input = asRecord(parsed.data);
+  const tripMode = teamMcpTripIdMode(toolName);
+  const tripId = typeof input.trip_id === "string" ? input.trip_id : null;
+  if (tripMode === "required" && !tripId) {
+    throw new AppError({
+      userMessage: mcpMessages.error.tripIdRequired,
+      code: "mcp.trip_id_required",
+      status: 400,
+    });
+  }
+
+  const agentTool = findAgentTool(toolName);
+  if (!agentTool || !context.actor.actorId) {
+    throw new AppError({
+      userMessage: mcpMessages.error.unknownTool,
+      code: "mcp.tool_unregistered",
+      status: 403,
+    });
+  }
+
+  const agentInput =
+    tripMode === "none"
+      ? input
+      : (({ trip_id: _tripId, ...rest }) => rest)(input);
+  const parsedAgent = agentTool.schema.safeParse(agentInput);
+  if (!parsedAgent.success) {
+    throw new AppError({
+      userMessage: parsedAgent.error.issues[0]?.message ?? mcpMessages.error.invalidRequest,
+      code: "mcp.invalid_request",
+      status: 400,
+    });
+  }
+
+  const handlers = createTeamMcpHandlers({
+    memberId: context.actor.actorId,
+    tripId: tripId ?? (toolName === "trip_open" && typeof agentInput.trip_id === "string"
+      ? agentInput.trip_id
+      : null),
+    idempotencyKey: idempotencyKey(
+      context.actor.actorId,
+      toolName,
+      context.requestId,
+      input,
+      agentTool.repeatable === true,
+    ),
+  });
+
+  const facts =
+    tripId != null ? await loadTripFacts(tripId, context.actor.actorId) : null;
+  const result = await agentTool.run(
+    parsedAgent.data,
+    handlers as never,
+    { id: context.requestId },
+    facts,
+  );
+  return { result: redactSensitive(result), tripId: tripIdOf(input, result) };
+}
+
 async function runTeamMcpTool(
   toolName: string,
   context: McpCallContext,
+  raw: unknown,
 ): Promise<unknown> {
   if (!context.actor.actorId) {
     throw new AppError({
@@ -55,6 +186,7 @@ async function runTeamMcpTool(
   }
 
   let mode: ToolCallMode = "read";
+  let tripId: string | null = null;
   let audited = false;
 
   try {
@@ -80,14 +212,33 @@ async function runTeamMcpTool(
     }
 
     mode = decision.spec.mode;
-    const { member } = await loadMcpTeamMemberById(context.actor.actorId);
-    const result =
-      toolName === "ping"
-        ? pingTeamConnector()
-        : listMyConnectorAccess({
-            member,
-            tools: listAllowedTeamMcpTools(context.actor).map((tool) => tool.name),
-          });
+    let result: unknown;
+    if (toolName === "ping") {
+      result = pingTeamConnector();
+    } else if (toolName === "list_my_access") {
+      const { member } = await loadMcpTeamMemberById(context.actor.actorId);
+      result = listMyConnectorAccess({
+        member,
+        tools: listAllowedTeamMcpTools(context.actor).map((tool) => tool.name),
+        skillVersion: ADVISOR_SKILL_VERSION,
+        skill: ADVISOR_SKILL_RULES,
+      });
+    } else if (toolName === "connector_metrics") {
+      const parsed = mcpConnectorMetricsInputSchema.safeParse(raw ?? {});
+      if (!parsed.success) {
+        throw new AppError({
+          userMessage:
+            parsed.error.issues[0]?.message ?? mcpMessages.error.invalidRequest,
+          code: "mcp.invalid_request",
+          status: 400,
+        });
+      }
+      result = await readTeamConnectorMetrics(parsed.data);
+    } else {
+      const ran = await runAgentTool(toolName, decision.spec, context, raw);
+      result = ran.result;
+      tripId = ran.tripId;
+    }
 
     await writeToolCallAudit({
       requestId: context.requestId,
@@ -95,6 +246,7 @@ async function runTeamMcpTool(
       toolName,
       mode,
       result: "ok",
+      tripId,
     });
     return result;
   } catch (cause) {
@@ -110,6 +262,7 @@ async function runTeamMcpTool(
             ? "denied"
             : "error",
         errorCode: error.code,
+        tripId,
       });
     }
     throw error;
@@ -127,12 +280,16 @@ export function registerTeamMcpTools(
       {
         title: spec.title,
         description: spec.description,
-        inputSchema: spec.inputSchema,
-        outputSchema: spec.outputSchema,
+        inputSchema: spec.inputSchema as ZodTypeAny,
+        outputSchema: spec.outputSchema as ZodTypeAny,
+        annotations: {
+          readOnlyHint: spec.mode === "read",
+          destructiveHint: spec.mode === "delete",
+        },
       },
-      async () => {
+      async (input) => {
         try {
-          return toolText(await runTeamMcpTool(spec.name, context));
+          return toolText(await runTeamMcpTool(spec.name, context, input));
         } catch (cause) {
           const error = cause instanceof AppError ? cause : toAppError(cause);
           return toolError(error.userMessage);

@@ -474,6 +474,7 @@ export {
   insertTripLineItem,
   isStayShellLineItem,
   listAssignedTrips,
+  listTripIdsCreatedInRange,
   listUpcomingClientTrips,
   listPricedAccommodationLineItems,
   listTripLegs,
@@ -588,7 +589,9 @@ export {
 } from "./core";
 export {
   insertToolCall,
+  listTeamMcpToolCallsInRange,
   listToolCalls,
   type InsertToolCallInput,
   type ListToolCallsInput,
+  type TeamMcpToolCallMetricRow,
 } from "./audit";

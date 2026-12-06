@@ -63,6 +63,50 @@ export async function insertToolCall(
   return data as ToolCall;
 }
 
+const METRICS_PAGE = 1000;
+const METRICS_CAP = 10_000;
+
+export type TeamMcpToolCallMetricRow = Pick<
+  ToolCall,
+  "tool_name" | "trip_id" | "result" | "created_at"
+>;
+
+/** Team MCP tool-call rows in a time window, oldest first. Caps at 10,000 rows. */
+export async function listTeamMcpToolCallsInRange(input: {
+  from: string;
+  to: string;
+}): Promise<{ rows: TeamMcpToolCallMetricRow[]; truncated: boolean }> {
+  const supabase = getServiceClient();
+  const rows: TeamMcpToolCallMetricRow[] = [];
+  let offset = 0;
+  let truncated = false;
+
+  while (offset < METRICS_CAP) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("tool_calls")
+        .select("tool_name, trip_id, result, created_at")
+        .eq("door", "team_mcp")
+        .gte("created_at", input.from)
+        .lte("created_at", input.to)
+        .order("created_at", { ascending: true })
+        .range(offset, offset + METRICS_PAGE - 1),
+    );
+
+    if (error) {
+      throw dbQueryError(error);
+    }
+
+    const page = (data ?? []) as TeamMcpToolCallMetricRow[];
+    rows.push(...page);
+    if (page.length < METRICS_PAGE) break;
+    offset += METRICS_PAGE;
+    if (offset >= METRICS_CAP) truncated = true;
+  }
+
+  return { rows, truncated };
+}
+
 /** Recent tool-call audit rows, newest first. */
 export async function listToolCalls(
   input: ListToolCallsInput = {},

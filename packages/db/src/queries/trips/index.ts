@@ -76,6 +76,7 @@ export {
   findTripById,
   insertTrip,
   listAssignedTrips,
+  listTripIdsCreatedInRange,
   listUpcomingClientTrips,
   updateTrip,
   type InsertTripInput,

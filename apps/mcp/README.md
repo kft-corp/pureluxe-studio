@@ -2,7 +2,23 @@
 
 Thin AI connector door. Claude calls this service. This app speaks MCP protocol, login, and allowlists. It does not own trip, quote, rate, or tool-definition logic.
 
-The connector is a locked door: Express HTTP server, Google OAuth, default deny, audit, quotas, and the registered tools (`ping`, `list_my_access`). Sign-in and tool calls use live Studio role grants. More trip, rates, and quote tools are added by registering them in the catalog.
+The connector is a locked door: Express HTTP server, Google OAuth, default deny, audit, quotas, and the registered tools. Sign-in and tool calls use live Studio role grants. After `team_mcp.read`, each tool also needs the matching Studio grant (`clients.read`, `trips.read`, `bookings.read`, `knowledge.read`, `rates.search`, `trip_builder.read`, `trip_builder.write`).
+
+Identity: `ping`, `list_my_access`. `list_my_access` returns the versioned advisor skill. Claude should call it after connecting and follow that skill for the rest of the chat.
+
+The same skill is also available as prompt `advisor_skill`, resource `pureluxe://skills/advisor`, and server instructions. Skill text lives in `@pureluxe/ai`. Version `ADVISOR_SKILL_V1.0` covers: use connector tools for commercial facts, keep `trip_id` after create or open, show provenance, do not promise availability, keep Cost and Sell distinct, and leave quote accept, room select, booking, and payment in Studio.
+
+Metrics: `connector_metrics` reads baseline numbers from `tool_calls` and trips for a date window (default last 7 days, max 90). It returns tool-call count, trips created, share planned on the connector, quotes opened, average minutes from the first trip-scoped call to the first quote PDF, and average successful tool calls to that first quote. First-week figures can be noisy. There is no second audit log.
+
+Team habit: plan real daily trips on the connector. After connecting, call `ping`, then `list_my_access`, then keep `trip_id` for later trip, rate, and quote tools. Check `connector_metrics` once a week.
+
+Lookups: `client_search`, `client_get`, `client_list`, `history_search_trips`, `history_search_bookings`, `history_get_booking`, `hotel_find`, `hotel_get`, `place_get_notes`.
+
+Trip shape: `trip_create`, `trip_open`, `trip_get`, `trip_set_client`, `trip_set_travellers`, `trip_set_dates`, `trip_set_stays`, `trip_shift_dates`, `trip_undo`, `trip_propose_split`, `trip_remove_stay`. Trip-scoped calls take `trip_id` from create, open, or history.
+
+Rates and quotes: `rates_search`, `rates_get_snapshot`, `rates_price_check`, `rates_use_pasted_quote`, `quote_add_options`, `quote_set_client_price`, `quote_set_wording`, `quote_list_lines`, `quote_edit_lines`, `quote_add_lines`, `quote_rewrite_section`, `quote_remove_option`, `quote_clear_section`, `quote_preview`, `quote_send`. `quote_preview` returns a short-lived PureLuxe PDF URL.
+
+Stay Studio-only: `quote_accept_and_select`, `quote_select_final`, booking confirm / amend / cancel, payments, SQL, and passport or bank fields.
 
 Express is the HTTP layer for this MCP app only. Studio stays on Next.js. MCP protocol handling stays in `@modelcontextprotocol/sdk`.
 
@@ -20,7 +36,8 @@ apps/mcp/
 │   ├── policy/            # team_mcp.read × tool grants, default deny
 │   ├── audit/             # tool_calls logging
 │   ├── quota/             # per-advisor rate limit
-│   ├── mcp/               # Streamable HTTP transport
+│   ├── mcp/               # Streamable HTTP transport, advisor skill prompt/resource
+│   ├── tools/             # domain handler factory for one signed-in member
 │   └── register-tools.ts  # @pureluxe/ai defs → @pureluxe/domain handlers
 ├── package.json
 └── README.md
@@ -64,6 +81,8 @@ Required root `.env.local` (see `.env.example`):
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — same Google app as Studio
 - Add this Google redirect URI: `http://localhost:3010/oauth/google/callback`
 - MCP OAuth does not need `STUDIO_SESSION_SECRET`
+- Rate search uses the same Sabre env as Studio (`SABRE_BASE_URL`, `SABRE_EPR_USER`, `SABRE_EPR_PASS`, `SABRE_PCC`). Quote PDF uses the same storage env as Studio.
+- Anthropic is not required on MCP. Claude is the host.
 
 A public `MCP_PUBLIC_URL` must be `https://`. Local HTTP is allowed only on `localhost` / `127.0.0.1`.
 

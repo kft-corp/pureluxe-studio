@@ -90,3 +90,7 @@ export {
   TEAM_MCP_READ_PERMISSION,
   canUseTeamMcp,
 } from "./doors";
+export {
+  TEAM_MCP_TOOL_PERMISSIONS,
+  teamMcpToolPermission,
+} from "./mcp-tools";

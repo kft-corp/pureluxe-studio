@@ -6,7 +6,9 @@
  */
 export {
   insertToolCall,
+  listTeamMcpToolCallsInRange,
   listToolCalls,
   type InsertToolCallInput,
   type ListToolCallsInput,
+  type TeamMcpToolCallMetricRow,
 } from "./tool-calls";

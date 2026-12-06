@@ -381,10 +381,14 @@ export {
   type ToolCallResult,
 } from "./tool-calls";
 export {
+  mcpConnectorMetricsInputSchema,
+  mcpConnectorMetricsResultSchema,
   mcpListMyAccessInputSchema,
   mcpListMyAccessResultSchema,
   mcpPingInputSchema,
   mcpPingResultSchema,
+  type McpConnectorMetricsInput,
+  type McpConnectorMetricsResult,
   type McpListMyAccessInput,
   type McpListMyAccessResult,
   type McpPingInput,

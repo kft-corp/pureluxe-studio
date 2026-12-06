@@ -113,6 +113,46 @@ export type UpdateTripRecord = {
   assumptions?: TripAssumptions;
 };
 
+const METRICS_PAGE = 1000;
+const METRICS_CAP = 10_000;
+
+/** Non-demo, unarchived trip ids created in a time window. Caps at 10,000 rows. */
+export async function listTripIdsCreatedInRange(input: {
+  from: string;
+  to: string;
+}): Promise<{ ids: string[]; truncated: boolean }> {
+  const supabase = getServiceClient();
+  const ids: string[] = [];
+  let offset = 0;
+  let truncated = false;
+
+  while (offset < METRICS_CAP) {
+    const { data, error } = await runSupabaseQuery(() =>
+      supabase
+        .from("trips")
+        .select("id")
+        .eq("is_demo", false)
+        .is("archived_at", null)
+        .gte("created_at", input.from)
+        .lte("created_at", input.to)
+        .order("created_at", { ascending: true })
+        .range(offset, offset + METRICS_PAGE - 1),
+    );
+
+    if (error) {
+      throw dbQueryError(error);
+    }
+
+    const page = ((data ?? []) as Array<{ id: string }>).map((row) => row.id);
+    ids.push(...page);
+    if (page.length < METRICS_PAGE) break;
+    offset += METRICS_PAGE;
+    if (offset >= METRICS_CAP) truncated = true;
+  }
+
+  return { ids, truncated };
+}
+
 /** Look up a trip by id (null if missing). */
 export async function findTripById(tripId: string): Promise<Trip | null> {
   const supabase = getServiceClient();

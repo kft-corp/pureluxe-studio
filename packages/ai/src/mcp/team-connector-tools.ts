@@ -1,11 +1,16 @@
 import {
   TEAM_MCP_READ_PERMISSION,
+  mcpConnectorMetricsInputSchema,
+  mcpConnectorMetricsResultSchema,
   mcpListMyAccessInputSchema,
   mcpListMyAccessResultSchema,
   mcpPingInputSchema,
   mcpPingResultSchema,
+  teamMcpToolPermission,
 } from "@pureluxe/shared";
+import { z, type ZodTypeAny } from "zod";
 
+import { findAgentTool, HOME_AGENT_TOOLS, TRIP_AGENT_TOOLS } from "../agent/tools";
 import { TEAM_AUDIENCE, type AgentToolAudience, type AgentToolMode } from "../agent/tools/tool-policy";
 
 /** One named MCP tool. Schemas stay here; handlers stay in domain. */
@@ -17,16 +22,124 @@ export type McpToolSpec = {
   mode: AgentToolMode;
   /** Live Studio permission the signed-in role must have. */
   requiredPermission: string;
-  inputSchema: typeof mcpPingInputSchema | typeof mcpListMyAccessInputSchema;
-  outputSchema: typeof mcpPingResultSchema | typeof mcpListMyAccessResultSchema;
+  inputSchema: ZodTypeAny;
+  outputSchema: ZodTypeAny;
 };
 
-const REGISTERED_TEAM_MCP_TOOLS: readonly McpToolSpec[] = [
+const MCP_RESULT_SCHEMA = z.object({}).passthrough();
+
+const TRIP_ID_REQUIRED = new Set([
+  "trip_get",
+  "trip_propose_split",
+  "trip_set_client",
+  "trip_set_travellers",
+  "trip_set_dates",
+  "trip_set_stays",
+  "trip_shift_dates",
+  "trip_undo",
+  "trip_remove_stay",
+  "rates_search",
+  "rates_get_snapshot",
+  "rates_price_check",
+  "rates_use_pasted_quote",
+  "quote_list_lines",
+  "quote_preview",
+  "quote_add_options",
+  "quote_set_client_price",
+  "quote_set_wording",
+  "quote_edit_lines",
+  "quote_add_lines",
+  "quote_rewrite_section",
+  "quote_send",
+  "quote_remove_option",
+  "quote_clear_section",
+]);
+
+const TRIP_ID_OPTIONAL = new Set([
+  "client_get",
+  "hotel_find",
+  "hotel_get",
+  "place_get_notes",
+]);
+
+const TRIP_ID_DESCRIPTION =
+  "Trip id from trip_create, trip_open, or history_search_trips.";
+
+function titleOf(name: string): string {
+  return name
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function unwrapObject(schema: ZodTypeAny): z.AnyZodObject | null {
+  let current: ZodTypeAny = schema;
+  while (current instanceof z.ZodEffects) {
+    current = current.innerType();
+  }
+  return current instanceof z.ZodObject ? current : null;
+}
+
+function withTripId(
+  schema: ZodTypeAny,
+  mode: "required" | "optional" | "none",
+): ZodTypeAny {
+  if (mode === "none") return schema;
+  const object = unwrapObject(schema);
+  if (!object) return schema;
+  if ("trip_id" in object.shape) return schema;
+  const tripId =
+    mode === "required"
+      ? z.string().uuid().describe(TRIP_ID_DESCRIPTION)
+      : z
+          .string()
+          .uuid()
+          .optional()
+          .describe(`${TRIP_ID_DESCRIPTION} Pass it when a trip is already open.`);
+  return object.extend({ trip_id: tripId }).strict();
+}
+
+function tripIdMode(name: string): "required" | "optional" | "none" {
+  if (TRIP_ID_REQUIRED.has(name)) return "required";
+  if (TRIP_ID_OPTIONAL.has(name)) return "optional";
+  return "none";
+}
+
+function mcpDescription(name: string, description: string): string {
+  const mode = tripIdMode(name);
+  if (mode === "required") {
+    return `${description} Pass trip_id from trip_create, trip_open, or history_search_trips.`;
+  }
+  if (mode === "optional") {
+    return `${description} Pass trip_id when a trip is already created or opened so party and dates can be reused.`;
+  }
+  return description;
+}
+
+function agentToolSpec(name: string): McpToolSpec {
+  const tool = findAgentTool(name);
+  const permission = teamMcpToolPermission(name);
+  if (!tool || !permission) {
+    throw new Error(`Team connector tool ${name} is not registered.`);
+  }
+  return {
+    name: tool.name,
+    title: titleOf(tool.name),
+    description: mcpDescription(tool.name, tool.description),
+    audienceAllowlist: tool.audienceAllowlist,
+    mode: tool.mode,
+    requiredPermission: permission,
+    inputSchema: withTripId(tool.schema, tripIdMode(tool.name)),
+    outputSchema: MCP_RESULT_SCHEMA,
+  };
+}
+
+const IDENTITY_TOOLS: readonly McpToolSpec[] = [
   {
     name: "ping",
     title: "Ping",
     description:
-      "Check that the PureLuxe team connector is reachable. Use this first after connecting. Returns a short ready message. Does not read or change trips.",
+      "Check that the PureLuxe team connector is reachable. Use this first after connecting, then call list_my_access and follow the advisor skill in that result. Returns a short ready message. Does not read or change trips.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,
@@ -37,22 +150,33 @@ const REGISTERED_TEAM_MCP_TOOLS: readonly McpToolSpec[] = [
     name: "list_my_access",
     title: "List my access",
     description:
-      "Show the signed-in team member, role, door, and tools this login may call. Use this to confirm identity after connecting. Does not read client or trip records.",
+      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Use this after connecting and follow the skill for the rest of the chat. Does not read client or trip records.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,
     inputSchema: mcpListMyAccessInputSchema,
     outputSchema: mcpListMyAccessResultSchema,
   },
+  {
+    name: "connector_metrics",
+    title: "Connector metrics",
+    description:
+      "Read baseline connector numbers for a date window: tool calls, trips created, share planned on the connector, quotes opened, and average time and tool calls to the first quote PDF. Optional from and to are YYYY-MM-DD. Default window is the last 7 days, max 90. Use this to read adoption and speed. Does not change trips. First-week figures can be noisy.",
+    audienceAllowlist: TEAM_AUDIENCE,
+    mode: "read",
+    requiredPermission: TEAM_MCP_READ_PERMISSION,
+    inputSchema: mcpConnectorMetricsInputSchema,
+    outputSchema: mcpConnectorMetricsResultSchema,
+  },
 ];
 
 /**
  * Team MCP allowlist. Only names in this list may be called.
- * Unregistered names stay denied until a handler is wired.
  */
 export const TEAM_MCP_ALLOWED_TOOLS = [
   "ping",
   "list_my_access",
+  "connector_metrics",
   "client_search",
   "client_get",
   "client_list",
@@ -95,6 +219,21 @@ export const TEAM_MCP_FORBIDDEN_TOOLS = [
   "quote_select_final",
 ] as const;
 
+const AGENT_TOOL_NAMES = [
+  ...new Set(
+    [...TRIP_AGENT_TOOLS, ...HOME_AGENT_TOOLS]
+      .map((tool) => tool.name)
+      .filter((name) =>
+        (TEAM_MCP_ALLOWED_TOOLS as readonly string[]).includes(name),
+      ),
+  ),
+];
+
+const REGISTERED_TEAM_MCP_TOOLS: readonly McpToolSpec[] = [
+  ...IDENTITY_TOOLS,
+  ...AGENT_TOOL_NAMES.map(agentToolSpec),
+];
+
 const TEAM_MCP_ALLOWED_SET = new Set<string>(TEAM_MCP_ALLOWED_TOOLS);
 const TEAM_MCP_FORBIDDEN_SET = new Set<string>(TEAM_MCP_FORBIDDEN_TOOLS);
 const REGISTERED_TEAM_MCP_BY_NAME = new Map(
@@ -116,4 +255,10 @@ export function isTeamMcpAllowedTool(name: string): boolean {
 
 export function isTeamMcpForbiddenTool(name: string): boolean {
   return TEAM_MCP_FORBIDDEN_SET.has(name);
+}
+
+export function teamMcpTripIdMode(
+  name: string,
+): "required" | "optional" | "none" {
+  return tripIdMode(name);
 }

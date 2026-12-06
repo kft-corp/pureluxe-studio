@@ -3,6 +3,10 @@ export const mcpMessages = {
   success: {
     pong: "PureLuxe connector is ready.",
     signedIn: "You are signed in to the PureLuxe connector.",
+    metricsReady:
+      "Baseline connector numbers for this window. First-week figures can be noisy.",
+    metricsCapped:
+      "Results were capped at 10,000 rows. Narrow the date window for a complete count.",
   },
   error: {
     unauthorized: "Sign in to the PureLuxe connector and try again.",
@@ -14,5 +18,11 @@ export const mcpMessages = {
     invalidRequest: "That connector request was not valid. Try again.",
     personalKeysDisabled:
       "Per-person connector keys are turned off. Sign in with OAuth.",
+    tripIdRequired:
+      "Pass trip_id from trip_create, trip_open, or history_search_trips.",
+    clientIdRequired:
+      "Pass client_id from client_search.",
+    metricsWindowInvalid:
+      "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
   },
 } as const;

@@ -8,7 +8,7 @@ Studio and MCP import these names directly. Chat streaming stays in Studio.
 
 ```
 src/
-├── access/          # assigned trip, quote-open, cancelled, connector ping / list access
+├── access/          # assigned trip, quote-open, cancelled, connector ping / list access / metrics
 ├── clients/         # active client check
 ├── trip/            # list, open, create, update, dates, status, readiness
 ├── stays/           # stay edits, Atlas stay, hotel contract facts

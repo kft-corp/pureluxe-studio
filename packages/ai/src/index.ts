@@ -86,6 +86,17 @@ export {
 } from "./prompts";
 
 export {
+  ADVISOR_SKILL_DESCRIPTION,
+  ADVISOR_SKILL_INSTRUCTIONS,
+  ADVISOR_SKILL_NAME,
+  ADVISOR_SKILL_RULES,
+  ADVISOR_SKILL_TITLE,
+  ADVISOR_SKILL_URI,
+  ADVISOR_SKILL_VERSION,
+  buildAdvisorSkillPrompt,
+} from "./skills";
+
+export {
   completeClaudeText,
   type ClaudeChatMessage,
   type CompleteClaudeTextInput,
@@ -145,8 +156,10 @@ export {
   isTeamMcpAllowedTool,
   isTeamMcpForbiddenTool,
   listTeamMcpTools,
+  teamMcpTripIdMode,
+  toTeamTripFacts,
   type McpToolSpec,
-} from "./mcp/team-connector-tools";
+} from "./mcp";
 
 export {
   TRIP_BUILDER_STAGES,

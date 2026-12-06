@@ -6,6 +6,7 @@
  */
 
 export * from "./access/connector-access";
+export * from "./access/team-desk";
 export * from "./access/require-assigned-trip";
 export * from "./access/trip-status";
 export * from "./clients/require-active-client";

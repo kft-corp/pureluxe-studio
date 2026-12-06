@@ -7,6 +7,8 @@ import {
   type McpPingResult,
 } from "@pureluxe/shared";
 
+export { readTeamConnectorMetrics } from "./connector-metrics";
+
 /** Harmless health tool for a signed-in team MCP member. */
 export function pingTeamConnector(): McpPingResult {
   return mcpPingResultSchema.parse({
@@ -17,10 +19,12 @@ export function pingTeamConnector(): McpPingResult {
   });
 }
 
-/** Return the signed-in member identity and the tools this login may call. */
+/** Return the signed-in member identity, tools, and the advisor skill Claude must follow. */
 export function listMyConnectorAccess(input: {
   member: TeamMember;
   tools: readonly string[];
+  skillVersion: string;
+  skill: string;
 }): McpListMyAccessResult {
   return mcpListMyAccessResultSchema.parse({
     ok: true,
@@ -30,5 +34,7 @@ export function listMyConnectorAccess(input: {
     email: input.member.email,
     role: input.member.role,
     tools: [...input.tools],
+    skill_version: input.skillVersion,
+    skill: input.skill,
   });
 }
