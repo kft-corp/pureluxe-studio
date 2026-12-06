@@ -11,6 +11,7 @@ import {
   updateStayOption,
   uploadTripDocumentPdf,
   upsertTripDocumentDraft,
+  type TripDocumentStatus,
 } from "@pureluxe/db";
 import { AppError, tripMessages } from "@pureluxe/shared";
 
@@ -588,13 +589,9 @@ export async function generateOptionsQuotePdf(
     await closeTripRateSearches(tripId);
     return detail;
   } catch (cause) {
-    if (previousStatus === "ready" || previousStatus === "stale") {
-      await upsertTripDocumentDraft({
-        trip_id: tripId,
-        type: OPTIONS_DOC_TYPE,
-        status: previousStatus,
-      });
-    }
+    await restoreQuoteDocumentAfterFailedGenerate(tripId, previousStatus);
+    if (cause instanceof AppError) throw cause;
+    console.error("[options-quote] generate failed:", cause);
     throw new AppError({
       userMessage: tripMessages.error.quoteGenerateFailed,
       code: "trips.quote_generate_failed",
@@ -604,7 +601,25 @@ export async function generateOptionsQuotePdf(
   }
 }
 
-/** Short-lived signed URL for the options quote PDF. */
+/** Leave a usable document status when PDF generate stops before ready. */
+async function restoreQuoteDocumentAfterFailedGenerate(
+  tripId: string,
+  previousStatus: TripDocumentStatus | undefined,
+): Promise<void> {
+  const status: TripDocumentStatus =
+    previousStatus === "ready" || previousStatus === "stale" ? previousStatus : "stale";
+  try {
+    await upsertTripDocumentDraft({
+      trip_id: tripId,
+      type: OPTIONS_DOC_TYPE,
+      status,
+    });
+  } catch (restoreCause) {
+    console.error("[options-quote] restore after generate failed:", restoreCause);
+  }
+}
+
+/** Signed URL for the options quote PDF. Long enough for an advisor to open the link. */
 export async function getOptionsQuoteFileUrl(
   tripId: string,
   actor: { memberId: string },
@@ -618,7 +633,7 @@ export async function getOptionsQuoteFileUrl(
       status: 404,
     });
   }
-  const expiresIn = 120;
+  const expiresIn = 900;
   const url = await createTripDocumentDownloadUrl(document.file_path, expiresIn);
   return { url, expires_in: expiresIn };
 }

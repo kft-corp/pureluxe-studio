@@ -9,6 +9,12 @@ import {
   addQuoteLines,
   addQuoteOptions,
   clearQuoteSection,
+  clientFitForExperience,
+  clientFitForHotel,
+  clientFitForRoom,
+  clientPlanningContext,
+  clientPlanningQuery,
+  experienceRankFromClient,
   createTripFromChat,
   editQuoteLines,
   findHotels,
@@ -16,6 +22,8 @@ import {
   getTeamClientBrief,
   getTeamHotelFacts,
   getTeamPlaceNotes,
+  hotelTierFromClientTier,
+  prefHintsFromClientBrief,
   getTripDetail,
   getTripReadiness,
   listOpenRateOffers,
@@ -44,6 +52,7 @@ import {
   shiftTrip,
   undoTripChange,
   usePastedQuote,
+  type TeamClientBrief,
   type TripChangeContext,
   type TripDetail,
 } from "@pureluxe/domain";
@@ -160,24 +169,13 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     }
   }
 
-  async function prefHintsFromLead(detail: TripDetail | null): Promise<string[] | undefined> {
-    const clientId = detail?.trip.primary_client_id?.trim();
-    if (!clientId) return undefined;
+  async function leadBrief(detail: TripDetail | null): Promise<TeamClientBrief | null> {
+    const clientId = detail?.trip.primary_client_id?.trim() || detail?.client?.id?.trim();
+    if (!clientId) return null;
     try {
-      const brief = await getTeamClientBrief(clientId);
-      const hints: string[] = [];
-      for (const pref of brief.preferences) {
-        const label = pref.label?.trim();
-        if (!label) continue;
-        hints.push(pref.sentiment === "avoid" ? `avoid:${label}` : label);
-      }
-      for (const diet of brief.health?.dietary_restrictions ?? []) {
-        const line = diet?.trim();
-        if (line) hints.push(line);
-      }
-      return hints.length > 0 ? hints : undefined;
+      return await getTeamClientBrief(clientId);
     } catch {
-      return undefined;
+      return null;
     }
   }
 
@@ -227,32 +225,64 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     async findHotels(input) {
       const detail = await loadDetail();
       const party = partyFromDetail(detail);
-      const prefHints = await prefHintsFromLead(detail);
+      const brief = await leadBrief(detail);
+      const prefHints = prefHintsFromClientBrief(brief);
+      const planning = clientPlanningContext(brief);
+      const advisorNamedHotel = Boolean(input.name || input.similarTo || input.priceBandLike);
+      const defaultTier =
+        !input.tier && !advisorNamedHotel && input.skipOpenGds !== true
+          ? hotelTierFromClientTier(brief?.tier.slug)
+          : null;
       const ask =
         [input.destination, input.name, input.similarTo, input.priceBandLike]
           .filter(Boolean)
           .join(" ") || undefined;
       const stayDates = stayDatesForPlace(detail, input.destination ?? null);
-      const result = await findHotels({
+      const search = {
         ...input,
         limit: input.limit ?? 10,
         adults: party.adults,
         children: party.children,
         ask: input.ask ?? ask,
-        prefHints: input.prefHints ?? prefHints,
+        prefHints: input.prefHints ?? (prefHints.length > 0 ? prefHints : undefined),
         checkIn: input.checkIn ?? stayDates?.checkIn ?? null,
         checkOut: input.checkOut ?? stayDates?.checkOut ?? null,
-      });
+        tier: input.tier ?? defaultTier,
+      };
+      let result = await findHotels(search);
+      let tierNote: string | null = null;
+      if (defaultTier && result.hotels.length === 0) {
+        result = await findHotels({ ...search, tier: input.tier ?? null });
+        tierNote = `No ${defaultTier} hotels matched ${brief?.display_name ?? "this client"}'s default tier. Showing the destination shortlist.`;
+      }
       return {
         ...result,
-        hotels: result.hotels.map((hotel) => ({
-          ...hotel,
-          provenance:
-            hotel.source === "rate_layer"
-              ? "kb_verified"
-              : hotel.source === "atlas"
-                ? "kb_scraped"
-                : "llm_general",
+        client_selected: planning.selected,
+        client_name: planning.client_name,
+        client_tier: planning.tier,
+        client_note: [planning.note, tierNote, result.note].filter(Boolean).join(" ") || null,
+        hotels: result.hotels.map((hotel) => {
+          const {
+            score: _score,
+            guide_rating: _guideRating,
+            guide_score_factors: _guideScoreFactors,
+            badge: _badge,
+            ...row
+          } = hotel;
+          return {
+            ...row,
+            provenance:
+              hotel.source === "rate_layer"
+                ? "kb_verified"
+                : hotel.source === "atlas"
+                  ? "kb_scraped"
+                  : "llm_general",
+            client_fit: clientFitForHotel(hotel, brief),
+          };
+        }),
+        experiences: result.experiences.map((item) => ({
+          ...item,
+          ...clientFitForExperience(item, brief),
         })),
       } as typeof result;
     },
@@ -260,16 +290,38 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     async getPlaceNotes(input) {
       const detail = await loadDetail();
       const party = partyFromDetail(detail);
+      const brief = await leadBrief(detail);
       const stay = detail?.stays.find((row) => row.check_in) ?? detail?.stay ?? null;
-      return getTeamPlaceNotes({
+      const clientQuery = clientPlanningQuery(brief, party);
+      const query = clientQuery ? `${input.query} ${clientQuery}` : input.query;
+      const rank = experienceRankFromClient(brief, party, query);
+      const notes = await getTeamPlaceNotes({
         ...input,
+        ask: input.query,
+        query,
         cityHint: input.cityHint?.trim() || tripCityHint(detail) || undefined,
         travelFrom: input.travelFrom ?? stay?.check_in ?? undefined,
         travelTo: input.travelTo ?? stay?.check_out ?? undefined,
         adults: input.adults ?? party.adults,
         children: input.children ?? party.children,
         full: true,
+        preferFamily: rank.preferFamily,
+        preferCouples: rank.preferCouples,
+        preferVeg: rank.preferVeg,
+        preferMobility: rank.preferMobility,
+        prefHints: rank.prefHints.length > 0 ? rank.prefHints : undefined,
       });
+      const planning = clientPlanningContext(brief);
+      return {
+        ...notes,
+        client_selected: planning.selected,
+        client_name: planning.client_name,
+        client_note: planning.note,
+        experiences: notes.experiences.map((item) => ({
+          ...item,
+          ...clientFitForExperience(item, brief),
+        })),
+      };
     },
 
     createTrip: (input) =>
@@ -295,10 +347,33 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       return toTeamTripFacts(detail, readiness, childAges, openRateOffers);
     },
 
-    getRateSnapshot: () => readTeamRateSnapshot(requireTripId(options.tripId)),
+    getRateSnapshot: async () => {
+      const tripId = requireTripId(options.tripId);
+      const snapshot = await readTeamRateSnapshot(tripId);
+      const brief = await leadBrief(await loadDetail());
+      const planning = clientPlanningContext(brief);
+      if (snapshot.status !== "found" || !snapshot.rooms_detail) {
+        return {
+          ...snapshot,
+          client_selected: planning.selected,
+          client_name: planning.client_name,
+          client_note: planning.note,
+        };
+      }
+      return {
+        ...snapshot,
+        client_selected: planning.selected,
+        client_name: planning.client_name,
+        client_note: planning.note,
+        rooms_detail: snapshot.rooms_detail.map((room) => ({
+          ...room,
+          ...clientFitForRoom(room, brief),
+        })),
+      };
+    },
 
-    searchRates: (input) =>
-      searchRatesForHotels(
+    searchRates: async (input) => {
+      const result = await searchRatesForHotels(
         {
           tripId: requireTripId(options.tripId),
           destination: input.destination,
@@ -315,7 +390,37 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           includeOptions: true,
         },
         actor,
-      ),
+      );
+      const brief = await leadBrief(await loadDetail());
+      const planning = clientPlanningContext(brief);
+      return {
+        ...result,
+        client_selected: planning.selected,
+        client_name: planning.client_name,
+        client_note: planning.note,
+        hotels: result.hotels.map((hotel) => {
+          if (!("options" in hotel) || !Array.isArray(hotel.options)) return hotel;
+          return {
+            ...hotel,
+            options: hotel.options.map((option, index) => ({
+              ...option,
+              rate_ref: hotel.result_ids[index] ?? null,
+              ...clientFitForRoom(option, brief),
+            })),
+          };
+        }),
+        compare: {
+          ...result.compare,
+          hotels: result.compare.hotels.map((hotel) => ({
+            ...hotel,
+            rooms: hotel.rooms.map((room) => ({
+              ...room,
+              ...clientFitForRoom(room, brief),
+            })),
+          })),
+        },
+      };
+    },
 
     priceCheckRate: (input) =>
       recheckChosenRate(

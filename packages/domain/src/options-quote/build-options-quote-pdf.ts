@@ -10,6 +10,7 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import PDFDocument from "pdfkit";
 
@@ -74,16 +75,44 @@ const FONT = {
   italic: "SourceSans-Italic",
 } as const;
 
-function sourceSansFile(file: string): string {
-  const candidates = [
-    path.join(process.cwd(), "assets", "fonts", file),
-    path.join(process.cwd(), "apps", "studio", "assets", "fonts", file),
+/** Font files live in Studio assets. Studio and MCP both generate the same PDF. */
+function quoteFontDirs(): string[] {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const starts = [
+    process.cwd(),
+    path.resolve(process.cwd(), ".."),
+    path.resolve(process.cwd(), "../.."),
+    here,
+    path.resolve(here, ".."),
+    path.resolve(here, "../.."),
+    path.resolve(here, "../../.."),
+    path.resolve(here, "../../../.."),
+    path.resolve(here, "../../../../.."),
   ];
-  const found = candidates.find((candidate) => existsSync(candidate));
-  if (!found) {
-    throw new Error(`Missing font ${file}. Expected it under assets/fonts.`);
+  const dirs: string[] = [];
+  const seen = new Set<string>();
+  for (const start of starts) {
+    for (const dir of [
+      path.join(start, "assets", "fonts"),
+      path.join(start, "apps", "studio", "assets", "fonts"),
+    ]) {
+      const resolved = path.resolve(dir);
+      if (seen.has(resolved)) continue;
+      seen.add(resolved);
+      dirs.push(resolved);
+    }
   }
-  return found;
+  return dirs;
+}
+
+const QUOTE_FONT_DIRS = quoteFontDirs();
+
+function sourceSansFile(file: string): string {
+  for (const dir of QUOTE_FONT_DIRS) {
+    const candidate = path.join(dir, file);
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(`Missing font ${file}. Expected it under assets/fonts.`);
 }
 
 function useSourceSans(doc: PDFKit.PDFDocument) {

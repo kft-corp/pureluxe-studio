@@ -115,6 +115,23 @@ async function withSavedTrip(
     ...row,
     trip_id: typeof row.trip_id === "string" && row.trip_id ? row.trip_id : tripId,
     trip: saved.detail,
+    stage: saved.facts.stage ?? null,
+    next_step: saved.facts.next_step ?? null,
+    readiness: saved.facts.readiness ?? [],
+  };
+}
+
+function teamMcpTripGetResult(
+  saved: Awaited<ReturnType<typeof loadTripFacts>>,
+): Record<string, unknown> {
+  return {
+    ok: true,
+    trip_id: saved.facts.trip_id,
+    trip: saved.detail,
+    stage: saved.facts.stage ?? null,
+    next_step: saved.facts.next_step ?? null,
+    readiness: saved.facts.readiness ?? [],
+    open_rate_offers: saved.facts.open_rate_offers ?? [],
   };
 }
 
@@ -189,6 +206,18 @@ async function runAgentTool(
     loaded?.facts ?? null,
   );
   const savedTripId = tripIdOf(input, result);
+  if (
+    toolName === "trip_get" &&
+    savedTripId &&
+    context.actor.actorId &&
+    typeof asRecord(result).error !== "string"
+  ) {
+    const saved = await loadTripFacts(savedTripId, context.actor.actorId);
+    return {
+      result: redactSensitive(teamMcpTripGetResult(saved)),
+      tripId: savedTripId,
+    };
+  }
   return {
     result: redactSensitive(
       await withSavedTrip(result, savedTripId, context.actor.actorId),
@@ -317,6 +346,12 @@ export function registerTeamMcpTools(
           return toolText(await runTeamMcpTool(spec.name, context, input));
         } catch (cause) {
           const error = cause instanceof AppError ? cause : toAppError(cause);
+          if (error.status >= 500) {
+            console.error(
+              `@pureluxe/mcp tool ${spec.name} failed:`,
+              error.cause ?? cause,
+            );
+          }
           return toolError(error.userMessage);
         }
       },

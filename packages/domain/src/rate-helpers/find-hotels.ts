@@ -186,6 +186,8 @@ async function attachExperiences(
   const hint = experiencePlaceHint(result.hotels, place);
   if (!hint) return base;
   const kids = typeof party?.children === "number" ? party.children : 0;
+  const prefHints = (party?.prefHints ?? []).filter(Boolean);
+  const prefText = prefHints.join(" ");
   try {
     const rows = await listKbExperiencesForPlaceSuggest({
       place: hint,
@@ -193,6 +195,9 @@ async function attachExperiences(
       restaurantLimit: EXPERIENCE_RESTAURANT_LIMIT,
       preferFamily: kids > 0,
       preferCouples: kids === 0 && party?.adults === 2,
+      preferVeg: /\bvegetarian\b|\bvegan\b|\bjain\b|\bveg\b/i.test(prefText),
+      preferMobility: /mobil|wheelchair|accessib|step-?free|limited walking/i.test(prefText),
+      prefHints,
     });
     return { ...base, experiences: rows.map(toFoundExperience) };
   } catch {

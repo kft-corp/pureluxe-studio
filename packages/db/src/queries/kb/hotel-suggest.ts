@@ -252,6 +252,10 @@ function applyPrefFactorWeights(
       bump(weights, "neighbourhood", 1.35);
       bump(weights, "character", 1.2);
     }
+    if (/mobil|wheelchair|accessib|step-?free|elevator|lift|limited walking/.test(text)) {
+      bump(weights, "access", avoid ? 0.7 : 1.7);
+      bump(weights, "support", avoid ? 0.8 : 1.4);
+    }
   }
 }
 

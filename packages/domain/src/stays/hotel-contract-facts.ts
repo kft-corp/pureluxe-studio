@@ -36,6 +36,20 @@ export type HotelStayFacts = {
   offers: string[];
   /** Charges the contract says must be added. Empty when none are on file. */
   requiredCharges: string[];
+  /** Stay rules for these dates. Empty when none are on file. */
+  stayRules: string[];
+  /** Transfer rules for these dates. Empty when none are on file. */
+  transferLines: string[];
+  /** Market limits on the covering contracts. Empty when none are on file. */
+  marketLines: string[];
+  /** Contract benefits for these dates. Empty when none are on file. */
+  benefitLines: string[];
+  /** Optional extras. Empty when none are on file. */
+  extraLines: string[];
+  /** Contract terms that are safe for advisor chat. Empty when none are on file. */
+  contractTerms: string[];
+  /** Offer blackout dates that cover this stay. Empty when none are on file. */
+  blackoutLines: string[];
   /** Minimum markup already stored. Null when none is on file. */
   markup: string | null;
 };
@@ -275,6 +289,13 @@ function contractSections(
   cancellation: string[];
   offers: string[];
   required: string[];
+  stay: string[];
+  transfers: string[];
+  market: string[];
+  benefits: string[];
+  extras: string[];
+  terms: string[];
+  blackouts: string[];
 } {
   const policies = contract.policies ?? {};
   // v2 + legacy: stay / payment / cancel / transfer / legal via readContractPolicies.
@@ -309,6 +330,10 @@ function contractSections(
   const offerLines = contractOffers.map(offerLine);
   const required = contractAddons.filter((row) => row.mandatory).map(addonLine);
   const optional = contractAddons.filter((row) => !row.mandatory).map(addonLine);
+  const blackouts = contractOffers.flatMap((offer) => {
+    const dates = stringList(offer.blackout_dates);
+    return dates.length > 0 ? [`${offer.name}: not valid on ${dates.join(", ")}`] : [];
+  });
   const header = [
     contract.market ? `Market: ${contract.market}.` : null,
     contract.booking_code ? `Quote booking code ${contract.booking_code}.` : null,
@@ -334,7 +359,21 @@ function contractSections(
     payout.length > 0 ? section("Supplier payout", payout) : null,
   ].filter((block): block is string => Boolean(block));
 
-  return { chat: blocks, record, payment, cancellation, offers: offerLines, required };
+  return {
+    chat: blocks,
+    record,
+    payment,
+    cancellation,
+    offers: offerLines,
+    required,
+    stay: stayRules,
+    transfers,
+    market: contract.market?.trim() ? [contract.market.trim()] : [],
+    benefits,
+    extras: optional,
+    terms: legal,
+    blackouts,
+  };
 }
 
 function propertyLines(property: Property | null): string[] {
@@ -412,6 +451,13 @@ export async function loadHotelStayFacts(input: {
   const cancellationLines: string[] = [];
   const offerLines: string[] = [];
   const requiredCharges: string[] = [];
+  const stayRules: string[] = [];
+  const transferLines: string[] = [];
+  const marketLines: string[] = [];
+  const benefitLines: string[] = [];
+  const extraLines: string[] = [];
+  const contractTerms: string[] = [];
+  const blackoutLines: string[] = [];
   const hotel = section("Hotel", propertyLines(property));
   if (hotel) {
     chatBlocks.push(hotel);
@@ -426,6 +472,13 @@ export async function loadHotelStayFacts(input: {
       cancellationLines.push(...parts.cancellation);
       offerLines.push(...parts.offers);
       requiredCharges.push(...parts.required);
+      stayRules.push(...parts.stay);
+      transferLines.push(...parts.transfers);
+      marketLines.push(...parts.market);
+      benefitLines.push(...parts.benefits);
+      extraLines.push(...parts.extras);
+      contractTerms.push(...parts.terms);
+      blackoutLines.push(...parts.blackouts);
     }
   }
   for (const contract of allContracts) {
@@ -452,6 +505,13 @@ export async function loadHotelStayFacts(input: {
     cancellationLines,
     offers: offerLines,
     requiredCharges,
+    stayRules: [...new Set(stayRules)],
+    transferLines: [...new Set(transferLines)],
+    marketLines: [...new Set(marketLines)],
+    benefitLines: [...new Set(benefitLines)],
+    extraLines: [...new Set(extraLines)],
+    contractTerms: [...new Set(contractTerms)],
+    blackoutLines: [...new Set(blackoutLines)],
     // MVP (#29): never surface hotel commission / min markup as pricing guidance.
     markup: null,
   };

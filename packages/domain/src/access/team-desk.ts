@@ -13,10 +13,12 @@ import {
   listClients,
   listJourneys,
   searchActivePropertiesByName,
+  listKbExperiencesForPlaceSuggest,
   searchClients,
   searchPropertiesRanked,
   type Booking,
   type JourneyCard,
+  type KbExperienceSuggestHit,
 } from "@pureluxe/db";
 import {
   AppError,
@@ -559,6 +561,13 @@ export async function getTeamHotelFacts(input: {
     cancellation?: string[];
     offers?: string[];
     required_charges?: string[];
+    stay_rules?: string[];
+    transfers?: string[];
+    markets?: string[];
+    benefits?: string[];
+    extras?: string[];
+    contract_terms?: string[];
+    blackouts?: string[];
   }>;
 }> {
   const matchLimit = input.full ? 10 : HOTEL_MATCHES;
@@ -607,15 +616,87 @@ export async function getTeamHotelFacts(input: {
         cancellation: facts?.cancellationLines ?? [],
         offers: facts?.offers ?? [],
         required_charges: facts?.requiredCharges ?? [],
+        stay_rules: facts?.stayRules ?? [],
+        transfers: facts?.transferLines ?? [],
+        markets: facts?.marketLines ?? [],
+        benefits: facts?.benefitLines ?? [],
+        extras: facts?.extraLines ?? [],
+        contract_terms: facts?.contractTerms ?? [],
+        blackouts: facts?.blackoutLines ?? [],
       };
     }),
   );
   return { hotels };
 }
 
+export type TeamPlaceExperience = {
+  kind: "activity" | "restaurant";
+  name: string;
+  city: string | null;
+  guide_type: string | null;
+  who_it_suits: string | null;
+  lead_time: string | null;
+  veg_jain: string | null;
+  why: string | null;
+};
+
+export type TeamPlaceNotes = {
+  matched: boolean;
+  title: string | null;
+  notes: string | null;
+  hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
+  experiences: TeamPlaceExperience[];
+};
+
+function wantsStructuredExperiences(query: string): boolean {
+  if (
+    /\b(visa|entry|vfs|embassy|e-?visa|fee|fees)\b/i.test(query) &&
+    !/\b(when to|where to|activit|restaurant|things to do|experience|dining)\b/i.test(query)
+  ) {
+    return false;
+  }
+  if (
+    /\b(etiquette|tipping|currency|money)\b/i.test(query) &&
+    !/\b(when|where|activit|restaurant|things to do)\b/i.test(query)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function experienceLimits(
+  query: string,
+  full: boolean,
+): { activityLimit: number; restaurantLimit: number } {
+  const restaurantsOnly =
+    /\brestaurants?|where to eat|dining|omakase|vegetarian|jain\b/i.test(query) &&
+    !/\bthings to do|experiences?|activit\w*\b/i.test(query);
+  const activitiesOnly =
+    /\bthings to do|experiences?|activit\w*\b/i.test(query) &&
+    !/\brestaurants?|where to eat|dining|omakase\b/i.test(query);
+  if (restaurantsOnly) return { activityLimit: 0, restaurantLimit: full ? 6 : 3 };
+  if (activitiesOnly) return { activityLimit: full ? 8 : 4, restaurantLimit: 0 };
+  return { activityLimit: full ? 6 : 3, restaurantLimit: full ? 4 : 2 };
+}
+
+function toTeamPlaceExperience(hit: KbExperienceSuggestHit): TeamPlaceExperience {
+  return {
+    kind: hit.kind,
+    name: hit.name,
+    city: hit.city,
+    guide_type: hit.guide_type,
+    who_it_suits: hit.who_it_suits,
+    lead_time: hit.lead_time,
+    veg_jain: hit.veg_jain,
+    why: hit.why,
+  };
+}
+
 /** Place notes for team doors. */
 export async function getTeamPlaceNotes(input: {
   query: string;
+  /** Original advisor ask. Used to choose experience limits without client-hint words. */
+  ask?: string;
   cityHint?: string;
   destination?: string;
   applyIn?: string;
@@ -625,12 +706,13 @@ export async function getTeamPlaceNotes(input: {
   adults?: number;
   children?: number;
   full?: boolean;
-}): Promise<{
-  matched: boolean;
-  title: string | null;
-  notes: string | null;
-  hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
-}> {
+  preferFamily?: boolean;
+  preferCouples?: boolean;
+  preferVeg?: boolean;
+  preferMobility?: boolean;
+  prefHints?: string[] | null;
+}): Promise<TeamPlaceNotes> {
+  const advisorAsk = input.ask?.trim() || input.query;
   const question =
     input.full && !/\b(full|detailed|details|everything|complete)\b/i.test(input.query)
       ? `${input.query} full detailed`
@@ -651,14 +733,40 @@ export async function getTeamPlaceNotes(input: {
     not_yet_contracted: false,
     unknown: null,
   };
+  const hotels = atlas.hotels.map((hotel) => ({
+    name: hotel.name,
+    city: hotel.city,
+    contracted: contracted[hotel.contractStatus] ?? null,
+  }));
+  let experiences: TeamPlaceExperience[] = [];
+  const place =
+    atlas.place.city?.trim() ||
+    atlas.place.country?.trim() ||
+    input.destination?.trim() ||
+    input.cityHint?.trim() ||
+    null;
+  if (atlas.matched && place && wantsStructuredExperiences(advisorAsk)) {
+    try {
+      const limits = experienceLimits(advisorAsk, input.full === true);
+      const rows = await listKbExperiencesForPlaceSuggest({
+        place,
+        ...limits,
+        preferFamily: input.preferFamily,
+        preferCouples: input.preferCouples,
+        preferVeg: input.preferVeg,
+        preferMobility: input.preferMobility,
+        prefHints: input.prefHints,
+      });
+      experiences = rows.map(toTeamPlaceExperience);
+    } catch {
+      experiences = [];
+    }
+  }
   return {
     matched: atlas.matched,
     title: atlas.place.city?.trim() || atlas.place.country?.trim() || null,
     notes: atlas.matched ? atlas.answer : null,
-    hotels: atlas.hotels.map((hotel) => ({
-      name: hotel.name,
-      city: hotel.city,
-      contracted: contracted[hotel.contractStatus] ?? null,
-    })),
+    hotels,
+    experiences,
   };
 }

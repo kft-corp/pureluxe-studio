@@ -40,6 +40,10 @@ export type ListKbExperiencesForPlaceSuggestInput = {
   preferVeg?: boolean;
   /** Prefer entries that need booking (lead time not walk-in). */
   preferBookAhead?: boolean;
+  /** Prefer easier access when the client has mobility notes. */
+  preferMobility?: boolean;
+  /** Client preference / diet / mobility labels. Ranking only. */
+  prefHints?: string[] | null;
 };
 
 type CityRow = {
@@ -116,6 +120,13 @@ function toHit(
   };
 }
 
+function experienceText(hit: KbExperienceSuggestHit): string {
+  return [hit.name, hit.guide_type, hit.who_it_suits, hit.lead_time, hit.veg_jain, hit.why]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
 function scoreHit(
   hit: KbExperienceSuggestHit,
   input: ListKbExperiencesForPlaceSuggestInput,
@@ -124,6 +135,7 @@ function scoreHit(
   const who = (hit.who_it_suits ?? "").toLowerCase();
   const veg = (hit.veg_jain ?? "").toLowerCase();
   const lead = (hit.lead_time ?? "").toLowerCase();
+  const text = experienceText(hit);
   if (input.preferFamily && /famil|kids|children|all/i.test(who)) score += 20;
   if (input.preferCouples && /couple|honeymoon|adults|romantic/i.test(who)) {
     score += 20;
@@ -134,8 +146,32 @@ function scoreHit(
       score += 25;
     } else if (/n\/a|not checked/i.test(veg)) score -= 5;
   }
+  if (input.preferMobility) {
+    if (/wheelchair|accessib|step-?free|elevator|lift|easy walking|flat|seated/.test(text)) {
+      score += 22;
+    }
+    if (/stairs|steep|hike|hiking|lots of walking|uneven|climb/.test(text)) {
+      score -= 18;
+    }
+  }
   if (input.preferBookAhead) {
     if (lead && !/none|walk-in|n\/a/i.test(lead)) score += 15;
+  }
+  for (const raw of input.prefHints ?? []) {
+    const label = raw.trim().toLowerCase();
+    if (!label) continue;
+    const avoid = label.startsWith("avoid:");
+    const needle = avoid ? label.slice(6).trim() : label;
+    if (needle.length < 3) continue;
+    const matched = text.includes(needle);
+    if (avoid) {
+      if (matched) score -= 25;
+      continue;
+    }
+    if (matched) score += 18;
+    if (/pescatarian|halal|kosher|vegan|vegetarian|jain/.test(needle)) {
+      if (veg.includes(needle) || text.includes(needle)) score += 12;
+    }
   }
   if (hit.why) score += 2;
   if (lead.includes("none") || lead.includes("walk-in")) score -= 1;

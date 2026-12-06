@@ -13,6 +13,7 @@ import { z, type ZodTypeAny } from "zod";
 import { findAgentTool, HOME_AGENT_TOOLS, TRIP_AGENT_TOOLS } from "../agent/tools";
 import { TEAM_AUDIENCE, type AgentToolAudience, type AgentToolMode } from "../agent/tools/tool-policy";
 import { teamMcpToolDescription } from "./team-connector-descriptions";
+import { TEAM_MCP_RESULT_SCHEMA, teamMcpOutputSchema } from "./team-connector-output";
 
 /** One named MCP tool. Schemas stay here; handlers stay in domain. */
 export type McpToolSpec = {
@@ -27,7 +28,7 @@ export type McpToolSpec = {
   outputSchema: ZodTypeAny;
 };
 
-const MCP_RESULT_SCHEMA = z.object({}).passthrough();
+const MCP_RESULT_SCHEMA = TEAM_MCP_RESULT_SCHEMA;
 
 const TRIP_ID_REQUIRED = new Set([
   "trip_get",
@@ -106,6 +107,24 @@ function tripIdMode(name: string): "required" | "optional" | "none" {
   return "none";
 }
 
+function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
+  const withId = withTripId(schema, tripIdMode(name));
+  if (name !== "hotel_find") return withId;
+  const object = unwrapObject(withId);
+  if (!object) return withId;
+  return object
+    .extend({
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(10)
+        .optional()
+        .describe("How many hotels to return. Default 10, max 10."),
+    })
+    .strict();
+}
+
 function mcpDescription(name: string, description: string): string {
   const text = teamMcpToolDescription(name, description);
   const mode = tripIdMode(name);
@@ -131,8 +150,8 @@ function agentToolSpec(name: string): McpToolSpec {
     audienceAllowlist: tool.audienceAllowlist,
     mode: tool.mode,
     requiredPermission: permission,
-    inputSchema: withTripId(tool.schema, tripIdMode(tool.name)),
-    outputSchema: MCP_RESULT_SCHEMA,
+    inputSchema: mcpInputSchema(tool.name, tool.schema),
+    outputSchema: teamMcpOutputSchema(tool.name),
   };
 }
 
@@ -152,7 +171,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "list_my_access",
     title: "List my access",
     description:
-      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Use this after connecting and follow the skill for the rest of the chat. Connector tools return full JSON; restyle the advisor reply from that JSON. Does not read client or trip records.",
+      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Call this after ping and follow the skill for the rest of the chat. Connector tools return full JSON; present every hotel, room, price, cancel, payment, and hotel fact from that JSON. Does not read client or trip records.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,

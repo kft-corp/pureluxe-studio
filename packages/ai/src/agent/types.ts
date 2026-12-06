@@ -75,6 +75,17 @@ export type PlaceNotes = {
   /** Plain-language notes. Null when PureLuxe has none for that name. */
   notes: string | null;
   hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
+  /** Structured activities and restaurants when the team connector loads them. */
+  experiences?: Array<{
+    kind: "activity" | "restaurant";
+    name: string;
+    city: string | null;
+    guide_type: string | null;
+    who_it_suits: string | null;
+    lead_time: string | null;
+    veg_jain: string | null;
+    why: string | null;
+  }>;
 };
 
 /**
