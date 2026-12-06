@@ -69,6 +69,13 @@ export const rateMessages = {
     offline_manual: "Pasted",
     unknown: "Rate",
   },
+  /** Connector Rate-column kinds for a shopped stay. */
+  mcpRateKind: {
+    regular: "Regular",
+    free_cancel: "Free cancel",
+    package: "Package",
+    prepaid: "Prepaid",
+  },
   /**
    * Connector rate source labels. Name the live GDS so the advisor can see
    * contracted vs Sabre public vs Sabre negotiated.
@@ -296,6 +303,51 @@ export function rateSourceLabel(
     default:
       return rateMessages.source.unknown;
   }
+}
+
+/**
+ * Connector Rate column. A real programme name wins so the advisor sees
+ * that programme instead of Regular / Free cancel.
+ */
+export function mcpRateKindLabel(input: {
+  programme?: string | null;
+  prepaid?: boolean | null;
+  payment_timing?: string | null;
+  package_rate?: boolean | null;
+  refundable?: boolean | null;
+}): string {
+  const programme = input.programme?.trim();
+  if (programme) return programme;
+  if (
+    input.prepaid === true ||
+    input.payment_timing?.trim().toLowerCase() === "prepaid"
+  ) {
+    return rateMessages.mcpRateKind.prepaid;
+  }
+  if (input.package_rate === true) return rateMessages.mcpRateKind.package;
+  if (input.refundable === true) return rateMessages.mcpRateKind.free_cancel;
+  return rateMessages.mcpRateKind.regular;
+}
+
+/** Meal scan order: Room only, Breakfast, Half board, Full board, All inclusive. */
+export function mcpRateMealOrder(meal: string | null | undefined): number {
+  const text = meal?.trim().toLowerCase().replace(/\s+/g, " ") ?? "";
+  if (!text || text === "ro" || text === "room only") return 0;
+  if (text === "breakfast" || /\bbreakfast\b/.test(text)) return 1;
+  if (/\bhalf[\s-]?board\b/.test(text)) return 2;
+  if (/\bfull[\s-]?board\b/.test(text)) return 3;
+  if (/\ball[\s-]?inclus/.test(text)) return 4;
+  return 5;
+}
+
+/** Table order: Regular, Free cancel, Programme, Package, Prepaid. */
+export function mcpRateKindOrder(kind: string | null | undefined): number {
+  const value = kind?.trim() ?? "";
+  if (value === rateMessages.mcpRateKind.regular) return 0;
+  if (value === rateMessages.mcpRateKind.free_cancel) return 1;
+  if (value === rateMessages.mcpRateKind.package) return 3;
+  if (value === rateMessages.mcpRateKind.prepaid) return 4;
+  return value ? 2 : 0;
 }
 
 /** Connector label for where a rate came from. Studio labels stay supplier-agnostic. */

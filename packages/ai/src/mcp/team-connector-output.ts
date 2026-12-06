@@ -134,6 +134,7 @@ const ratesSearchOutputSchema = z
                     extras: z.array(z.string()).optional(),
                     rate_ref: z.string().nullable().optional(),
                     rate_source_label: z.string().optional(),
+                    rate_kind: z.string().optional(),
                     programme: z.string().nullable().optional(),
                     refundable: z.boolean().nullable().optional(),
                     upgrade_from: z.string().nullable().optional(),
@@ -245,6 +246,35 @@ const quotePreviewOutputSchema = z
   })
   .passthrough();
 
+const ratesGetSnapshotOutputSchema = z
+  .object({
+    ...tripAttach,
+    status: z.string().optional(),
+    rooms_detail: z
+      .array(
+        z
+          .object({
+            room_label: z.string().nullable().optional(),
+            rate_kind: z.string().optional(),
+            rate_source_label: z.string().optional(),
+            programme: z.string().nullable().optional(),
+            cost_internal: z.number().optional(),
+            rate_ref: z.string().nullable().optional(),
+            client_fit: z.string().optional(),
+            recommended_for_client: z.boolean().optional(),
+          })
+          .passthrough(),
+      )
+      .optional(),
+    rooms: z.array(z.unknown()).optional(),
+    hotel_facts: z.array(z.unknown()).optional(),
+    compare_planning: z.array(z.unknown()).optional(),
+    client_selected: z.boolean().optional(),
+    client_name: z.string().nullable().optional(),
+    client_note: z.string().nullable().optional(),
+  })
+  .passthrough();
+
 const ratesPriceCheckOutputSchema = TEAM_MCP_RESULT_SCHEMA;
 
 const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
@@ -255,6 +285,7 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   hotel_get: hotelGetOutputSchema,
   place_get_notes: placeNotesOutputSchema,
   rates_search: ratesSearchOutputSchema,
+  rates_get_snapshot: ratesGetSnapshotOutputSchema,
   rates_price_check: ratesPriceCheckOutputSchema,
   trip_get: tripGetOutputSchema,
   quote_preview: quotePreviewOutputSchema,
