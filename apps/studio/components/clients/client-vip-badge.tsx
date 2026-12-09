@@ -7,7 +7,7 @@ type ClientVipBadgeProps = {
   tier: string;
 };
 
-/** VIP / VVIP badge — hidden for standard. */
+/** VIP / VVIP badge — hidden for regular. */
 export function ClientVipBadge({ tier }: ClientVipBadgeProps) {
   const label = formatVipLabel(tier);
   const isVip = tier === "vip";

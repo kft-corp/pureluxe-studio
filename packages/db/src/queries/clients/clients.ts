@@ -11,7 +11,7 @@ import { escapeIlike } from "../../utils/ilike";
 import { findClientTierBySlug } from "./client-tiers";
 
 const CLIENT_COLUMNS =
-  "id, display_name, title, first_name, last_name, legal_name, email, phone, whatsapp, preferred_contact_method, preferred_language, timezone, nationality, date_of_birth, gender, city_of_residence, company, address_line_1, address_line_2, address_city, address_state, address_postal_code, address_country, relationship_owner_id, tier_id, client_since, referred_by_client_id, important_dates, guest_notes, internal_notes, source, review_status, reviewed_by_id, reviewed_at, profile_completeness, avatar_url, contact_optional, active, is_demo, merged_into_client_id, deactivated_at, deactivated_by_id, created_by_id, updated_by_id, created_at, updated_at";
+  "id, display_name, title, first_name, last_name, legal_name, email, phone, whatsapp, preferred_contact_method, preferred_language, timezone, nationality, date_of_birth, gender, city_of_residence, company, address_line_1, address_line_2, address_city, address_state, address_postal_code, address_country, relationship_owner_id, tier_id, client_since, last_verified_date, referred_by_client_id, important_dates, guest_notes, internal_notes, source, review_status, reviewed_by_id, reviewed_at, profile_completeness, avatar_url, agency_client_code, pan_number, contact_optional, active, is_demo, merged_into_client_id, deactivated_at, deactivated_by_id, created_by_id, updated_by_id, created_at, updated_at";
 
 const TIER_EMBED = "client_tiers(id, slug, label, rank)";
 
@@ -84,8 +84,8 @@ function parseTierEmbed(value: unknown): ClientTierSummary {
   if (!tier?.id || !tier.slug) {
     return {
       id: "",
-      slug: "standard",
-      label: "Standard",
+      slug: "regular",
+      label: "Regular",
       rank: 1,
     };
   }
@@ -145,6 +145,29 @@ export async function findClientById(clientId: string): Promise<Client | null> {
       .from("clients")
       .select(CLIENT_COLUMNS)
       .eq("id", clientId)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return (data as unknown as Client | null) ?? null;
+}
+
+/** Lookup by desk workbook client_id (KFTC000001). */
+export async function findClientByAgencyClientCode(
+  agencyClientCode: string,
+): Promise<Client | null> {
+  const code = agencyClientCode.trim().toUpperCase();
+  if (!code) return null;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("clients")
+      .select(CLIENT_COLUMNS)
+      .eq("agency_client_code", code)
       .maybeSingle(),
   );
 
@@ -407,6 +430,7 @@ export async function insertClient(input: InsertClientInput): Promise<Client> {
         relationship_owner_id: input.relationship_owner_id,
         tier_id: input.tier_id,
         client_since: input.client_since ?? null,
+        last_verified_date: input.last_verified_date ?? null,
         referred_by_client_id: input.referred_by_client_id ?? null,
         important_dates: input.important_dates ?? [],
         guest_notes: input.guest_notes ?? null,
@@ -417,6 +441,8 @@ export async function insertClient(input: InsertClientInput): Promise<Client> {
         reviewed_at: input.reviewed_at,
         profile_completeness: input.profile_completeness,
         avatar_url: input.avatar_url ?? null,
+        agency_client_code: input.agency_client_code?.trim().toUpperCase() || null,
+        pan_number: input.pan_number ?? null,
         contact_optional: input.contact_optional ?? false,
         created_by_id: input.created_by_id,
         updated_by_id: input.updated_by_id,

@@ -1,7 +1,10 @@
 "use client";
 
 import type { ImportBatch } from "@pureluxe/db";
-import { importMessages } from "@pureluxe/shared";
+import {
+  importMessages,
+  type ImportWorkbookKind,
+} from "@pureluxe/shared";
 
 import { PageStack } from "@/components/ui";
 
@@ -13,13 +16,17 @@ import { useImportsPage } from "./use-imports-page";
 type ImportsPageContentProps = {
   initialBatches: ImportBatch[];
   canWrite: boolean;
+  templateKinds?: ImportWorkbookKind[];
+  afterApplyHref?: string | ((batchId: string) => string);
 };
 
 export function ImportsPageContent({
   initialBatches,
   canWrite,
+  templateKinds,
+  afterApplyHref,
 }: ImportsPageContentProps) {
-  const state = useImportsPage({ initialBatches, canWrite });
+  const state = useImportsPage({ initialBatches, canWrite, afterApplyHref });
 
   const phaseLabel =
     state.phase === "upload"
@@ -48,6 +55,7 @@ export function ImportsPageContent({
         phaseLabel={phaseLabel}
         onFileChange={state.onFileChange}
         onUploadAndDryRun={state.uploadThenDryRun}
+        templateKinds={templateKinds}
       />
       {phaseHint ? (
         <p

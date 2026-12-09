@@ -16,7 +16,7 @@ export type ClientTierOption = {
   isDefault: boolean;
 };
 
-/** Resolve tier_id from explicit id, slug, or DB default (Standard). */
+/** Resolve tier_id from explicit id, slug, or DB default (Regular). */
 export async function resolveClientTierId(input: {
   tier_id?: string | null;
   tier_slug?: string | null;

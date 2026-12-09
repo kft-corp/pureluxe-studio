@@ -79,7 +79,7 @@ export type ClientBrief = {
 
 /** Filters for client_list: questions about the whole client base, not one person. */
 export type ClientListInput = {
-  tier?: "standard" | "vip" | "vvip";
+  tier?: "regular" | "vip" | "vvip";
   reviewStatus?: "pending" | "approved";
   /** Added on or after, YYYY-MM-DD. */
   addedFrom?: string;

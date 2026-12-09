@@ -269,7 +269,7 @@ export async function searchTeamClients(input: {
 /** Client directory list for team doors. */
 export async function listTeamClients(
   input: {
-    tier?: "standard" | "vip" | "vvip";
+    tier?: "regular" | "vip" | "vvip";
     reviewStatus?: "pending" | "approved";
     addedFrom?: string;
     addedTo?: string;
@@ -353,7 +353,7 @@ export async function getTeamClientBrief(
     review_status: client.review_status,
     client_since: client.client_since,
     tier: {
-      slug: tierRow?.slug ?? "standard",
+      slug: tierRow?.slug ?? "regular",
       label: tierRow?.label ?? "Standard",
     },
     relationship_owner: owner ? { id: owner.id, name: owner.name } : null,

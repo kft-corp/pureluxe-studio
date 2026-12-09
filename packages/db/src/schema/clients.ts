@@ -60,6 +60,7 @@ export type Client = {
   relationship_owner_id: string | null;
   tier_id: string;
   client_since: string | null;
+  last_verified_date: string | null;
   referred_by_client_id: string | null;
   important_dates: ClientImportantDate[];
   guest_notes: string | null;
@@ -70,6 +71,10 @@ export type Client = {
   reviewed_at: string | null;
   profile_completeness: number;
   avatar_url: string | null;
+  /** Desk workbook client_id (KFTC000001). */
+  agency_client_code: string | null;
+  /** India PAN — sensitive. */
+  pan_number: string | null;
   contact_optional: boolean;
   active: boolean;
   is_demo: boolean;
@@ -206,6 +211,20 @@ export type FamilyMemberRole =
   | "child"
   | "parent"
   | "member";
+
+/** Row from public.families (workbook-aligned). */
+export type Family = {
+  id: string;
+  name: string;
+  notes: string | null;
+  /** Desk workbook family_id (KFTF000001). */
+  agency_family_code: string | null;
+  /** Lists family_category: Regular | VIP | VVIP | Corporate | Other. */
+  category: string | null;
+  created_by_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 export type FamilyMembership = {
   family_id: string;

@@ -7,6 +7,10 @@ import {
 } from "../geo/languages";
 import { isInternationalPhone } from "../geo/phone";
 import { isValidTimezone, normalizeTimezone } from "../geo/timezones";
+import {
+  agencyClientCodeSchema,
+  clientTierSlugSchema,
+} from "./client-workbook";
 
 const optionalText = (max: number, tooLongMessage: string) =>
   z
@@ -104,12 +108,20 @@ const optionalIsoDate = z
   ])
   .optional();
 
-export const clientVipTierSchema = z.enum(["standard", "vip", "vvip"], {
+/** Legacy VIP filter / badge set (Regular + VIP + VVIP). */
+export const clientVipTierSchema = z.enum(["regular", "vip", "vvip"], {
   errorMap: () => ({ message: "Choose a valid guest tier" }),
 });
 
-/** @deprecated Prefer tier_id / resolving default — kept as slug for filters & forms. */
-export const clientTierSlugSchema = clientVipTierSchema;
+/**
+ * Full client_tiers.slug set (workbook family_category mapping).
+ * Prefer tier_id on writes; slug is for forms / import.
+ */
+export {
+  CLIENT_TIER_SLUGS,
+  clientTierSlugSchema,
+  type ClientTierSlug,
+} from "./client-workbook";
 
 export const preferredContactMethodSchema = z.enum(
   ["email", "phone", "whatsapp"],
@@ -169,7 +181,7 @@ export type ClientSourceFilter = (typeof CLIENT_SOURCES)[number];
 /** Panel dropdown — Any or a specific VIP tier. */
 export const clientTierFilterSchema = z.enum([
   "any",
-  "standard",
+  "regular",
   "vip",
   "vvip",
 ]);
@@ -357,7 +369,7 @@ const clientWritableObjectSchema = z.object({
     .string()
     .uuid({ message: "Choose a valid guest tier" })
     .optional(),
-  /** Optional slug shortcut (standard | vip | vvip). Ignored if tier_id is set. */
+  /** Optional slug shortcut (regular | vip | vvip | corporate | other). Ignored if tier_id is set. */
   tier_slug: clientTierSlugSchema.optional(),
   client_since: z
     .string()
@@ -365,6 +377,7 @@ const clientWritableObjectSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Use YYYY-MM-DD for client since" })
     .nullable()
     .optional(),
+  last_verified_date: optionalIsoDate,
   referred_by_client_id: z
     .string()
     .uuid({ message: "Choose a valid referring client" })
@@ -376,6 +389,16 @@ const clientWritableObjectSchema = z.object({
     .nullable()
     .optional(),
   avatar_url: optionalText(2048, "Avatar URL is too long").nullable().optional(),
+  /** Desk workbook client_id (KFTC000001). */
+  agency_client_code: z
+    .union([
+      z.literal("").transform(() => null),
+      z.null(),
+      agencyClientCodeSchema,
+    ])
+    .optional(),
+  /** India PAN — sensitive. */
+  pan_number: optionalText(20, "PAN is too long").nullable().optional(),
   /** When true, email/phone are not required (child companions). */
   contact_optional: z.boolean().optional().default(false),
 });

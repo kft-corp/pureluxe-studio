@@ -1,17 +1,25 @@
 import { importBatchIdSchema, importMessages } from "@pureluxe/shared";
 
-import { apiSuccess } from "@/lib/api";
-import { apiRoute, noStore } from "@/lib/api/route-handler";
+import { apiFromError, apiSuccess } from "@/lib/api";
+import { noStore } from "@/lib/api/route-handler";
+import { requireApiAnyPermission } from "@/lib/auth/require-api-permission";
 import { getImportBatchRecord } from "@/lib/imports";
 
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
 /** Import batch detail (counts, error sample, meta). */
-export const GET = apiRoute<{ id: string }>(
-  "knowledge.write",
-  async ({ params }) => {
-    const batchId = importBatchIdSchema.parse(params.id);
+export async function GET(_request: Request, context: RouteContext) {
+  try {
+    await requireApiAnyPermission("knowledge.write", "clients.write");
+    const { id } = await context.params;
+    const batchId = importBatchIdSchema.parse(id);
     const data = await getImportBatchRecord(batchId);
     return noStore(
       apiSuccess(data, { message: importMessages.success.batchLoaded }),
     );
-  },
-);
+  } catch (cause) {
+    return apiFromError(cause);
+  }
+}

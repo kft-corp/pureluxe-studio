@@ -34,7 +34,7 @@ export const DEFAULT_CLIENT_DIRECTORY_URL_STATE: ClientDirectoryUrlState = {
   page: 1,
 };
 
-const TIER_VALUES = ["any", "standard", "vip", "vvip"] as const;
+const TIER_VALUES = ["any", "regular", "vip", "vvip"] as const;
 const REVIEW_VALUES = ["any", "pending", "approved"] as const;
 const COMPLETENESS_VALUES = [
   "any",

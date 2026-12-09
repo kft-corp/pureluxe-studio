@@ -6,6 +6,7 @@ import { AppError, importMessages, type ImportWorkbookKind } from "@pureluxe/sha
 const TEMPLATE_FILES = {
   atlas_kb: "PureLuxe_Atlas_KB.xlsx",
   rates: "PureLuxe_Rates.xlsx",
+  clients: "PureLuxe_Clients.xlsx",
 } as const satisfies Record<ImportWorkbookKind, string>;
 
 const XLSX_CONTENT_TYPE =

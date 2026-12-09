@@ -8,6 +8,10 @@ export {
 } from "./dry-run";
 export { readImportWorkbookTemplate } from "./download-template";
 export {
+  assertImportWritePermission,
+  importWritePermissionForKind,
+} from "./import-permissions";
+export {
   getImportBatchRecord,
   listImportBatchRecords,
 } from "./list-batches";

@@ -8,6 +8,11 @@ export const pageCopy = {
     title: "Clients",
     description: "Your guests — open a profile to plan their next stay.",
   },
+  clientsImport: {
+    title: "Import clients",
+    description:
+      "Upload PureLuxe_Clients.xlsx — preview Families and Clients, then apply.",
+  },
   client: {
     title: "Client profile",
     description:
@@ -42,7 +47,8 @@ export const pageCopy = {
   },
   imports: {
     title: "Data sync",
-    description: "Sync Atlas hotels and rates from Excel. Preview, then apply.",
+    description:
+      "Sync Atlas hotels, rates, and clients from Excel. Preview, then apply.",
   },
   importBatch: {
     title: "Sync batch",

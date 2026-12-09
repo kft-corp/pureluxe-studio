@@ -10,7 +10,9 @@ import {
 export function formatVipLabel(tier: string): string {
   if (tier === "vip") return "VIP";
   if (tier === "vvip") return "VVIP";
-  return "Standard";
+  if (tier === "corporate") return "Corporate";
+  if (tier === "other") return "Other";
+  return "Regular";
 }
 
 export function formatFamilyRole(role: string): string {

@@ -11,6 +11,7 @@ export const pageRoutes = {
   bookingNew: "/bookings/new",
   clients: "/clients",
   clientNew: "/clients/new",
+  clientsImport: "/clients/import",
   client: (clientId: string) => `/clients/${clientId}`,
   trips: "/trips",
   trip: (tripId: string) => `/trips/${tripId}`,

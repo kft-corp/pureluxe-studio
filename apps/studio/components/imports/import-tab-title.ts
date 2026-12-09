@@ -53,6 +53,10 @@ export function importTabTitle(tabName: string): string {
       return importMessages.ui.tabRatePerks;
     case "Supplier_Codes":
       return importMessages.ui.tabSupplierCodes;
+    case "Families":
+      return importMessages.ui.tabFamilies;
+    case "Clients":
+      return importMessages.ui.tabClients;
     default:
       return tabName;
   }

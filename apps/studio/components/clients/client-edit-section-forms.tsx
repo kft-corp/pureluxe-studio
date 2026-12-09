@@ -29,6 +29,7 @@ import {
   isValidLanguageCode,
   isValidTimezone,
   parsePhoneParts,
+  type ClientTierSlug,
 } from "@pureluxe/shared";
 
 function initialCountryCode(raw: string | null | undefined): string {
@@ -177,7 +178,7 @@ export function IdentityForm({ profile, onClose, onSuccess }: SectionFormProps) 
               ? gender
               : null,
           company: company.trim() || null,
-          tier_slug: vipTier as "standard" | "vip" | "vvip",
+          tier_slug: vipTier as ClientTierSlug,
         },
         {
           ifUnmodifiedSince: client.updated_at,
@@ -230,13 +231,15 @@ export function IdentityForm({ profile, onClose, onSuccess }: SectionFormProps) 
             id="edit-vip"
             value={vipTier}
             onChange={(event) =>
-              setVipTier(event.target.value as "standard" | "vip" | "vvip")
+              setVipTier(event.target.value as ClientTierSlug)
             }
             className={cn(modalFieldClassName)}
           >
-            <option value="standard">Standard</option>
+            <option value="regular">Regular</option>
             <option value="vip">VIP</option>
             <option value="vvip">VVIP</option>
+            <option value="corporate">Corporate</option>
+            <option value="other">Other</option>
           </select>
         </Field>
       </div>

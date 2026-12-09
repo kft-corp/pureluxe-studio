@@ -118,7 +118,7 @@ function FiltersForm({
           >
             <option value="any">Any</option>
             <option value="vip">VIP</option>
-            <option value="standard">Standard</option>
+            <option value="regular">Regular</option>
           </select>
         </div>
 

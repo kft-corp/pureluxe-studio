@@ -10,8 +10,11 @@ export const importMessages = {
   ui: {
     downloadAtlas: "Download Atlas hotels.xlsx",
     downloadRates: "Download Rates.xlsx",
+    downloadClients: "Download Clients.xlsx",
     templatesHelp:
       "Use our Excel templates if you don’t already have a workbook.",
+    tabFamilies: "Families",
+    tabClients: "Clients",
     chooseFile: "Choose file",
     runDryRun: "Preview",
     applyImport: "Apply",
@@ -464,6 +467,35 @@ export const importMessages = {
       "The workbook file for this batch is missing. Upload again.",
     uploadFailed: "We couldn't store that workbook. Try again.",
     templateNotFound: "That template file could not be found.",
-    templateKindInvalid: "Choose the Atlas or Rates template.",
+    templateKindInvalid: "Choose the Atlas, Rates, or Clients template.",
+    clientsWorkbookEmpty:
+      "No Families or Clients rows to import. Add data, then try again.",
+    clientsFamiliesSheetMissing:
+      "This workbook needs a Families sheet with family_id and family_label.",
+    clientsClientsSheetMissing:
+      "This workbook needs a Clients sheet with client_id, family_name, and relationship_to_family.",
+    clientsFamilyIdRequired: "Enter a family_id (e.g. KFTF000001).",
+    clientsFamilyIdInvalid: "family_id must look like KFTF000001.",
+    clientsFamilyLabelRequired: "Enter a family_label.",
+    clientsFamilyCategoryInvalid:
+      "family_category must be Regular, VIP, VVIP, Corporate, or Other.",
+    clientsDuplicateFamilyId: "This family_id appears more than once in the sheet.",
+    clientsOwnerEmailUnknown:
+      "No Studio team member matches this relationship_owner_email.",
+    clientsClientIdRequired: "Enter a client_id (e.g. KFTC000001).",
+    clientsClientIdInvalid: "client_id must look like KFTC000001.",
+    clientsDuplicateClientId: "This client_id appears more than once in the sheet.",
+    clientsFamilyNameRequired: "Pick a family_name from the Families dropdown.",
+    clientsFamilyNotFound:
+      "No matching family. Add the household on Families first (or fix family_name).",
+    clientsRelationshipRequired: "Pick relationship_to_family from the list.",
+    clientsRelationshipInvalid: "relationship_to_family is not a Lists value.",
+    clientsNameRequired: "Enter first_name or last_name (or legal_name).",
+    clientsContactRequired:
+      "Add email or phone, or use a child relationship (Son/Daughter) for contact_optional.",
+    clientsHeadMissing:
+      "This household has no Head of Family on the Clients sheet.",
+    clientsMultipleHeads:
+      "Only one Head of Family is allowed per household.",
   },
 } as const;

@@ -279,7 +279,7 @@ export async function listJourneys(
 
   const today = input.today ?? journeyToday();
   const q = input.q.trim();
-  const needsClientTier = input.client_tier === "vip" || input.client_tier === "standard";
+  const needsClientTier = input.client_tier === "vip" || input.client_tier === "regular";
   const needsQuote = input.quote === "stale" || input.quote === "current";
   const [clientIds, destinationTripIds, vipClientIds, staleTripIds, clientTripIds] =
     await Promise.all([
@@ -347,7 +347,7 @@ export async function listJourneys(
 
     if (input.client_tier === "vip") {
       request = request.in("primary_client_id", vipClientIds);
-    } else if (input.client_tier === "standard") {
+    } else if (input.client_tier === "regular") {
       request = request.not("primary_client_id", "is", null);
       if (vipClientIds.length > 0) {
         request = request.not("primary_client_id", "in", `(${vipClientIds.join(",")})`);
@@ -585,7 +585,7 @@ function toCard(trip: TripListRow, facts: CardFacts, today: string): JourneyCard
       ? {
           id: clientRow.id,
           display_name: clientRow.display_name,
-          tier_slug: tier?.slug ?? "standard",
+          tier_slug: tier?.slug ?? "regular",
           tier_label: tier?.label ?? "Standard",
           vip: VIP_SLUGS.includes(tier?.slug ?? ""),
         }

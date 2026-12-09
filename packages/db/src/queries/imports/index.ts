@@ -222,3 +222,13 @@ export {
   type DryRunAtlasImportInput,
   type ApplyAtlasImportInput,
 } from "./atlas-workbook";
+export {
+  planClientsImport,
+  planClientsImportFromBuffer,
+  clientsImportPlanToSummary,
+  dryRunClientsImport,
+  applyClientsImport,
+  type ClientsImportPlan,
+  type DryRunClientsImportInput,
+  type ApplyClientsImportInput,
+} from "./clients-workbook";

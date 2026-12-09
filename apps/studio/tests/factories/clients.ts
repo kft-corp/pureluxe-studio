@@ -6,8 +6,8 @@ export function makeClientHit(
   return {
     email: null,
     phone: null,
-    tier_id: "tier-standard",
-    tier: { id: "tier-standard", slug: "standard", label: "Standard", rank: 1 },
+    tier_id: "tier-regular",
+    tier: { id: "tier-regular", slug: "regular", label: "Regular", rank: 1 },
     review_status: "approved",
     family_id: null,
     ...partial,

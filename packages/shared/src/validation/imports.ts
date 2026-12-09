@@ -1,10 +1,15 @@
 import { z } from "zod";
 
-/** Atlas vs Rates workbook (A1 processes Atlas Hotels only). */
-export const IMPORT_WORKBOOK_KINDS = ["atlas_kb", "rates"] as const;
+/** Atlas, Rates, or Clients workbook. */
+export const IMPORT_WORKBOOK_KINDS = ["atlas_kb", "rates", "clients"] as const;
 export type ImportWorkbookKind = (typeof IMPORT_WORKBOOK_KINDS)[number];
 
 export const importWorkbookKindSchema = z.enum(IMPORT_WORKBOOK_KINDS);
+
+/** Soft caps for Clients workbook tabs. */
+export const FAMILIES_IMPORT_SOFT_LIMIT = 200;
+export const CLIENTS_IMPORT_SOFT_LIMIT = 500;
+export const CLIENTS_IMPORT_HARD_WARN_MULTIPLIER = 2;
 
 /** Per-row dry-run / apply outcome. */
 export const IMPORT_ROW_ACTIONS = ["create", "update", "skip", "fail"] as const;
@@ -183,10 +188,38 @@ export type RatesImportPlanSummary = z.infer<
   typeof ratesImportPlanSummarySchema
 >;
 
-/** Dry-run / apply preview for either workbook kind. */
+export const CLIENTS_IMPORT_TAB_NAMES = ["Families", "Clients"] as const;
+export type ClientsImportTabName = (typeof CLIENTS_IMPORT_TAB_NAMES)[number];
+
+export const clientsImportTabSummarySchema = z.object({
+  tab_name: z.enum(CLIENTS_IMPORT_TAB_NAMES),
+  counts: importPlanCountsSchema,
+  rows: z.array(atlasImportPlanRowSummarySchema),
+  soft_limit_exceeded: z.boolean(),
+  hard_warn_exceeded: z.boolean(),
+  skipped: z.boolean(),
+});
+export type ClientsImportTabSummary = z.infer<
+  typeof clientsImportTabSummarySchema
+>;
+
+export const clientsImportPlanSummarySchema = z.object({
+  workbook_kind: z.literal("clients"),
+  tabs: z.array(clientsImportTabSummarySchema),
+  counts: importPlanCountsSchema,
+  issues: z.array(importRowIssueSchema),
+  soft_limit_exceeded: z.boolean(),
+  hard_warn_exceeded: z.boolean(),
+});
+export type ClientsImportPlanSummary = z.infer<
+  typeof clientsImportPlanSummarySchema
+>;
+
+/** Dry-run / apply preview for any workbook kind. */
 export const importPlanSummarySchema = z.discriminatedUnion("workbook_kind", [
   atlasImportPlanSummarySchema,
   ratesImportPlanSummarySchema,
+  clientsImportPlanSummarySchema,
 ]);
 export type ImportPlanSummary = z.infer<typeof importPlanSummarySchema>;
 

@@ -33,3 +33,18 @@ export async function requireApiPermission(permission: string) {
 
   return session;
 }
+
+/** Require any one of the given permission slugs. */
+export async function requireApiAnyPermission(...permissions: string[]) {
+  const session = await requireApiSessionWithPermissions();
+
+  if (!permissions.some((permission) => hasPermission(session.permissions, permission))) {
+    throw new AppError({
+      userMessage: commonMessages.error.forbidden,
+      code: "auth.forbidden",
+      status: 403,
+    });
+  }
+
+  return session;
+}

@@ -46,7 +46,7 @@ export async function findClientTierById(
   return (data as ClientTier | null) ?? null;
 }
 
-/** Find tier by stable slug (standard | vip | vvip | …). */
+/** Find tier by stable slug (regular | vip | vvip | …). */
 export async function findClientTierBySlug(
   slug: string,
 ): Promise<ClientTier | null> {

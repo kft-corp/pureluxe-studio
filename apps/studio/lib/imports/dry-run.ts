@@ -1,6 +1,7 @@
 import {
   downloadImportWorkbook,
   dryRunAtlasImport,
+  dryRunClientsImport,
   dryRunRatesImport,
   type ImportBatch,
 } from "@pureluxe/db";
@@ -10,6 +11,7 @@ import {
   type ImportPlanSummary,
 } from "@pureluxe/shared";
 
+import { assertImportWritePermission } from "./import-permissions";
 import { requireImportBatch } from "./require-batch";
 
 export type DryRunImportResult = {
@@ -17,12 +19,13 @@ export type DryRunImportResult = {
   plan: ImportPlanSummary;
 };
 
-/** Run Atlas or Rates dry-run; persist counts on the batch. */
+/** Run Atlas, Rates, or Clients dry-run; persist counts on the batch. */
 export async function dryRunImportBatch(
   batchId: string,
-  actor: { memberId: string },
+  actor: { memberId: string; permissions?: string[] },
 ): Promise<DryRunImportResult> {
   const batch = await requireImportBatch(batchId);
+  assertImportWritePermission(actor.permissions, batch.workbook_kind);
 
   let buffer: Uint8Array;
   try {
@@ -39,6 +42,17 @@ export async function dryRunImportBatch(
   try {
     if (batch.workbook_kind === "rates") {
       const { plan, batch_id } = await dryRunRatesImport({
+        buffer,
+        source_path: batch.source_path,
+        started_by_id: actor.memberId,
+        batch_id: batch.id,
+      });
+      const updated = await requireImportBatch(batch_id);
+      return { batch: updated, plan };
+    }
+
+    if (batch.workbook_kind === "clients") {
+      const { plan, batch_id } = await dryRunClientsImport({
         buffer,
         source_path: batch.source_path,
         started_by_id: actor.memberId,

@@ -95,7 +95,7 @@ export const apiRoutes = {
     byId: (batchId: string) => `/api/imports/${batchId}`,
     dryRun: (batchId: string) => `/api/imports/${batchId}/dry-run`,
     apply: (batchId: string) => `/api/imports/${batchId}/apply`,
-    template: (kind: "atlas_kb" | "rates") =>
+    template: (kind: "atlas_kb" | "rates" | "clients") =>
       `/api/imports/templates/${kind}`,
   },
   hotels: {

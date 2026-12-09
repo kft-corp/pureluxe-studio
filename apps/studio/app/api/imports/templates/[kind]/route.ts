@@ -5,17 +5,22 @@ import {
 } from "@pureluxe/shared";
 
 import { apiFromError } from "@/lib/api";
-import { requireApiPermission } from "@/lib/auth/require-api-permission";
+import { requireApiAnyPermission } from "@/lib/auth/require-api-permission";
 import { readImportWorkbookTemplate } from "@/lib/imports/download-template";
 
 type RouteContext = {
   params: Promise<{ kind: string }>;
 };
 
-/** Download founder Excel templates (Atlas + Rates). */
+/** Download founder Excel templates (Atlas + Rates + Clients). */
 export async function GET(_request: Request, context: RouteContext) {
   try {
-    await requireApiPermission("knowledge.read");
+    await requireApiAnyPermission(
+      "knowledge.read",
+      "knowledge.write",
+      "clients.read",
+      "clients.write",
+    );
     const { kind: rawKind } = await context.params;
     const parsed = importWorkbookKindSchema.safeParse(rawKind);
     if (!parsed.success) {

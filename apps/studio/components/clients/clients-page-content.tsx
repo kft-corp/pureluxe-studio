@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LuListFilter, LuUserPlus } from "react-icons/lu";
+import { LuListFilter, LuUpload, LuUserPlus } from "react-icons/lu";
 
 import {
   ContentSection,
@@ -52,17 +52,30 @@ export function ClientsPageContent({
               />
             </div>
             {canWrite ? (
-              <Link
-                href={pageRoutes.clientNew}
-                className={studioButtonClass(
-                  "primary",
-                  "md",
-                  "w-full shrink-0 sm:w-auto sm:self-end",
-                )}
-              >
-                <LuUserPlus className="h-3.5 w-3.5" aria-hidden />
-                New client
-              </Link>
+              <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:self-end">
+                <Link
+                  href={pageRoutes.clientsImport}
+                  className={studioButtonClass(
+                    "secondary",
+                    "md",
+                    "w-full sm:w-auto",
+                  )}
+                >
+                  <LuUpload className="h-3.5 w-3.5" aria-hidden />
+                  Import
+                </Link>
+                <Link
+                  href={pageRoutes.clientNew}
+                  className={studioButtonClass(
+                    "primary",
+                    "md",
+                    "w-full sm:w-auto",
+                  )}
+                >
+                  <LuUserPlus className="h-3.5 w-3.5" aria-hidden />
+                  New client
+                </Link>
+              </div>
             ) : null}
           </div>
 

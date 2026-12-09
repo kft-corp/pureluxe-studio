@@ -1,19 +1,31 @@
 import { importBatchIdSchema, importMessages } from "@pureluxe/shared";
 
-import { apiSuccess } from "@/lib/api";
-import { apiRoute, noStore } from "@/lib/api/route-handler";
+import { apiFromError, apiSuccess } from "@/lib/api";
+import { noStore } from "@/lib/api/route-handler";
+import { requireApiAnyPermission } from "@/lib/auth/require-api-permission";
 import { applyImportBatch } from "@/lib/imports";
 
-/** Apply Hotels upserts from the stored workbook (idempotent on external_key). */
-export const POST = apiRoute<{ id: string }>(
-  "knowledge.write",
-  async ({ params, session }) => {
-    const batchId = importBatchIdSchema.parse(params.id);
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+/** Apply upserts from the stored workbook. */
+export async function POST(_request: Request, context: RouteContext) {
+  try {
+    const session = await requireApiAnyPermission(
+      "knowledge.write",
+      "clients.write",
+    );
+    const { id } = await context.params;
+    const batchId = importBatchIdSchema.parse(id);
     const data = await applyImportBatch(batchId, {
       memberId: session.memberId,
+      permissions: session.permissions,
     });
     return noStore(
       apiSuccess(data, { message: importMessages.success.applyComplete }),
     );
-  },
-);
+  } catch (cause) {
+    return apiFromError(cause);
+  }
+}

@@ -13,7 +13,11 @@ export default async function ImportsPage() {
 
   return (
     <ShellModulePage module="knowledge" {...pageCopy.imports}>
-      <ImportsPageContent initialBatches={batches} canWrite={canWrite} />
+      <ImportsPageContent
+        initialBatches={batches}
+        canWrite={canWrite}
+        templateKinds={["atlas_kb", "rates", "clients"]}
+      />
     </ShellModulePage>
   );
 }

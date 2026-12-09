@@ -185,15 +185,18 @@ export function sheetHasHeaders(
 }
 
 /**
- * Infer Atlas vs Rates from sheet names (two founder files).
- * Rates wins when Contracts / Supplier_Codes present; else Hotels → Atlas.
+ * Infer Atlas / Rates / Clients from sheet names.
+ * Clients: Families + Clients tabs. Rates: Contracts/etc. Else Hotels → Atlas.
  */
 export function detectImportWorkbookKind(
   workbook: ParsedWorkbook,
-): "atlas_kb" | "rates" {
+): "atlas_kb" | "rates" | "clients" {
   const names = new Set(
     workbook.sheets.map((sheet) => sheet.name.trim().toLowerCase()),
   );
+  if (names.has("families") && names.has("clients")) {
+    return "clients";
+  }
   if (
     names.has("contracts") ||
     names.has("supplier_codes") ||

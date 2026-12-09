@@ -16,23 +16,29 @@ import {
   type ImportWorkbookKind,
 } from "@pureluxe/shared";
 
+import { assertImportWritePermission } from "./import-permissions";
+
 function looksLikeXlsx(fileName: string): boolean {
   return fileName.trim().toLowerCase().endsWith(".xlsx");
 }
 
 function tabNameForKind(kind: ImportWorkbookKind): string {
-  return kind === "rates"
-    ? "Contracts, Rates, Extras_And_Terms, Rate_Perks, Supplier_Codes"
-    : "Hotels, Cities, Airports, Country_Facts, Season_Windows, Visa_Rules, Destination_Facts, Audience_Notes, Rooms, Contacts, Media, Stay_Info, Consortia, Partner_Perks, Amenities, Nearby_POIs, Property_Reports, Feedback, Itineraries, Experiences";
+  if (kind === "rates") {
+    return "Contracts, Rates, Extras_And_Terms, Rate_Perks, Supplier_Codes";
+  }
+  if (kind === "clients") {
+    return "Families, Clients";
+  }
+  return "Hotels, Cities, Airports, Country_Facts, Season_Windows, Visa_Rules, Destination_Facts, Audience_Notes, Rooms, Contacts, Media, Stay_Info, Consortia, Partner_Perks, Amenities, Nearby_POIs, Property_Reports, Feedback, Itineraries, Experiences";
 }
 
 /**
  * Accept multipart workbook upload, store in import-workbooks, create batch.
- * Workbook kind is detected from sheet names (Atlas vs Rates).
+ * Workbook kind is detected from sheet names (Atlas / Rates / Clients).
  */
 export async function uploadImportWorkbookRequest(
   formData: FormData,
-  actor: { memberId: string },
+  actor: { memberId: string; permissions?: string[] },
 ): Promise<{ batch: ImportBatch }> {
   const fileEntry = formData.get("file");
   if (!(fileEntry instanceof File)) {
@@ -99,6 +105,8 @@ export async function uploadImportWorkbookRequest(
       cause,
     });
   }
+
+  assertImportWritePermission(actor.permissions, workbookKind);
 
   try {
     await uploadImportWorkbook(sourcePath, bytes, mime);

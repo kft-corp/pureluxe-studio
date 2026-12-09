@@ -646,21 +646,42 @@ export async function searchFamilies(
   });
 }
 
-/** Create a household row. */
-export async function insertFamily(input: {
+const FAMILY_COLUMNS =
+  "id, name, notes, agency_family_code, category, created_by_id, created_at, updated_at";
+
+export type InsertFamilyInput = {
   name: string;
   created_by_id: string | null;
-}): Promise<{ id: string; name: string }> {
+  notes?: string | null;
+  agency_family_code?: string | null;
+  /** Lists family_category: Regular | VIP | VVIP | Corporate | Other. */
+  category?: string | null;
+};
+
+/** Create a household row (workbook-aligned fields optional). */
+export async function insertFamily(
+  input: InsertFamilyInput,
+): Promise<{
+  id: string;
+  name: string;
+  notes: string | null;
+  agency_family_code: string | null;
+  category: string | null;
+}> {
   const supabase = getServiceClient();
+  const agencyCode = input.agency_family_code?.trim().toUpperCase() || null;
 
   const { data, error } = await runSupabaseQuery(() =>
     supabase
       .from("families")
       .insert({
         name: input.name,
+        notes: input.notes ?? null,
+        agency_family_code: agencyCode,
+        category: input.category ?? null,
         created_by_id: input.created_by_id,
       })
-      .select("id, name")
+      .select(FAMILY_COLUMNS)
       .single(),
   );
 
@@ -668,7 +689,50 @@ export async function insertFamily(input: {
     throw dbQueryError(error);
   }
 
-  return data as { id: string; name: string };
+  return data as {
+    id: string;
+    name: string;
+    notes: string | null;
+    agency_family_code: string | null;
+    category: string | null;
+  };
+}
+
+/** Lookup by desk workbook family_id (KFTF000001). */
+export async function findFamilyByAgencyFamilyCode(
+  agencyFamilyCode: string,
+): Promise<{
+  id: string;
+  name: string;
+  notes: string | null;
+  agency_family_code: string | null;
+  category: string | null;
+} | null> {
+  const code = agencyFamilyCode.trim().toUpperCase();
+  if (!code) return null;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("families")
+      .select(FAMILY_COLUMNS)
+      .eq("agency_family_code", code)
+      .maybeSingle(),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  return (
+    (data as {
+      id: string;
+      name: string;
+      notes: string | null;
+      agency_family_code: string | null;
+      category: string | null;
+    } | null) ?? null
+  );
 }
 
 /** Rename a household. */
@@ -683,6 +747,41 @@ export async function updateFamilyName(
     supabase
       .from("families")
       .update({ name, updated_at: now })
+      .eq("id", familyId),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+}
+
+/** Patch household fields used by workbook import / Studio. */
+export async function updateFamily(
+  familyId: string,
+  patch: {
+    name?: string;
+    notes?: string | null;
+    agency_family_code?: string | null;
+    category?: string | null;
+  },
+): Promise<void> {
+  const supabase = getServiceClient();
+  const now = new Date().toISOString();
+  const agencyCode =
+    patch.agency_family_code === undefined
+      ? undefined
+      : patch.agency_family_code?.trim().toUpperCase() || null;
+
+  const { error } = await runSupabaseQuery(() =>
+    supabase
+      .from("families")
+      .update({
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+        ...(agencyCode !== undefined ? { agency_family_code: agencyCode } : {}),
+        ...(patch.category !== undefined ? { category: patch.category } : {}),
+        updated_at: now,
+      })
       .eq("id", familyId),
   );
 

@@ -32,6 +32,7 @@ export type {
   ClientSource,
   ClientTier,
   ClientTierSummary,
+  Family,
   FamilyMemberRole,
   FamilyMembership,
   GuestUser,

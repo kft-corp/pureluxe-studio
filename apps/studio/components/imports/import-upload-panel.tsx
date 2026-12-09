@@ -1,8 +1,11 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { Fragment, useId, useRef } from "react";
 
-import { importMessages } from "@pureluxe/shared";
+import {
+  importMessages,
+  type ImportWorkbookKind,
+} from "@pureluxe/shared";
 
 import { PageToolbar, studioButtonClass } from "@/components/ui";
 import { apiRoutes } from "@/lib/routes";
@@ -15,10 +18,18 @@ type ImportUploadPanelProps = {
   phaseLabel: string | null;
   onFileChange: (file: File | null) => void;
   onUploadAndDryRun: () => void;
+  /** Which template download links to show (default: Atlas + Rates). */
+  templateKinds?: ImportWorkbookKind[];
 };
 
 const templateLinkClass =
   "text-sm font-medium text-ink-muted underline-offset-2 transition hover:text-ink hover:underline";
+
+const TEMPLATE_LABEL: Record<ImportWorkbookKind, string> = {
+  atlas_kb: importMessages.ui.downloadAtlas,
+  rates: importMessages.ui.downloadRates,
+  clients: importMessages.ui.downloadClients,
+};
 
 export function ImportUploadPanel({
   file,
@@ -27,6 +38,7 @@ export function ImportUploadPanel({
   phaseLabel,
   onFileChange,
   onUploadAndDryRun,
+  templateKinds = ["atlas_kb", "rates"],
 }: ImportUploadPanelProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -84,21 +96,21 @@ export function ImportUploadPanel({
             {importMessages.ui.templatesHelp}
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <a
-              href={apiRoutes.imports.template("atlas_kb")}
-              className={templateLinkClass}
-            >
-              {importMessages.ui.downloadAtlas}
-            </a>
-            <span className="text-ink-faint" aria-hidden>
-              ·
-            </span>
-            <a
-              href={apiRoutes.imports.template("rates")}
-              className={templateLinkClass}
-            >
-              {importMessages.ui.downloadRates}
-            </a>
+            {templateKinds.map((kind, index) => (
+              <Fragment key={kind}>
+                {index > 0 ? (
+                  <span className="text-ink-faint" aria-hidden>
+                    ·
+                  </span>
+                ) : null}
+                <a
+                  href={apiRoutes.imports.template(kind)}
+                  className={templateLinkClass}
+                >
+                  {TEMPLATE_LABEL[kind]}
+                </a>
+              </Fragment>
+            ))}
           </div>
         </div>
       </div>

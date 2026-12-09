@@ -113,8 +113,8 @@ export async function getClientProfile(
       }
     : {
         id: client.tier_id,
-        slug: "standard",
-        label: "Standard",
+        slug: "regular",
+        label: "Regular",
         rank: 1,
       };
 

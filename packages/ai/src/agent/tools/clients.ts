@@ -75,7 +75,7 @@ export const clientListTool = defineDeskTool({
   ].join(" "),
   schema: z
     .object({
-      tier: z.enum(["standard", "vip", "vvip"]).optional().describe("Only this tier. Omit for every tier."),
+      tier: z.enum(["regular", "vip", "vvip"]).optional().describe("Only this tier. Omit for every tier."),
       review_status: z.enum(["pending", "approved"]).optional().describe("pending = new clients waiting for review."),
       added_from: isoDate.optional().describe("Added on or after this day, YYYY-MM-DD. Work it out from today."),
       added_to: isoDate.optional().describe("Added on or before this day, YYYY-MM-DD."),

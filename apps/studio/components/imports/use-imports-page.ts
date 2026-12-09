@@ -23,9 +23,15 @@ import { pageRoutes } from "@/lib/routes";
 type UseImportsPageArgs = {
   initialBatches: ImportBatch[];
   canWrite: boolean;
+  /** Override post-apply navigation (default: import batch detail). */
+  afterApplyHref?: string | ((batchId: string) => string);
 };
 
-export function useImportsPage({ initialBatches, canWrite }: UseImportsPageArgs) {
+export function useImportsPage({
+  initialBatches,
+  canWrite,
+  afterApplyHref,
+}: UseImportsPageArgs) {
   const router = useRouter();
   const [batches, setBatches] = useState(initialBatches);
   const [file, setFile] = useState<File | null>(null);
@@ -86,7 +92,11 @@ export function useImportsPage({ initialBatches, canWrite }: UseImportsPageArgs)
       setActiveBatchId(result.batch.id);
       await refreshBatches();
       showSuccessToast(importMessages.success.applyComplete);
-      router.push(pageRoutes.importBatch(result.batch.id));
+      const nextHref =
+        typeof afterApplyHref === "function"
+          ? afterApplyHref(result.batch.id)
+          : afterApplyHref ?? pageRoutes.importBatch(result.batch.id);
+      router.push(nextHref);
     } catch (error) {
       showApiError(error);
     } finally {

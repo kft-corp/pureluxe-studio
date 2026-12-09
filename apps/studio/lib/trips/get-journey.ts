@@ -218,7 +218,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     title: trip.title?.trim() || clientName || "Untitled trip",
     clientId: trip.primary_client_id,
     clientName,
-    tierSlug: tier?.slug ?? "standard",
+    tierSlug: tier?.slug ?? "regular",
     ownerName: trip.relationship_owner_id
       ? (owners.get(trip.relationship_owner_id) ?? null)
       : null,

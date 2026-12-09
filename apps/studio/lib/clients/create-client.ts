@@ -21,7 +21,7 @@ export type CreateClientResult = {
   relationship_owner: { id: string; name: string } | null;
 };
 
-/** Studio New client — pending until manually approved; default tier = Standard. */
+/** Studio New client — pending until manually approved; default tier = Regular. */
 export async function createClient(
   input: CreateClientInput,
   actor: { memberId: string },

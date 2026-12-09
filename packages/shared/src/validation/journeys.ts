@@ -19,7 +19,7 @@ export const JOURNEY_STAGE_FILTERS = [
   "cancelled",
 ] as const;
 
-export const JOURNEY_CLIENT_FILTERS = ["any", "vip", "standard"] as const;
+export const JOURNEY_CLIENT_FILTERS = ["any", "vip", "regular"] as const;
 export const JOURNEY_PRICE_FILTERS = ["any", "locked", "open"] as const;
 export const JOURNEY_QUOTE_FILTERS = ["any", "stale", "current"] as const;
 /** Offline payment tracking on the trip (record-only). */
