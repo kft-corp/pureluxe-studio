@@ -101,6 +101,7 @@ export type RateCompareRoom = {
 export type RateCompareHotelStatus =
   | "ok"
   | "no_rates"
+  | "not_on_sabre"
   | "not_in_pureluxe"
   | "several_matches"
   | "offline"
@@ -174,6 +175,7 @@ export type RateCompareHotel = {
     | "restricted"
     | "negotiated_empty"
     | "preferred_no_rates"
+    | "not_on_sabre"
     | "other"
     | null;
   /**

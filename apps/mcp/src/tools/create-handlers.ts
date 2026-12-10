@@ -404,9 +404,10 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     },
 
     searchRates: async (input) => {
+      const tripId = options.tripId?.trim() || null;
       const result = await searchRatesForHotels(
         {
-          tripId: requireTripId(options.tripId),
+          tripId,
           destination: input.destination,
           hotels: input.hotels,
           checkIn: input.checkIn,
@@ -418,10 +419,22 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           childAges: input.childAges,
           roomOccupancies: input.roomOccupancies,
           hotelCodes: input.hotelCodes,
+          currency: input.currency,
+          ratePrograms: input.ratePrograms,
+          includeNegotiated: input.includeNegotiated,
+          compact: input.compact,
+          refundableOnly: input.refundableOnly,
           includeOptions: true,
         },
         actor,
       );
+      if (!tripId) {
+        return {
+          ...result,
+          client_selected: false,
+          client_context: null,
+        };
+      }
       const brief = await leadBrief(await loadDetail());
       const planning = clientPlanningContext(brief);
       return {

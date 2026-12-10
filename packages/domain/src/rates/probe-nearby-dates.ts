@@ -98,7 +98,7 @@ export function formatNearbyDatesHint(options: NearbyDateOption[]): string {
  * Optimized: ±1 in parallel first; ±2 only if needed; max 2 suggestions.
  */
 export async function probeNearbyDateAvailability(input: {
-  tripId: string;
+  tripId?: string | null;
   destination: string;
   hotel: string;
   propertyId: string | null;
@@ -141,7 +141,7 @@ export async function probeNearbyDateAvailability(input: {
         try {
           const result = await withTimeout(
             searchRatesForLeg({
-              trip_id: input.tripId,
+              ...(input.tripId ? { trip_id: input.tripId } : {}),
               destination_text: input.destination,
               property_id: input.propertyId,
               ...(input.hotelCode

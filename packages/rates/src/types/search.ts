@@ -53,6 +53,10 @@ export type SearchRatesRequest = {
    */
   client_market_codes?: string[];
   currency?: string;
+  /** Optional programme labels to filter gds_negotiated (e.g. ["Four Seasons", "Serandipians"]). */
+  rate_programs?: string[];
+  /** When false, skip gds_negotiated and return public/contracted rates only. Default true. */
+  include_negotiated?: boolean;
   channel?: RateSearchChannel;
   /** Team member running the search (Studio). */
   requested_by_id?: string | null;

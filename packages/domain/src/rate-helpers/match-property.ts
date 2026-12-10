@@ -41,6 +41,19 @@ const STOP = new Set([
   "room",
 ]);
 
+const NAME_FILLER = new Set([
+  "the",
+  "hotel",
+  "hotels",
+  "resort",
+  "resorts",
+  "at",
+  "in",
+  "by",
+  "of",
+  "and",
+]);
+
 function normalizeName(value: string): string {
   return value
     .toLowerCase()
@@ -48,12 +61,53 @@ function normalizeName(value: string): string {
     .trim();
 }
 
-/** True when two hotel labels are the same stay, allowing a longer official name. */
+function significantTokens(value: string): string[] {
+  return normalizeName(value)
+    .split(" ")
+    .filter((token) => token.length > 0 && !NAME_FILLER.has(token));
+}
+
+/** True when two hotel labels are the same stay, allowing filler words / dashes (e.g. "Four Seasons — London at Park Lane"). */
 export function namesLooselyMatch(left: string, right: string): boolean {
   const a = normalizeName(left);
   const b = normalizeName(right);
   if (!a || !b) return false;
-  return a === b || a.includes(b) || b.includes(a);
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+
+  const tokensA = significantTokens(left);
+  const tokensB = significantTokens(right);
+  if (tokensA.length < 2 || tokensB.length < 2) return false;
+
+  const setA = new Set(tokensA);
+  const setB = new Set(tokensB);
+  const aInB = tokensA.every((t) => setB.has(t));
+  const bInA = tokensB.every((t) => setA.has(t));
+  return aInB || bInA;
+}
+
+function matchesDestination(
+  fields: {
+    name?: string | null;
+    city?: string | null;
+    destination?: string | null;
+    country?: string | null;
+  },
+  destination: string,
+): boolean {
+  const destParts = destination
+    .split(",")
+    .map((part) => normalizeName(part))
+    .filter((part) => part.length >= 2);
+  if (destParts.length === 0) return true;
+
+  const haystack = normalizeName(
+    [fields.city, fields.destination, fields.country, fields.name]
+      .filter(Boolean)
+      .join(" "),
+  );
+  if (!haystack) return false;
+
+  return destParts.some((part) => haystack.includes(part));
 }
 
 function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
@@ -80,8 +134,12 @@ function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
       property: contained[0],
     };
   }
-  if (rows.length === 1) {
-    return { status: "linked", names: [rows[0].name], property: rows[0] };
+  if (contained.length > 1) {
+    return {
+      status: "several",
+      names: contained.slice(0, 5).map((row) => row.name),
+      property: null,
+    };
   }
 
   return {
@@ -97,14 +155,24 @@ function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
  */
 export async function matchPropertyByName(
   name: string,
+  options?: { destination?: string | null },
 ): Promise<PropertyNameMatch> {
   const trimmed = name.trim();
+  const destination = options?.destination?.trim() || null;
   if (trimmed.length < 2) {
     return { status: "none", names: [], property: null };
   }
 
   try {
-    const ranked = await searchPropertiesRanked({ query: trimmed, limit: 5 });
+    const rankedRaw = await searchPropertiesRanked({
+      query: trimmed,
+      destination,
+      limit: 8,
+    });
+    const ranked = destination
+      ? rankedRaw.filter((hit) => matchesDestination(hit, destination))
+      : rankedRaw;
+
     if (ranked.length > 0) {
       const top = ranked[0]!;
       const second = ranked[1];
@@ -122,7 +190,10 @@ export async function matchPropertyByName(
       if (top.score >= UNSURE_SCORE) {
         return {
           status: "several",
-          names: ranked.filter((h) => h.score >= UNSURE_SCORE).map((h) => h.name),
+          names: ranked
+            .filter((h) => h.score >= UNSURE_SCORE)
+            .slice(0, 5)
+            .map((h) => h.name),
           property: null,
         };
       }
@@ -131,7 +202,10 @@ export async function matchPropertyByName(
     // Fall back to ilike search when the ranked RPC is not available yet.
   }
 
-  const direct = await searchActivePropertiesByName(trimmed);
+  const directRaw = await searchActivePropertiesByName(trimmed);
+  const direct = destination
+    ? directRaw.filter((row) => matchesDestination(row, destination))
+    : directRaw;
   const picked = pickMatch(trimmed, direct);
   if (picked.status !== "none") return picked;
 
@@ -144,5 +218,9 @@ export async function matchPropertyByName(
     return { status: "none", names: [], property: null };
   }
 
-  return pickMatch(trimmed, await searchActivePropertiesByName(token));
+  const tokenRowsRaw = await searchActivePropertiesByName(token);
+  const tokenRows = destination
+    ? tokenRowsRaw.filter((row) => matchesDestination(row, destination))
+    : tokenRowsRaw;
+  return pickMatch(trimmed, tokenRows);
 }

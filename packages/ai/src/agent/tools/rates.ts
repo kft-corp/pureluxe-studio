@@ -178,6 +178,39 @@ export const ratesSearchTool = defineAgentTool({
         .describe(
           "Sabre hotel codes keyed by hotel name from hotel_find open_gds rows (sabre_hotel_code). Required to price Open picks; omit for contracted PureLuxe hotels.",
         ),
+      currency: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z]{3}$/, "Use a 3-letter ISO currency code (e.g. GBP, JPY, USD, EUR).")
+        .optional()
+        .describe(
+          "Optional 3-letter ISO currency override (e.g. GBP, JPY, USD, EUR). Omit to use the hotel's native currency automatically.",
+        ),
+      rate_programs: z
+        .array(z.string().trim().min(1).max(80))
+        .max(20)
+        .optional()
+        .describe(
+          "Optional partner/programme labels to filter negotiated rates (e.g. [\"Four Seasons\", \"Mandarin Oriental\", \"Serandipians\"]). Omit to include all active programmes.",
+        ),
+      include_negotiated: z
+        .boolean()
+        .optional()
+        .describe(
+          "Include partner/negotiated programme rates alongside public rates (default true). Set false for public rates only.",
+        ),
+      compact: z
+        .boolean()
+        .optional()
+        .describe(
+          "Compact mode (default true): returns the lowest refundable rate per room category (capped at 20 rooms/hotel) to keep responses readable. Set false only when full multi-rate detail is requested.",
+        ),
+      refundable_only: z
+        .boolean()
+        .optional()
+        .describe(
+          "Filter to refundable rates only (defaults to true in compact mode, false in full mode).",
+        ),
     })
     .strict(),
   risk: "read",
@@ -278,6 +311,14 @@ export const ratesSearchTool = defineAgentTool({
       roomOccupancies,
       hotelCodes:
         hotelCodes && Object.keys(hotelCodes).length > 0 ? hotelCodes : undefined,
+      currency: input.currency ? input.currency.trim().toUpperCase() : undefined,
+      ratePrograms:
+        input.rate_programs && input.rate_programs.length > 0
+          ? input.rate_programs
+          : undefined,
+      includeNegotiated: input.include_negotiated,
+      compact: input.compact,
+      refundableOnly: input.refundable_only,
     });
   },
 });

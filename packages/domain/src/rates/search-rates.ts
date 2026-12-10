@@ -48,7 +48,9 @@ export async function searchTripRates(
     const stay = await loadTripStay(input.trip_id);
     const hotel = stay?.property_name?.trim();
     if (hotel) {
-      const match = await matchPropertyByName(hotel);
+      const match = await matchPropertyByName(hotel, {
+        destination: input.destination_text,
+      });
       if (match.status === "linked" && match.property) {
         propertyId = match.property.id;
         if (stay?.leg_id) {

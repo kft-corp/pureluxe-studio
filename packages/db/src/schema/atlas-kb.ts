@@ -81,6 +81,8 @@ export type KbCountry = {
   name: string;
   /** ISO 3166-1 alpha-2 (JP, IN). */
   country_code: string;
+  /** Default native ISO 4217 currency code (e.g. GBP, JPY, EUR). */
+  currency_code?: string | null;
   active: boolean;
   created_at: string;
   updated_at: string;

@@ -29,7 +29,9 @@ export async function searchHotelRatesByCode(
     throw new Error("At least one Sabre hotel code is required");
   }
 
-  const codeContext = input.codeContext?.trim() || config.codeContext;
+  const defaultCodeContext = input.codeContext?.trim() || config.codeContext;
+  const resolveCodeContext = (code: string) =>
+    input.codeContext?.trim() || (/^\d{1,6}$/.test(code) ? "SABRE" : defaultCodeContext);
   const pageSize = Math.min(
     Math.max(input.pageSize ?? codes.length, 1),
     10,
@@ -47,7 +49,7 @@ export async function searchHotelRatesByCode(
         HotelRefs: {
           HotelRef: codes.map((HotelCode) => ({
             HotelCode,
-            CodeContext: codeContext,
+            CodeContext: resolveCodeContext(HotelCode),
           })),
         },
         RateInfoRef: buildRateInfoRef(input, { includeBestOnly: true }),

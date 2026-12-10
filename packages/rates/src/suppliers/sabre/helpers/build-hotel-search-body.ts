@@ -46,10 +46,12 @@ export function buildHotelSearchBody(
   const maxResults = Math.min(Math.max(input.maxResults ?? 5, 1), 10);
   const radius = input.radius && input.radius > 0 ? input.radius : 20;
   const uom = input.uom === "KM" ? "KM" : "MI";
-  const minRating = (input.minSabreRating ?? "4").trim() || "4";
-  const minRatingFormatted = minRating.includes(".")
-    ? minRating
-    : `${minRating}.0`;
+  const minRatingRaw = (input.minSabreRating ?? "4").trim() || "4";
+  const minRatingNum = Number(minRatingRaw);
+  const includeSabreRating = Number.isFinite(minRatingNum) && minRatingNum >= 0.5;
+  const minRatingFormatted = minRatingRaw.includes(".")
+    ? minRatingRaw
+    : `${minRatingRaw}.0`;
 
   const sortBy =
     input.sortBy ??
@@ -89,9 +91,10 @@ export function buildHotelSearchBody(
     };
   }
 
-  const hotelPref: Record<string, unknown> = {
-    SabreRating: { Min: minRatingFormatted, Max: "5.0" },
-  };
+  const hotelPref: Record<string, unknown> = {};
+  if (includeSabreRating) {
+    hotelPref.SabreRating = { Min: minRatingFormatted, Max: "5.0" };
+  }
 
   const hotelName = normalizeHotelNameFilter(input.hotelName);
   if (hotelName) {
@@ -107,7 +110,7 @@ export function buildHotelSearchBody(
         SortBy: sortBy,
         SortOrder: sortOrder,
         GeoSearch: { GeoRef: geoRef },
-        HotelPref: hotelPref,
+        ...(Object.keys(hotelPref).length > 0 ? { HotelPref: hotelPref } : {}),
       },
     },
   };

@@ -3,7 +3,22 @@ import { z } from "zod";
 /** Connector health and access tools. Empty objects stay strict so hosts cannot smuggle fields. */
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 
-export const mcpPingInputSchema = z.object({}).strict();
+export const mcpPingInputSchema = z
+  .object({
+    check_services: z
+      .boolean()
+      .optional()
+      .describe(
+        "When true, runs live health checks for Studio database and Sabre GDS.",
+      ),
+    check_sabre: z
+      .boolean()
+      .optional()
+      .describe(
+        "Alias for check_services — verifies live Sabre GDS connectivity.",
+      ),
+  })
+  .strict();
 export const mcpListMyAccessInputSchema = z.object({}).strict();
 export const mcpConnectorMetricsInputSchema = z
   .object({
@@ -12,12 +27,29 @@ export const mcpConnectorMetricsInputSchema = z
   })
   .strict();
 
+const mcpServiceHealthSchema = z
+  .object({
+    ok: z.boolean(),
+    configured: z.boolean().optional(),
+    latency_ms: z.number().int().min(0),
+    message: z.string().min(1),
+  })
+  .strict();
+
 export const mcpPingResultSchema = z
   .object({
     ok: z.literal(true),
     service: z.literal("mcp"),
     door: z.literal("team_mcp"),
+    status: z.enum(["ready", "degraded", "error"]).optional(),
     message: z.string().min(1),
+    services: z
+      .object({
+        database: mcpServiceHealthSchema,
+        sabre: mcpServiceHealthSchema,
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

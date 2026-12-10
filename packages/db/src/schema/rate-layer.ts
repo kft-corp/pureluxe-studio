@@ -206,6 +206,10 @@ export type Property = {
   general_phone: string | null;
   /** Preferred-partner badge (026). */
   preferred_partner: boolean;
+  /** Sabre connectivity status (047): unchecked | mapped | not_on_sabre. */
+  sabre_status?: PropertySabreStatus;
+  /** When Sabre connectivity was last verified (047). */
+  sabre_checked_at?: string | null;
   /**
    * Stable Excel upsert key (024). Prefer identical string to linked
    * kb_entities.external_key.
@@ -215,6 +219,8 @@ export type Property = {
   created_at: string;
   updated_at: string;
 };
+
+export type PropertySabreStatus = "unchecked" | "mapped" | "not_on_sabre";
 
 /** One row from search_properties() (024 returns luxury_band). */
 export type PropertySearchHit = {

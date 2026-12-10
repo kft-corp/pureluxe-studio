@@ -1163,3 +1163,93 @@ export async function upsertKbDestinationAudienceNote(
 
   return data as KbDestinationAudienceNote;
 }
+
+function normalizeIsoCurrency(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+/**
+ * Resolve native ISO 4217 currency code for a destination string
+ * (city name, country name, or "City, Country") via kb_countries / kb_cities.
+ * Returns null if not found or if currency_code is unset.
+ */
+export async function findCurrencyForDestination(
+  destination: string,
+): Promise<string | null> {
+  const raw = destination.trim();
+  if (!raw) return null;
+
+  const parts = Array.from(
+    new Set([
+      raw,
+      ...raw
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part.length >= 2),
+    ]),
+  );
+
+  const supabase = getServiceClient();
+
+  // 1. Check country match (by name or 2-letter ISO code).
+  for (const candidate of parts) {
+    const isIso2 = /^[A-Za-z]{2}$/.test(candidate);
+    const { data, error } = await runSupabaseQuery(() =>
+      isIso2
+        ? supabase
+            .from("kb_countries")
+            .select("currency_code")
+            .eq("active", true)
+            .eq("country_code", candidate.toUpperCase())
+            .maybeSingle()
+        : supabase
+            .from("kb_countries")
+            .select("currency_code")
+            .eq("active", true)
+            .ilike("name", candidate)
+            .maybeSingle(),
+    );
+    if (error) {
+      // Never block rate search if migration 046 hasn't been applied yet.
+      return null;
+    }
+    const currency = normalizeIsoCurrency(
+      (data as { currency_code?: unknown } | null)?.currency_code,
+    );
+    if (currency) return currency;
+  }
+
+  // 2. Check city match -> country currency_code.
+  for (const candidate of parts) {
+    const { data: cityRows, error: cityError } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_cities")
+        .select("country_id")
+        .eq("active", true)
+        .ilike("name", candidate)
+        .limit(1),
+    );
+    if (cityError) return null;
+    const countryId = (cityRows?.[0] as { country_id?: string | null } | undefined)
+      ?.country_id;
+    if (!countryId) continue;
+
+    const { data: country, error: countryError } = await runSupabaseQuery(() =>
+      supabase
+        .from("kb_countries")
+        .select("currency_code")
+        .eq("id", countryId)
+        .eq("active", true)
+        .maybeSingle(),
+    );
+    if (countryError) return null;
+    const currency = normalizeIsoCurrency(
+      (country as { currency_code?: unknown } | null)?.currency_code,
+    );
+    if (currency) return currency;
+  }
+
+  return null;
+}

@@ -55,6 +55,11 @@ export type RatesSearchInput = {
   childAges?: number[];
   roomOccupancies?: RatesRoomOccupancy[];
   hotelCodes?: Record<string, string>;
+  currency?: string;
+  ratePrograms?: string[];
+  includeNegotiated?: boolean;
+  compact?: boolean;
+  refundableOnly?: boolean;
 };
 
 export type QuoteOptionRequest = {

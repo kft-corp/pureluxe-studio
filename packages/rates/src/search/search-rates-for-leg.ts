@@ -131,18 +131,38 @@ export async function searchRatesForLeg(
     ? await listActiveWholesalersForProfile(destination.profile.id)
     : [];
 
-  const plan = buildAdapterPlan({
+  const basePlan = buildAdapterPlan({
     routing: resolved,
     setting,
     wholesalers,
   });
 
+  const plan =
+    request.include_negotiated === false
+      ? {
+          ...basePlan,
+          steps: basePlan.steps.filter(
+            (step) => step.source !== "gds_negotiated",
+          ),
+        }
+      : basePlan;
+
   const needsNegotiated = plan.steps.some(
     (step) => step.source === "gds_negotiated" || step.source === "gds_public",
   );
-  const negotiated_rate_codes = needsNegotiated
+  const activeNegotiatedCodes = needsNegotiated
     ? await listActiveNegotiatedRateCodes()
     : [];
+
+  const requestedProgrammes = (request.rate_programs ?? [])
+    .map((label) => label.trim().toLowerCase())
+    .filter(Boolean);
+  const negotiated_rate_codes =
+    requestedProgrammes.length > 0
+      ? activeNegotiatedCodes.filter((row) =>
+          requestedProgrammes.includes(row.label.trim().toLowerCase()),
+        )
+      : activeNegotiatedCodes;
 
   const ran = await runAdapterPlan(plan, {
     request,

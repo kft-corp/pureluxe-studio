@@ -14,6 +14,7 @@
  */
 
 export { ratesError, ratesNotWiredError } from "./errors";
+export { checkSabreHealth, type SabreHealthStatus } from "./suppliers/sabre";
 
 export {
   buildAdapterPlan,

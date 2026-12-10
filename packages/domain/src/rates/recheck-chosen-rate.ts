@@ -405,8 +405,10 @@ async function fallbackReshop(
     row.rate_source_code === "gds_negotiated" ? "gds_negotiated" : "gds_public"
   ) as Extract<RateSourceCode, "gds_public" | "gds_negotiated">;
 
+  const recheckCurrency = row.currency?.trim().toUpperCase() || "USD";
+
   try {
-    // Always re-shop in USD so today's cost matches quote / pending booking currency.
+    // Re-shop in the line item's stored currency so today's cost matches quote / booking currency.
     const response = await searchHotelDetailsByCode({
       hotelCode,
       checkIn,
@@ -414,7 +416,7 @@ async function fallbackReshop(
       adults: stay?.adults ?? 2,
       children: stay?.children ?? 0,
       rooms: stay?.rooms ?? 1,
-      currency: "USD",
+      currency: recheckCurrency,
     });
     const quotes = mapHotelDetailsToQuotes({
       response,
@@ -422,7 +424,7 @@ async function fallbackReshop(
       propertyId: row.property_id,
       checkIn,
       checkOut,
-      currency: "USD",
+      currency: recheckCurrency,
       hotelCode,
     });
     const matched = matchRoomQuote(room, quotes);
@@ -537,7 +539,10 @@ async function recheckComboGds(
   for (let i = 0; i < segments.length; i += 1) {
     const segment = segments[i]!;
     const rateKey = segment.rate_key!;
-    const result = await priceCheckSabreRate({ rateKey, currency: "USD" });
+    const result = await priceCheckSabreRate({
+      rateKey,
+      currency: row.currency?.trim().toUpperCase() || "USD",
+    });
     if (result.status !== "ok") {
       if (result.requiresReshop || result.reason === "rate_gone") {
         const fallback = await fallbackReshop(
@@ -704,7 +709,10 @@ async function recheckOneGds(
     };
   }
 
-  const result = await priceCheckSabreRate({ rateKey, currency: "USD" });
+  const result = await priceCheckSabreRate({
+    rateKey,
+    currency: row.currency?.trim().toUpperCase() || "USD",
+  });
   if (result.status !== "ok") {
     if (result.requiresReshop || result.reason === "rate_gone") {
       const fallback = await fallbackReshop(

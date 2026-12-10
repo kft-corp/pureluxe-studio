@@ -29,7 +29,9 @@ export async function searchHotelDetailsByCode(
     throw new Error("A Sabre hotel code is required");
   }
 
-  const codeContext = input.codeContext?.trim() || config.codeContext;
+  const codeContext =
+    input.codeContext?.trim() ||
+    (/^\d{1,6}$/.test(hotelCode) ? "SABRE" : config.codeContext);
 
   // Details does not use BestOnly — full room/rate set for the property.
   const rateInfoRef = buildRateInfoRef(input, { includeBestOnly: false });

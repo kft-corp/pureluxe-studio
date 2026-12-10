@@ -51,6 +51,7 @@ export type {
   NegotiatedRateCode,
   HotelPriceTier,
   Property,
+  PropertySabreStatus,
   PropertyPriceBand,
   PropertySearchHit,
   PropertyContract,

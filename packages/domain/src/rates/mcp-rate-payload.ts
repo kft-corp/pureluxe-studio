@@ -531,23 +531,96 @@ export function hotelFactsFromRateOptions(
   };
 }
 
+export const MAX_COMPACT_ROOMS_PER_HOTEL = 20;
+
+function toCompactOption(option: TeamRateOption): TeamRateOption {
+  return {
+    ...option,
+    nightly_rates: [],
+    room_amenities: [],
+    extras: [],
+  };
+}
+
 export function packTeamRateHotel(input: {
   hotel: string;
   options: NormalizedRateOption[];
   resultIds: string[];
+  compact?: boolean;
+  refundableOnly?: boolean;
+  maxRooms?: number;
 }): {
   options: TeamRateOption[];
+  allOptions: TeamRateOption[];
   rooms: TeamRateRoomGroup[];
   hotel_facts: TeamRateHotelFacts | null;
+  total_options: number;
+  total_rooms: number;
+  truncated: boolean;
 } {
-  const options = input.options.map((option, index) =>
+  const allOptions = input.options.map((option, index) =>
     teamRateOptionFromNormalized(option, input.resultIds[index] ?? null),
   );
-  const rooms = groupTeamRateRooms(options);
+
+  const isCompact = input.compact === true;
+  const refundableOnly =
+    input.refundableOnly !== undefined ? input.refundableOnly : isCompact;
+
+  const filtered = refundableOnly
+    ? allOptions.filter((option) => option.refundable === true)
+    : allOptions;
+
+  if (!isCompact) {
+    const rooms = groupTeamRateRooms(filtered);
+    return {
+      options: filtered,
+      allOptions,
+      rooms,
+      hotel_facts: hotelFactsFromRateOptions(input.hotel, input.options),
+      total_options: allOptions.length,
+      total_rooms: rooms.length,
+      truncated: false,
+    };
+  }
+
+  const grouped = groupTeamRateRooms(filtered);
+  const maxRooms = Math.max(1, input.maxRooms ?? MAX_COMPACT_ROOMS_PER_HOTEL);
+  const totalRooms = grouped.length;
+  const truncated = totalRooms > maxRooms;
+
+  const compactRooms: TeamRateRoomGroup[] = grouped
+    .slice(0, maxRooms)
+    .map((group) => {
+      const cheapestRate = group.rates[0];
+      return {
+        ...group,
+        room_amenities: [],
+        rates: cheapestRate ? [cheapestRate] : [],
+        meal_upgrades: [],
+      };
+    });
+
+  // Keep one lowest-cost option per capped room group for flat consumers.
+  const keptRateRefs = new Set(
+    compactRooms
+      .map((group) => group.rates[0]?.rate_ref)
+      .filter((ref): ref is string => Boolean(ref)),
+  );
+  const compactOptions = filtered
+    .filter((option) =>
+      keptRateRefs.size > 0 ? Boolean(option.rate_ref && keptRateRefs.has(option.rate_ref)) : true,
+    )
+    .slice(0, maxRooms)
+    .map(toCompactOption);
+
   return {
-    options,
-    rooms,
+    options: compactOptions,
+    allOptions,
+    rooms: compactRooms,
     hotel_facts: hotelFactsFromRateOptions(input.hotel, input.options),
+    total_options: allOptions.length,
+    total_rooms: totalRooms,
+    truncated,
   };
 }
 

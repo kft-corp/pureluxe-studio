@@ -9,6 +9,7 @@ import {
   PageToolbar,
   studioButtonClass,
 } from "@/components/ui";
+import { CLIENTS_IMPORT_ENABLED } from "@/config/features";
 import { listSectionCopy } from "@/config/page-copy";
 import type { ClientDirectoryData } from "@/lib/api/clients";
 import type { ClientDirectoryFilters } from "@/lib/clients/client-filters";
@@ -53,17 +54,19 @@ export function ClientsPageContent({
             </div>
             {canWrite ? (
               <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:self-end">
-                <Link
-                  href={pageRoutes.clientsImport}
-                  className={studioButtonClass(
-                    "secondary",
-                    "md",
-                    "w-full sm:w-auto",
-                  )}
-                >
-                  <LuUpload className="h-3.5 w-3.5" aria-hidden />
-                  Import
-                </Link>
+                {CLIENTS_IMPORT_ENABLED ? (
+                  <Link
+                    href={pageRoutes.clientsImport}
+                    className={studioButtonClass(
+                      "secondary",
+                      "md",
+                      "w-full sm:w-auto",
+                    )}
+                  >
+                    <LuUpload className="h-3.5 w-3.5" aria-hidden />
+                    Import
+                  </Link>
+                ) : null}
                 <Link
                   href={pageRoutes.clientNew}
                   className={studioButtonClass(

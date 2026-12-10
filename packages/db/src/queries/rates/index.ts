@@ -78,6 +78,8 @@ export {
   findActivePropertyWithSupplierCodes,
   findPropertyByExternalKey,
   insertProperty,
+  saveAutoDiscoveredSabreHotel,
+  listPropertySabreStatuses,
   searchActivePropertiesByName,
   listActiveContractedRatesForStay,
   listActiveContractedRatesOverlappingStay,

@@ -101,7 +101,9 @@ export async function setTripStay(
   }
 
   if (!propertyId && propertyName?.trim()) {
-    const match = await matchPropertyByName(propertyName);
+    const match = await matchPropertyByName(propertyName, {
+      destination: input.city,
+    });
     propertyMatch = { status: match.status, names: match.names };
     if (match.status === "linked" && match.property) {
       propertyId = match.property.id;

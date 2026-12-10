@@ -1,13 +1,20 @@
+import { notFound } from "next/navigation";
+
 import { hasPermission } from "@pureluxe/shared";
 
 import { ImportsPageContent } from "@/components/imports";
 import { ShellModulePage } from "@/components/shell";
+import { CLIENTS_IMPORT_ENABLED } from "@/config/features";
 import { pageCopy } from "@/config/page-copy";
 import { requireActiveStudioSession } from "@/lib/auth/session-with-permissions";
 import { listImportBatchRecords } from "@/lib/imports";
 import { pageRoutes } from "@/lib/routes";
 
 export default async function ClientsImportPage() {
+  if (!CLIENTS_IMPORT_ENABLED) {
+    notFound();
+  }
+
   const session = await requireActiveStudioSession();
   const canWrite =
     hasPermission(session.permissions, "clients.write") ||

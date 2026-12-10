@@ -5,6 +5,7 @@ import {
   listKbHotelSuggestByPropertyIds,
   listKbHotelsForPlaceSuggest,
   listPropertyPriceBands,
+  listPropertySabreStatuses,
   searchKbHotelsByName,
   searchPropertiesRanked,
   softChooseIfForParty,
@@ -233,20 +234,31 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
   const propertyIds = hotels
     .map((hotel) => hotel.property_id?.trim())
     .filter((id): id is string => Boolean(id));
-  const shoppableIds = await filterShoppablePropertyIds(propertyIds);
+  const [shoppableIds, sabreStatuses] = await Promise.all([
+    filterShoppablePropertyIds(propertyIds),
+    listPropertySabreStatuses(propertyIds),
+  ]);
 
   return hotels.map((hotel) => {
     if (hotel.source === "open_gds") {
       const shoppable = Boolean(hotel.sabre_hotel_code?.trim());
-      return { ...hotel, contracted: shoppable };
+      return {
+        ...hotel,
+        contracted: shoppable,
+        sabre_status: shoppable ? ("mapped" as const) : ("unchecked" as const),
+      };
     }
     const shoppable = Boolean(
       hotel.property_id && shoppableIds.has(hotel.property_id),
     );
+    const sabreStatus = hotel.property_id
+      ? sabreStatuses.get(hotel.property_id)
+      : undefined;
     return {
       ...hotel,
       contracted: shoppable,
       badge: shoppable ? ("Contracted" as const) : ("Preferred" as const),
+      ...(sabreStatus ? { sabre_status: sabreStatus } : {}),
     };
   });
 }

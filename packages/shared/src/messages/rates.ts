@@ -112,6 +112,8 @@ export const rateMessages = {
      */
     preferredNoRates:
       "I can recommend this hotel, but rates aren't loaded in Studio yet. Paste a supplier quote, or try a hotel I can price.",
+    notOnSabre:
+      "Not on Sabre — contact the hotel directly or paste a supplier quote.",
     sabreBadHotelCode:
       "I can't pull live rates for this hotel right now. Paste a supplier quote, or try another hotel.",
     /** Live GDS empty with no-inventory / WARN.0001-style signal. */

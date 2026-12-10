@@ -14,6 +14,7 @@
  */
 
 export { searchSabre } from "./adapter";
+export { checkSabreHealth, type SabreHealthStatus } from "./health";
 export {
   priceCheckSabreRate,
   type PriceCheckSabreInput,

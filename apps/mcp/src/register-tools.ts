@@ -18,13 +18,14 @@ import {
   listMyConnectorAccess,
   listOpenRateOffers,
   loadChildAgeFacts,
-  pingTeamConnector,
+  pingTeamConnectorWithServices,
   readTeamConnectorMetrics,
 } from "@pureluxe/domain";
 import {
   AppError,
   mcpConnectorMetricsInputSchema,
   mcpMessages,
+  mcpPingInputSchema,
   toAppError,
   type ToolCallMode,
 } from "@pureluxe/shared";
@@ -268,7 +269,16 @@ async function runTeamMcpTool(
     mode = decision.spec.mode;
     let result: unknown;
     if (toolName === "ping") {
-      result = pingTeamConnector();
+      const parsed = mcpPingInputSchema.safeParse(raw ?? {});
+      if (!parsed.success) {
+        throw new AppError({
+          userMessage:
+            parsed.error.issues[0]?.message ?? mcpMessages.error.invalidRequest,
+          code: "mcp.invalid_request",
+          status: 400,
+        });
+      }
+      result = await pingTeamConnectorWithServices(parsed.data);
     } else if (toolName === "list_my_access") {
       const { member } = await loadMcpTeamMemberById(context.actor.actorId);
       result = listMyConnectorAccess({

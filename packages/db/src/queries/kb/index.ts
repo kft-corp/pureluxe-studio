@@ -35,6 +35,7 @@ export {
   findActiveKbRegionById,
   findActiveKbRegionByName,
   findActiveKbVisaRule,
+  findCurrencyForDestination,
   findKbCountryFacts,
   findKbCountrySeasonWindow,
   findKbDestinationFacts,

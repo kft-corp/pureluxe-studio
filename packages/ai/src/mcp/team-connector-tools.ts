@@ -40,7 +40,6 @@ const TRIP_ID_REQUIRED = new Set([
   "trip_shift_dates",
   "trip_undo",
   "trip_remove_stay",
-  "rates_search",
   "rates_get_snapshot",
   "rates_price_check",
   "rates_use_pasted_quote",
@@ -62,6 +61,7 @@ const TRIP_ID_OPTIONAL = new Set([
   "hotel_find",
   "hotel_get",
   "place_get_notes",
+  "rates_search",
 ]);
 
 const TRIP_ID_DESCRIPTION =

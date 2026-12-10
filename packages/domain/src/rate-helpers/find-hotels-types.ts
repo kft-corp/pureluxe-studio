@@ -66,6 +66,8 @@ export type FoundHotel = {
    * Null for Rate Layer / Atlas — mapped codes live in property_supplier_codes.
    */
   sabre_hotel_code: string | null;
+  /** Sabre connectivity status when known (mapped | not_on_sabre | unchecked). */
+  sabre_status?: "unchecked" | "mapped" | "not_on_sabre";
   /** Neighbourhood / guide area when known. */
   area: string | null;
   /** Partner / consortia label when known. */
