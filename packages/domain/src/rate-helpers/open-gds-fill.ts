@@ -1,7 +1,8 @@
 /**
  * Stage 5 — open-GDS discover fill for hotel_find.
  * Thin DB coverage → Sabre Hotel Search (geo-first; airport only if no coords) →
- * code+name only (no properties write; no stay dates).
+ * code+name only. Destination fill does not write properties. Named live find
+ * logs identity separately. No stay dates on discover.
  */
 import {
   findActiveKbAirportById,
@@ -266,9 +267,45 @@ function toOpenFound(
     property_id: null,
     sabre_hotel_code: hit.hotelCode,
     area: decision.area,
-    partner: null,
+    partner: hit.chainName,
     why: decision.why,
     choose_if: decision.choose_if,
+    guide_rating: null,
+    guide_score_factors: {},
+    sabre_rating: hit.sabreRating,
+  };
+}
+
+/** Live FoundHotel from a Details identity row. */
+export function foundHotelFromDetailsIdentity(
+  hit: {
+    hotelCode: string;
+    hotelName: string;
+    chainName: string | null;
+    sabreRating: string | null;
+    city: string | null;
+  },
+  destination: string,
+): FoundHotel {
+  return {
+    name: hit.hotelName,
+    destination,
+    city: hit.city ?? destination,
+    country: null,
+    tier: null,
+    style_tags: [],
+    score: 0,
+    contracted: true,
+    source: "open_gds",
+    badge: "Open",
+    property_id: null,
+    sabre_hotel_code: hit.hotelCode,
+    sabre_rating: hit.sabreRating,
+    sabre_status: "mapped",
+    area: hit.city ?? destination,
+    partner: hit.chainName,
+    why: hit.city ? `Hotel in ${hit.city}.` : `Hotel in ${destination}.`,
+    choose_if: `Choose if a stay in ${hit.city ?? destination} fits this party.`,
     guide_rating: null,
     guide_score_factors: {},
   };
@@ -535,36 +572,64 @@ export async function fillOpenGdsIfThin(input: {
   }
 }
 
+export type NamedDiscoverSkipReason = "browse_off" | "no_place" | "error";
+
+export type NamedDiscoverResult = {
+  hits: SabreDiscoverHotel[];
+  /** True only when Sabre Hotel Search actually ran. */
+  searched: boolean;
+  skipReason: NamedDiscoverSkipReason | null;
+};
+
 /**
  * Named rates fallback: Hotel Search by destination + hotel name → codes only.
- * Does not write properties / supplier codes. Returns [] when browse is off,
- * place cannot resolve, or Sabre returns nothing.
+ * searched=false when browse is off, place cannot resolve, or Sabre errors.
  */
-export async function discoverOpenHotelsByName(input: {
+export async function discoverOpenHotelsByNameDetailed(input: {
   place: string;
   hotelName: string;
   maxResults?: number;
-}): Promise<SabreDiscoverHotel[]> {
-  if (!isSabreOpenGdsBrowseEnabled()) return [];
+}): Promise<NamedDiscoverResult> {
+  if (!isSabreOpenGdsBrowseEnabled()) {
+    return { hits: [], searched: false, skipReason: "browse_off" };
+  }
   const placeText = input.place.trim();
   const hotelName = input.hotelName.trim();
-  if (!placeText || hotelName.length < 2) return [];
+  if (!placeText || hotelName.length < 2) {
+    return { hits: [], searched: false, skipReason: "no_place" };
+  }
 
   try {
     const resolved = await resolveDiscoverPlace(placeText);
-    if (!resolved) return [];
-    return await callDiscover(resolved, {
+    if (!resolved) {
+      return { hits: [], searched: false, skipReason: "no_place" };
+    }
+    const hits = await callDiscover(resolved, {
       hotelName,
       maxResults: input.maxResults ?? 5,
       // Advisor named the hotel — do not drop on shortlist star floor.
       minSabreRating: 0,
     });
+    return { hits, searched: true, skipReason: null };
   } catch (err) {
     discoverLog("warn", "named discover failed", {
       place: placeText,
       hotelName,
       message: err instanceof Error ? err.message : String(err),
     });
-    return [];
+    return { hits: [], searched: false, skipReason: "error" };
   }
+}
+
+/**
+ * Named rates fallback: Hotel Search by destination + hotel name → codes only.
+ * Returns [] when browse is off, place cannot resolve, or Sabre returns nothing.
+ */
+export async function discoverOpenHotelsByName(input: {
+  place: string;
+  hotelName: string;
+  maxResults?: number;
+}): Promise<SabreDiscoverHotel[]> {
+  const result = await discoverOpenHotelsByNameDetailed(input);
+  return result.hits;
 }

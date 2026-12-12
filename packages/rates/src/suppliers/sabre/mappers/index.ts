@@ -1,6 +1,8 @@
 export {
+  mapHotelDetailsIdentity,
   mapHotelDetailsToQuotes,
   type MapHotelDetailsToQuotesInput,
+  type SabreHotelDetailsIdentity,
 } from "./hotel-details-to-quotes";
 export {
   mapHotelDiscoverToCandidates,

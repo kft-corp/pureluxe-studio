@@ -39,6 +39,8 @@ const hotelFindOutputSchema = z
             choose_if: z.string().nullable().optional(),
             client_fit: z.string().optional(),
             sabre_hotel_code: z.string().nullable().optional(),
+            sabre_rating: z.string().nullable().optional(),
+            partner: z.string().nullable().optional(),
           })
           .passthrough(),
       )
@@ -131,6 +133,7 @@ const ratesSearchOutputSchema = z
                     cancellation_summary: z.string().nullable().optional(),
                     payment_summary: z.string().nullable().optional(),
                     inclusions: z.array(z.string()).optional(),
+                    benefits: z.array(z.string()).optional(),
                     extras: z.array(z.string()).optional(),
                     rate_ref: z.string().nullable().optional(),
                     rate_source_label: z.string().optional(),
@@ -232,6 +235,7 @@ const quoteReviewSchema = z
       .optional(),
     rooms: z.array(z.unknown()).optional(),
     review_flags: z.array(z.string()).optional(),
+    client_pdf_notes: z.array(z.string()).optional(),
   })
   .passthrough();
 

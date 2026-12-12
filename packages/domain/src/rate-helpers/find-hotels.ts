@@ -4,6 +4,7 @@ import {
   listKbExperiencesForPlaceSuggest,
   listKbHotelSuggestByPropertyIds,
   listKbHotelsForPlaceSuggest,
+  listActiveSabreCodesForPropertyIds,
   listPropertyPriceBands,
   listPropertySabreStatuses,
   searchKbHotelsByName,
@@ -26,6 +27,7 @@ import {
   type FoundExperience,
   type FoundHotel,
 } from "./find-hotels-types";
+import { findNamedOpenHotel } from "./find-named-open-hotel";
 import { fillOpenGdsIfThin } from "./open-gds-fill";
 
 export type {
@@ -234,17 +236,23 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
   const propertyIds = hotels
     .map((hotel) => hotel.property_id?.trim())
     .filter((id): id is string => Boolean(id));
-  const [shoppableIds, sabreStatuses] = await Promise.all([
+  const [shoppableIds, sabreStatuses, sabreCodes] = await Promise.all([
     filterShoppablePropertyIds(propertyIds),
     listPropertySabreStatuses(propertyIds),
+    listActiveSabreCodesForPropertyIds(propertyIds),
   ]);
 
   return hotels.map((hotel) => {
+    const mappedCode = hotel.property_id
+      ? sabreCodes.get(hotel.property_id)?.trim() || null
+      : null;
+    const sabreHotelCode = hotel.sabre_hotel_code?.trim() || mappedCode;
     if (hotel.source === "open_gds") {
-      const shoppable = Boolean(hotel.sabre_hotel_code?.trim());
+      const shoppable = Boolean(sabreHotelCode);
       return {
         ...hotel,
         contracted: shoppable,
+        sabre_hotel_code: sabreHotelCode,
         sabre_status: shoppable ? ("mapped" as const) : ("unchecked" as const),
       };
     }
@@ -257,6 +265,7 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
     return {
       ...hotel,
       contracted: shoppable,
+      sabre_hotel_code: sabreHotelCode,
       badge: shoppable ? ("Contracted" as const) : ("Preferred" as const),
       ...(sabreStatus ? { sabre_status: sabreStatus } : {}),
     };
@@ -598,6 +607,33 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
         did_you_mean: atlas.didYouMean,
         note: "Did you mean one of these?",
       };
+    }
+
+    if (!skipOpenGds) {
+      const live = await findNamedOpenHotel({
+        name,
+        destination,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+        adults: input.adults,
+        children: input.children,
+      });
+      if (live && (live.hotels.length > 0 || live.did_you_mean.length > 0)) {
+        return attachExperiences(
+          live,
+          destination,
+          includeExperiences,
+          party,
+        );
+      }
+      if (live?.note) {
+        return {
+          hotels: [],
+          experiences: [],
+          did_you_mean: [],
+          note: live.note,
+        };
+      }
     }
 
     return {

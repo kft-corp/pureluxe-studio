@@ -176,7 +176,7 @@ export const ratesSearchTool = defineAgentTool({
         .record(z.string().trim().min(1).max(120), z.string().trim().min(1).max(32))
         .optional()
         .describe(
-          "Sabre hotel codes keyed by hotel name from hotel_find open_gds rows (sabre_hotel_code). Required to price Open picks; omit for contracted PureLuxe hotels.",
+          "Sabre hotel codes keyed by hotel name from hotel_find sabre_hotel_code, including contracted hotels and live suggestions. Pass every returned code so the shop can use the saved mapping.",
         ),
       currency: z
         .string()
@@ -191,7 +191,7 @@ export const ratesSearchTool = defineAgentTool({
         .max(20)
         .optional()
         .describe(
-          "Optional partner/programme labels to filter negotiated rates (e.g. [\"Four Seasons\", \"Mandarin Oriental\", \"Serandipians\"]). Omit to include all active programmes.",
+          "Optional partner/programme names to filter negotiated rates. Display labels and old-connector keys both work (e.g. [\"Four Seasons\", \"four_seasons\", \"Hyatt Prive\", \"hyatt\", \"Hilton for Luxury\", \"Serandipians\"]). Omit to include all active programmes.",
         ),
       include_negotiated: z
         .boolean()
@@ -203,7 +203,7 @@ export const ratesSearchTool = defineAgentTool({
         .boolean()
         .optional()
         .describe(
-          "Compact mode (default true): returns the lowest refundable rate per room category (capped at 20 rooms/hotel) to keep responses readable. Set false only when full multi-rate detail is requested.",
+          "Compact mode (default true): returns the lowest refundable rate per room category (capped at 20 rooms/hotel) to keep responses readable. When a partner rate equals or beats the public rate, the partner row is kept. Set false only when full multi-rate detail is requested.",
         ),
       refundable_only: z
         .boolean()

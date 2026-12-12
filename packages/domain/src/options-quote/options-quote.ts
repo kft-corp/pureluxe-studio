@@ -563,6 +563,12 @@ export async function generateOptionsQuotePdf(
   }
 
   const previousStatus = existing?.status;
+  const restoreStatus: TripDocumentStatus | undefined =
+    previousStatus === "ready" ||
+    previousStatus === "stale" ||
+    previousStatus === "generating"
+      ? previousStatus
+      : undefined;
   await markTripDocumentGenerating(tripId, OPTIONS_DOC_TYPE);
 
   try {
@@ -589,7 +595,7 @@ export async function generateOptionsQuotePdf(
     await closeTripRateSearches(tripId);
     return detail;
   } catch (cause) {
-    await restoreQuoteDocumentAfterFailedGenerate(tripId, previousStatus);
+    await restoreQuoteDocumentAfterFailedGenerate(tripId, restoreStatus);
     if (cause instanceof AppError) throw cause;
     console.error("[options-quote] generate failed:", cause);
     throw new AppError({

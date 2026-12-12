@@ -15,6 +15,7 @@ import {
 import { refreshOptionsQuotePdfAfterChange } from "../options-quote/options-quote";
 import { syncTripCommercials } from "../pricing/sync-trip-commercials";
 import { syncTripHotelBooking } from "../pricing/sync-trip-booking";
+import { sameCityStay } from "../actions/plan-trip";
 import { closeTripRateSearches } from "../rate-helpers/rate-search-store";
 import { buildTripDetail, type TripDetail } from "../trip/trip-detail";
 import { assertStayInsideTrip } from "../trip/trip-window";
@@ -59,7 +60,10 @@ export async function reviseTripLeg(
     existing.check_in !== input.check_in || existing.check_out !== input.check_out;
   const cityChanged =
     existing.destination.trim().toLowerCase() !== input.city.trim().toLowerCase();
-  if (datesChanged || cityChanged) {
+  // A label change that still names the same city keeps quoted rooms.
+  // Real date or destination changes still clear stale prices.
+  const cityMoved = cityChanged && !sameCityStay(existing.destination, input.city);
+  if (datesChanged || cityMoved) {
     await clearStaleQuotePricesForLeg(trip.id, existing.id);
     await cancelStayBooking(trip.id, existing.id, actor, {
       pendingOnly: true,

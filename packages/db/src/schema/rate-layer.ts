@@ -123,6 +123,8 @@ export type NegotiatedRateCode = {
   label: string;
   supplier_key: string;
   chains: unknown[];
+  /** Caller names that map to this programme. Empty until ops fills them. */
+  aliases: string[];
   notes: string | null;
   active: boolean;
   created_at: string;

@@ -33,6 +33,7 @@ function stayFact(
     (rate) => rate.leg_id === stay.leg_id && rate.sell_amount != null,
   );
   return {
+    leg_id: stay.leg_id,
     city: stay.city,
     check_in: stay.check_in,
     check_out: stay.check_out,
@@ -61,7 +62,10 @@ export function toTeamTripFacts(
     : detail.stay
       ? [detail.stay]
       : []
-  ).map((stay) => stayFact(stay, detail.rates));
+  ).map((stay, index) => ({
+    ...stayFact(stay, detail.rates),
+    stay_index: index + 1,
+  }));
   const open =
     stays.find((stay) => !stay.property_name || !stay.rate_selected) ??
     stays[0] ??
@@ -115,6 +119,7 @@ export function toTeamTripFacts(
           adults: open.adults,
           children: open.children,
           rooms: open.rooms,
+          leg_id: open.leg_id,
         }
       : null,
     stays,
@@ -131,6 +136,9 @@ export function toTeamTripFacts(
             cancellation: row.cancellation,
             cost_internal: row.cost_internal,
             currency: row.currency,
+            leg_id: row.leg_id,
+            check_in: row.check_in,
+            check_out: row.check_out,
           })),
         }
       : {}),

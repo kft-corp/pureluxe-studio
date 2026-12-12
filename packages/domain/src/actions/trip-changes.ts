@@ -34,6 +34,7 @@ import {
   isQuoteSelectFinalUndo,
   undoQuoteSelectFinal,
 } from "./quote-changes";
+import { isTripUndoSnapshot, restoreTripUndoSnapshot } from "./quote-undo";
 import { tripShapeOf, type TripShape } from "./trip-shape";
 import {
   changeTripShape,
@@ -320,12 +321,19 @@ export async function undoTripChange(context: TripChangeContext): Promise<TripCh
 
   const after = isQuoteSelectFinalUndo(latest.before_payload)
     ? await undoQuoteSelectFinal(context.tripId, latest.before_payload, context.actor)
-    : await applyTripShape(
-        context.tripId,
-        latest.before_payload as TripShape,
-        context.actor,
-        context.loaded ?? undefined,
-      );
+    : isTripUndoSnapshot(latest.before_payload)
+      ? await restoreTripUndoSnapshot(
+          context.tripId,
+          latest.before_payload,
+          context.actor,
+          context.loaded ?? undefined,
+        )
+      : await applyTripShape(
+          context.tripId,
+          latest.before_payload as TripShape,
+          context.actor,
+          context.loaded ?? undefined,
+        );
   const version = await recordTripUndo({
     tripId: context.tripId,
     undoId: latest.id,

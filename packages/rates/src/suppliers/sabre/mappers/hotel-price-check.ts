@@ -239,6 +239,8 @@ function flattenPriceCheckRate(
     asRecord(plan.RateInfo) ??
     asRecord(plan.rateInfo) ??
     plan;
+  const convertedInfo = firstConvertedRateInfo(hotelRateInfo);
+  const localInfo = firstLocalRateInfo(hotelRateInfo);
   return {
     ...money,
     RatePlanName: asString(plan.RatePlanName) ?? asString(plan.ratePlanName),
@@ -254,7 +256,11 @@ function flattenPriceCheckRate(
     MealsIncluded: plan.MealsIncluded ?? plan.mealsIncluded ?? money.MealsIncluded,
     CancelPenalties: money.CancelPenalties ?? plan.CancelPenalties,
     Guarantee: money.Guarantee ?? plan.Guarantee,
-    Commission: money.Commission ?? plan.Commission,
+    Commission:
+      money.Commission ??
+      plan.Commission ??
+      convertedInfo?.Commission ??
+      localInfo?.Commission,
     AdditionalDetails: money.AdditionalDetails ?? plan.AdditionalDetails,
     Rates: money.Rates ?? plan.Rates,
   };
@@ -300,8 +306,9 @@ function confirmedFromPriceCheck(
     rate_notes: notes,
     nightly_rates: pickNightlyRates(rate),
     commission: pickCommissionFacts(rate),
-    room_description: textList(rate.RoomDescriptionTexts)[0] ?? null,
-    rate_plan_description: textList(rate.RatePlanDescriptionTexts)[0] ?? null,
+    room_description: textList(rate.RoomDescriptionTexts).join(" ").trim() || null,
+    rate_plan_description:
+      textList(rate.RatePlanDescriptionTexts).join(" ").trim() || null,
   };
 }
 

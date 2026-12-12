@@ -31,6 +31,11 @@ export const stayInput = z
       .optional()
       .describe("Hotel name. Omit to keep the current one; null to clear it (quote rooms for that hotel go too)."),
     rooms: z.number().int().min(1).max(20).optional(),
+    /**
+     * Existing stay id from trip facts. Pass when two stays share a city,
+     * when renaming a stay, or when swapping stay order.
+     */
+    leg_id: z.string().uuid().optional(),
   })
   .strict();
 
@@ -41,5 +46,6 @@ export function toStayRequest(stay: z.infer<typeof stayInput>): StayRequest {
     checkOut: stay.check_out,
     hotel: stay.hotel,
     rooms: stay.rooms,
+    legId: stay.leg_id,
   };
 }

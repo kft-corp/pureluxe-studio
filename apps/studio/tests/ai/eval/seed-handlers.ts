@@ -649,18 +649,24 @@ export function createSeedHandlers(
       }
       const targets = [
         ...(input.options ?? []),
-        ...(input.hotel && input.room ? [{ hotel: input.hotel, room: input.room }] : []),
+        ...(input.optionId || input.rateRef || (input.hotel && input.room)
+          ? [input]
+          : []),
       ];
       let removed = 0;
       for (const target of targets) {
         const before = trip.quoteOptions.length;
-        trip.quoteOptions = trip.quoteOptions.filter(
-          (row) =>
-            !(
-              row.hotel.toLowerCase().includes(target.hotel.toLowerCase()) &&
-              row.room.toLowerCase().includes(target.room.toLowerCase())
-            ),
-        );
+        const optionId = target.optionId?.trim() ?? "";
+        const hotel = target.hotel?.trim().toLowerCase() ?? "";
+        const room = target.room?.trim().toLowerCase() ?? "";
+        trip.quoteOptions = trip.quoteOptions.filter((row) => {
+          if (optionId) return row.id !== optionId;
+          if (!hotel || !room) return true;
+          return !(
+            row.hotel.toLowerCase().includes(hotel) &&
+            row.room.toLowerCase().includes(room)
+          );
+        });
         removed += before - trip.quoteOptions.length;
       }
       return {

@@ -1,5 +1,5 @@
 import { findClientFamily, type TripAssumptions, type TripPartyRole } from "@pureluxe/db";
-import { AppError } from "@pureluxe/shared";
+import { AppError, tripMessages } from "@pureluxe/shared";
 
 import { requireActiveClient } from "../clients/require-active-client";
 
@@ -17,6 +17,18 @@ export function refuse(userMessage: string, code: string): AppError {
 
 export function sameCity(left: string, right: string): boolean {
   return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
+function cityKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** True when a stay label still names the same city, e.g. Tokyo → Tokyo (return). */
+export function sameCityStay(left: string, right: string): boolean {
+  const a = cityKey(left);
+  const b = cityKey(right);
+  if (!a || !b) return a === b;
+  return a === b || a.includes(b) || b.includes(a);
 }
 
 /** "10 Dec – 15 Dec 2026". */
@@ -102,15 +114,82 @@ export type StayInput = {
   checkOut?: string;
   hotel?: string | null;
   rooms?: number;
+  /** Existing stay id. Preferred when two stays share a city or a stay is renamed. */
+  legId?: string;
 };
 
-/** Match each requested stay to an existing one by city, in order, so moved stays keep their rates. */
-function matchStays(current: TripShapeStay[], requested: StayInput[]): Array<TripShapeStay | null> {
+function takeStay(
+  free: TripShapeStay[],
+  match: (row: TripShapeStay) => boolean,
+): TripShapeStay | null {
+  const index = free.findIndex(match);
+  return index >= 0 ? free.splice(index, 1)[0]! : null;
+}
+
+/**
+ * Match requested stays to existing ones so quoted rooms stay on the same stay.
+ * Order: caller leg_id, unique dates, unique city, then unique same-city label.
+ * Two stays that still match are refused rather than guessed.
+ */
+function matchStays(
+  current: TripShapeStay[],
+  requested: Array<StayInput & { checkIn?: string; checkOut?: string }>,
+): Array<TripShapeStay | null> {
+  if (current.length === 0) return requested.map(() => null);
   const free = [...current];
-  return requested.map((stay) => {
-    const index = free.findIndex((row) => sameCity(row.city, stay.city));
-    return index >= 0 ? free.splice(index, 1)[0]! : null;
+  const matched: Array<TripShapeStay | null> = requested.map(() => null);
+
+  requested.forEach((stay, index) => {
+    const wantedId = stay.legId?.trim() || "";
+    if (!wantedId) return;
+    const existing = takeStay(free, (row) => row.leg_id === wantedId);
+    if (!existing) {
+      throw refuse(tripMessages.error.stayUnknown, "trips.stay_unknown");
+    }
+    matched[index] = existing;
   });
+
+  requested.forEach((stay, index) => {
+    if (matched[index]) return;
+    const checkIn = stay.checkIn?.trim() || "";
+    const checkOut = stay.checkOut?.trim() || "";
+    if (!checkIn || !checkOut) return;
+    const byDates = free.filter((row) => row.check_in === checkIn && row.check_out === checkOut);
+    if (byDates.length === 1) {
+      matched[index] = takeStay(free, (row) => row.leg_id === byDates[0]!.leg_id);
+      return;
+    }
+    if (byDates.length > 1) {
+      const byCity = byDates.filter((row) => sameCityStay(row.city, stay.city));
+      if (byCity.length === 1) {
+        matched[index] = takeStay(free, (row) => row.leg_id === byCity[0]!.leg_id);
+        return;
+      }
+      throw refuse(tripMessages.error.stayAmbiguous(stay.city), "trips.stay_ambiguous");
+    }
+  });
+
+  requested.forEach((stay, index) => {
+    if (matched[index]) return;
+    const exact = free.filter((row) => sameCity(row.city, stay.city));
+    if (exact.length === 1) {
+      matched[index] = takeStay(free, (row) => row.leg_id === exact[0]!.leg_id);
+      return;
+    }
+    if (exact.length > 1) {
+      throw refuse(tripMessages.error.stayAmbiguous(stay.city), "trips.stay_ambiguous");
+    }
+    const labelled = free.filter((row) => sameCityStay(row.city, stay.city));
+    if (labelled.length === 1) {
+      matched[index] = takeStay(free, (row) => row.leg_id === labelled[0]!.leg_id);
+      return;
+    }
+    if (labelled.length > 1) {
+      throw refuse(tripMessages.error.stayAmbiguous(stay.city), "trips.stay_ambiguous");
+    }
+  });
+
+  return matched;
 }
 
 /**
@@ -130,12 +209,10 @@ export function planStays(input: {
     city: cleanPlaceName(stay.city, "city"),
     hotel: stay.hotel ? cleanPlaceName(stay.hotel, "hotel") : stay.hotel,
   }));
-  const matched = matchStays(input.current, requested);
   // Rooms stay null when unset — never invent. Confirmed before rates_search.
   const roomsAssumed = false;
 
-  const stays: TripShapeStay[] = requested.map((stay, index) => {
-    const existing = matched[index];
+  const dated = requested.map((stay) => {
     const single = requested.length === 1 && !stay.checkIn && !stay.checkOut;
     if (!single && (!stay.checkIn || !stay.checkOut)) {
       throw refuse(`Give check-in and check-out for ${stay.city}.`, "trips.stay_dates_required");
@@ -143,12 +220,18 @@ export function planStays(input: {
     const stayDates = single
       ? { start, end }
       : resolveTripDates({ start: stay.checkIn!, end: stay.checkOut!, today: start });
+    return { ...stay, checkIn: stayDates.start, checkOut: stayDates.end };
+  });
+  const matched = matchStays(input.current, dated);
+
+  const stays: TripShapeStay[] = dated.map((stay, index) => {
+    const existing = matched[index];
     const hotel = stay.hotel === undefined ? existing?.hotel ?? null : stay.hotel;
     return {
       leg_id: existing?.leg_id ?? null,
       city: stay.city,
-      check_in: stayDates.start,
-      check_out: stayDates.end,
+      check_in: stay.checkIn!,
+      check_out: stay.checkOut!,
       hotel,
       rooms: stay.rooms ?? existing?.rooms ?? null,
     };

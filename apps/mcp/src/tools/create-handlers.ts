@@ -33,6 +33,7 @@ import {
   loadChildAgeFacts,
   previewQuote,
   proposeTripSplit,
+  isTeamRateSnapshotDetail,
   readTeamRateSnapshot,
   recheckChosenRate,
   removeQuoteOption,
@@ -301,7 +302,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           ...item,
           ...clientFitForExperience(item, brief),
         })),
-      } as typeof result;
+      };
     },
 
     async getPlaceNotes(input) {
@@ -369,7 +370,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const snapshot = await readTeamRateSnapshot(tripId);
       const brief = await leadBrief(await loadDetail());
       const planning = clientPlanningContext(brief);
-      if (snapshot.status !== "found" || !snapshot.rooms_detail) {
+      if (!isTeamRateSnapshotDetail(snapshot)) {
         return {
           ...snapshot,
           client_selected: planning.selected,
@@ -386,7 +387,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           ...room,
           ...clientFitForRoom(room, brief),
         })),
-        rooms: (snapshot.rooms ?? []).map((group) => ({
+        rooms: snapshot.rooms.map((group) => ({
           ...group,
           ...clientFitForRoom(
             {
@@ -446,12 +447,10 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           if (!("options" in hotel) || !Array.isArray(hotel.options)) return hotel;
           return {
             ...hotel,
-            options: hotel.options.map((option, index) => ({
+            options: hotel.options.map((option) => ({
               ...option,
               rate_ref:
-                ("rate_ref" in option && option.rate_ref) ||
-                hotel.result_ids[index] ||
-                null,
+                ("rate_ref" in option && option.rate_ref) || null,
               ...clientFitForRoom(option, brief),
             })),
             rooms: Array.isArray(hotel.rooms)

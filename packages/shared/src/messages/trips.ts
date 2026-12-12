@@ -39,6 +39,10 @@ export const tripMessages = {
       "That stay sits outside the trip dates. Keep every stay inside the trip.",
     stayOverlap:
       "Those nights overlap another stay. Confirm if that is intentional.",
+    stayUnknown:
+      "That stay is not on this trip. Pass a current stay leg_id from trip facts.",
+    stayAmbiguous: (city: string) =>
+      `Which stay in ${city}? Pass that stay's leg_id from trip facts, or unique stay dates. This trip has more than one matching stay.`,
     legsNotConfirmed:
       "List every stay first. Hotels are planned after the stay list is set.",
     legsAlreadySet: "The stays are already set. Plan the open stay.",

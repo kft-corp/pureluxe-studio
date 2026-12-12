@@ -9,6 +9,7 @@ export type SabreDiscoverHotel = {
   city: string | null;
   quality: string | null;
   amenities: string[];
+  chainName: string | null;
 };
 
 /**
@@ -66,6 +67,7 @@ export function mapHotelDiscoverToCandidates(
       city: facts.city,
       quality: facts.quality,
       amenities: facts.amenities,
+      chainName: facts.chain_name ?? asString(hotelInfo.ChainName),
     });
   }
 

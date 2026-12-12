@@ -4,6 +4,7 @@ import { getTripDetail } from "../trip/get-trip-detail";
 import type { TripDetail } from "../trip/trip-detail";
 
 import { applyTripShape } from "./apply-trip-shape";
+import { tripUndoSnapshotOf } from "./quote-undo";
 import { sameShape, tripShapeOf, type TripShape } from "./trip-shape";
 
 /** Who is changing which trip, and the key that makes a retry safe. */
@@ -82,8 +83,8 @@ export async function withTripChange(
     tool: context.tool,
     args: context.args,
     summary,
-    before: undoable ? (undoBefore ?? tripShapeOf(before)) : null,
-    after: undoable ? (undoAfter ?? tripShapeOf(after)) : null,
+    before: undoable ? (undoBefore ?? (await tripUndoSnapshotOf(before))) : null,
+    after: undoable ? (undoAfter ?? (await tripUndoSnapshotOf(after))) : null,
     idempotencyKey: context.idempotencyKey,
   });
   context.onChanged?.({ ...after, trip: { ...after.trip, version } });

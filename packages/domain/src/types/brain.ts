@@ -8,6 +8,10 @@ export type OpenRateOffer = {
   cancellation: string | null;
   cost_internal: number;
   currency: string | null;
+  /** Stay this shop belongs to. Pass with rate_ref on quote_add_options. */
+  leg_id: string | null;
+  check_in: string | null;
+  check_out: string | null;
 };
 
 /** The last rate search on this trip, for follow-up questions. */
@@ -70,20 +74,43 @@ export type QuoteOptionRequest = {
   currency?: string;
   rank?: number;
   rateRef?: string;
+  /** Stay this room belongs to. Required when two stays share a city. */
+  legId?: string;
+  /** 1-based stay order when leg_id is not passed. */
+  stayIndex?: number;
 };
 
 export type QuoteAddOptionsInput = {
   options: QuoteOptionRequest[];
+  title?: string;
+  notes?: string;
+};
+
+export type QuoteRemoveTarget = {
+  hotel?: string;
+  room?: string;
+  /** trip_line_items.id from trip facts. Preferred when two rooms share a name. */
+  optionId?: string;
+  /** rate_search_result_id from the rates table / trip facts. */
+  rateRef?: string;
+  optionRank?: number;
 };
 
 export type QuoteSetClientPriceInput = {
-  prices: Array<{ hotel: string; room: string; clientPrice: number; currency?: string }>;
+  prices: Array<{
+    hotel: string;
+    room: string;
+    clientPrice: number;
+    currency?: string;
+    optionId?: string;
+    rateRef?: string;
+  }>;
+  title?: string;
+  notes?: string;
 };
 
-export type QuoteRemoveOptionInput = {
-  hotel?: string;
-  room?: string;
-  options?: Array<{ hotel: string; room: string }>;
+export type QuoteRemoveOptionInput = QuoteRemoveTarget & {
+  options?: QuoteRemoveTarget[];
   clearAll?: boolean;
 };
 
@@ -202,6 +229,8 @@ export type StayRequest = {
   checkOut?: string;
   hotel?: string | null;
   rooms?: number;
+  /** Existing stay id from trip facts. Required when two stays share a city or a stay is renamed. */
+  legId?: string;
 };
 
 export type TripProposeSplitInput = {

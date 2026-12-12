@@ -1,5 +1,6 @@
 import type { DeskToolHandlers } from "../tools";
 import type { TripFacts } from "../types";
+import type { TeamRateSnapshot } from "@pureluxe/domain";
 import type {
   LeadChoice,
   PartyRole,
@@ -117,7 +118,13 @@ export type DeskAgentHandlers = DeskToolHandlers & {
 /** The trip chat: lookups plus changes to the open trip. */
 export type TripAgentHandlers = DeskAgentHandlers & {
   getTrip: () => Promise<TripFacts>;
-  getRateSnapshot: () => Promise<RateSnapshot>;
+  getRateSnapshot: () => Promise<
+    TeamRateSnapshot & {
+      client_selected?: boolean;
+      client_name?: string | null;
+      client_note?: string | null;
+    }
+  >;
   /** Multi-hotel rate search; no saved stay required (Stage 3c). */
   searchRates: (input: RatesSearchInput) => Promise<unknown>;
   /** Today's price for a chosen / named room (GDS live; contracted skips). */

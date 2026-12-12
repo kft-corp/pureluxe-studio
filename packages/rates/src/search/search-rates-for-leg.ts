@@ -7,6 +7,7 @@ import { rateMessages } from "@pureluxe/shared";
 
 import { runAdapterPlan } from "../adapters";
 import { checkOfflineAvailability } from "../offline";
+import { matchRatePrograms } from "./match-rate-programs";
 import {
   buildAdapterPlan,
   resolveDestinationProfile,
@@ -27,6 +28,16 @@ import type {
 
 function isOfflineSource(code: string): boolean {
   return code === "offline_manual" || code === "offline_contracted";
+}
+
+function joinTeamNotes(
+  ...parts: Array<string | null | undefined>
+): string | null {
+  const text = parts
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part))
+    .join(" ");
+  return text || null;
 }
 
 /** Prefer timeout / auth / bad-code style notes over generic empty copy. */
@@ -154,15 +165,17 @@ export async function searchRatesForLeg(
     ? await listActiveNegotiatedRateCodes()
     : [];
 
-  const requestedProgrammes = (request.rate_programs ?? [])
-    .map((label) => label.trim().toLowerCase())
-    .filter(Boolean);
-  const negotiated_rate_codes =
-    requestedProgrammes.length > 0
-      ? activeNegotiatedCodes.filter((row) =>
-          requestedProgrammes.includes(row.label.trim().toLowerCase()),
-        )
-      : activeNegotiatedCodes;
+  const programmeMatch = matchRatePrograms(
+    request.rate_programs,
+    activeNegotiatedCodes,
+  );
+  const negotiated_rate_codes = programmeMatch.matched;
+  const programmeNote =
+    needsNegotiated &&
+    request.include_negotiated !== false &&
+    programmeMatch.unmatched.length > 0
+      ? rateMessages.error.rateProgrammesUnknown(programmeMatch.unmatched)
+      : null;
 
   const ran = await runAdapterPlan(plan, {
     request,
@@ -206,7 +219,7 @@ export async function searchRatesForLeg(
       status: "ok",
       options: ranked,
       routing,
-      message: pickOkAdapterMessages(ran.results),
+      message: joinTeamNotes(pickOkAdapterMessages(ran.results), programmeNote),
       adapterResults: ran.results,
     });
   }
@@ -220,7 +233,10 @@ export async function searchRatesForLeg(
       status: "consultant_required",
       options: [],
       routing,
-      message: rateMessages.error.offlineQuoteRequired,
+      message: joinTeamNotes(
+        rateMessages.error.offlineQuoteRequired,
+        programmeNote,
+      ),
       adapterResults: ran.results,
     });
   }
@@ -230,9 +246,11 @@ export async function searchRatesForLeg(
       status: "stub",
       options: [],
       routing,
-      message:
+      message: joinTeamNotes(
         pickAdapterTeamMessage(ran.results) ??
-        rateMessages.error.liveRatesUnavailable,
+          rateMessages.error.liveRatesUnavailable,
+        programmeNote,
+      ),
       adapterResults: ran.results,
     });
   }
@@ -241,8 +259,10 @@ export async function searchRatesForLeg(
     status: "empty",
     options: [],
     routing,
-    message:
+    message: joinTeamNotes(
       pickAdapterTeamMessage(ran.results) ?? rateMessages.error.noRatesFound,
+      programmeNote,
+    ),
     adapterResults: ran.results,
   });
 }

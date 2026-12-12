@@ -8,6 +8,14 @@ import {
   mapRateInfosToQuotes,
 } from "./rate-fields";
 
+export type SabreHotelDetailsIdentity = {
+  hotelCode: string;
+  hotelName: string;
+  chainName: string | null;
+  sabreRating: string | null;
+  city: string | null;
+};
+
 export type MapHotelDetailsToQuotesInput = {
   response: unknown;
   source: Extract<RateSourceCode, "gds_public" | "gds_negotiated">;
@@ -18,6 +26,33 @@ export type MapHotelDetailsToQuotesInput = {
   /** Fallback when Details omits HotelInfo.HotelCode. */
   hotelCode?: string | null;
 };
+
+/** Hotel identity from GetHotelDetails, even when the stay has no rooms. */
+export function mapHotelDetailsIdentity(
+  response: unknown,
+  fallbackCode?: string | null,
+): SabreHotelDetailsIdentity | null {
+  const root = asRecord(response);
+  const rs = asRecord(root?.GetHotelDetailsRS) ?? root;
+  if (!rs) return null;
+  const details = asRecord(rs.HotelDetailsInfo) ?? rs;
+  const hotelInfo = asRecord(details.HotelInfo) ?? {};
+  const facts = extractHotelAdvisorFacts(
+    hotelInfo,
+    asRecord(details.HotelDescriptiveInfo),
+  );
+  const hotelCode =
+    asString(hotelInfo.HotelCode) ?? fallbackCode?.trim() ?? null;
+  const hotelName = asString(hotelInfo.HotelName);
+  if (!hotelCode || !hotelName) return null;
+  return {
+    hotelCode,
+    hotelName,
+    chainName: facts.chain_name,
+    sabreRating: facts.rating,
+    city: facts.city,
+  };
+}
 
 /**
  * Map Sabre GetHotelDetailsRS → RawRateInput[].

@@ -1,3 +1,4 @@
+import { findClientHealth } from "@pureluxe/db";
 import { mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
 
 import type { TeamClientBrief } from "../access/team-desk";
@@ -26,12 +27,56 @@ export type TeamQuoteReview = {
   lines: QuoteLine[];
   rooms: TeamQuoteReviewRoom[];
   review_flags: string[];
+  /** Advisor-facing PDF guidance. Passport and hotel-share stay out of review_flags. */
+  client_pdf_notes: string[];
 };
 
 function textHas(haystack: string, needle: string | null | undefined): boolean {
   const value = needle?.trim().toLowerCase();
   if (!value) return true;
   return haystack.includes(value);
+}
+
+type PartyHealthNote = {
+  diets: string[];
+  mobility: string | null;
+  shareWithHotels: boolean;
+};
+
+async function partyHealthNotes(
+  detail: TripDetail,
+  brief: TeamClientBrief | null,
+): Promise<PartyHealthNote[]> {
+  const clientIds = [
+    ...new Set(
+      (detail.travellers.length > 0
+        ? detail.travellers.map((person) => person.client_id)
+        : detail.client
+          ? [detail.client.id]
+          : []
+      ).filter(Boolean),
+    ),
+  ];
+  if (clientIds.length === 0 && brief?.health) {
+    return [
+      {
+        diets: brief.health.dietary_restrictions ?? [],
+        mobility: brief.health.mobility_notes,
+        shareWithHotels: false,
+      },
+    ];
+  }
+  const rows = await Promise.all(clientIds.map((clientId) => findClientHealth(clientId)));
+  return rows.flatMap((health) => {
+    if (!health) return [];
+    return [
+      {
+        diets: health.dietary_restrictions?.filter((item) => item.trim()) ?? [],
+        mobility: health.mobility_notes?.trim() || null,
+        shareWithHotels: Boolean(health.share_with_hotels),
+      },
+    ];
+  });
 }
 
 /** Printable quote review for the team connector after a PDF is ready. */
@@ -83,13 +128,24 @@ export async function buildTeamQuoteReview(
   ) {
     flags.push(mcpMessages.quoteReview.pendingStay);
   }
-  const diets = brief?.health?.dietary_restrictions ?? [];
-  if (diets.some((diet) => !textHas(lineText, diet))) {
+
+  const health = await partyHealthNotes(detail, brief);
+  const sharedDiets = health.flatMap((row) => (row.shareWithHotels ? row.diets : []));
+  const sharedMobility = health.flatMap((row) =>
+    row.shareWithHotels && row.mobility ? [row.mobility] : [],
+  );
+  if (sharedDiets.some((diet) => !textHas(lineText, diet))) {
     flags.push(mcpMessages.quoteReview.dietNotOnQuote);
   }
-  if (brief?.health?.mobility_notes && !textHas(lineText, brief.health.mobility_notes)) {
+  if (sharedMobility.some((note) => !textHas(lineText, note))) {
     flags.push(mcpMessages.quoteReview.mobilityNotOnQuote);
   }
+
+  const clientPdfNotes =
+    health.some((row) => row.diets.length > 0 || row.mobility)
+      ? [mcpMessages.quoteReview.dietMayAppearOnPdf]
+      : [];
+
   return {
     title,
     notes,
@@ -98,5 +154,6 @@ export async function buildTeamQuoteReview(
     lines,
     rooms,
     review_flags: flags,
+    client_pdf_notes: clientPdfNotes,
   };
 }

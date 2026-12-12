@@ -7,6 +7,7 @@ import {
   findRateSearchByEventId,
   findRateSearchResultById,
   insertRateSearch,
+  listOpenRateSearchesForTrip,
   type RateSearchEventStatus,
   type RateSearchResult,
   type StoredRateSearch,
@@ -38,6 +39,7 @@ import {
   hotelNameMatch,
   roomTitleScore,
 } from "./room-match";
+import { loadTripStays } from "../trip/trip-detail";
 import type { HotelRateSearchOutcome } from "../rates/search-rates-for-hotels";
 
 type SearchMeta = {
@@ -45,6 +47,65 @@ type SearchMeta = {
   markup: string | null;
   hotels?: string[];
 };
+
+function stayShopKey(search: StoredRateSearch): string {
+  const legId = search.event.leg_id?.trim();
+  if (legId) return `leg:${legId}`;
+  return [
+    "stay",
+    search.event.check_in ?? "",
+    search.event.check_out ?? "",
+    (search.event.destination_text ?? "").trim().toLowerCase(),
+  ].join("|");
+}
+
+/** Newest open shop for each stay. Older shops on the same stay stay closed for follow-up. */
+export async function listOpenStayRateSearches(
+  tripId: string,
+): Promise<StoredRateSearch[]> {
+  const open = await listOpenRateSearchesForTrip(tripId);
+  const seen = new Set<string>();
+  const stays: StoredRateSearch[] = [];
+  for (const search of open) {
+    const key = stayShopKey(search);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    stays.push(search);
+  }
+  return stays;
+}
+
+/** Stay that owns this shop: unique dates first, then unique city. */
+export async function legIdForRateSearch(input: {
+  tripId: string;
+  destination?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
+}): Promise<string | null> {
+  const stays = await loadTripStays(input.tripId);
+  if (stays.length === 0) return null;
+
+  const checkIn = input.checkIn?.trim() || null;
+  const checkOut = input.checkOut?.trim() || null;
+  const byDates =
+    checkIn && checkOut
+      ? stays.filter(
+          (stay) => stay.check_in === checkIn && stay.check_out === checkOut,
+        )
+      : [];
+  if (byDates.length === 1) return byDates[0]?.leg_id ?? null;
+
+  const dest = input.destination?.trim().toLowerCase() ?? "";
+  const pool = byDates.length > 0 ? byDates : stays;
+  const byPlace = dest
+    ? pool.filter((stay) => {
+        const city = stay.city.trim().toLowerCase();
+        return Boolean(city) && (dest.includes(city) || city.includes(dest));
+      })
+    : [];
+  if (byPlace.length === 1) return byPlace[0]?.leg_id ?? null;
+  return stays.length === 1 ? stays[0]?.leg_id ?? null : null;
+}
 
 function readMeta(meta: Record<string, unknown>): SearchMeta {
   const text = (key: string) => (typeof meta[key] === "string" ? (meta[key] as string) : null);
@@ -100,10 +161,19 @@ export async function saveTripRateSearch(input: {
   const { search, result } = input;
   if (!search.trip_id) return;
 
+  const legId =
+    search.leg_id ??
+    (await legIdForRateSearch({
+      tripId: search.trip_id,
+      destination: search.destination_text,
+      checkIn: search.check_in,
+      checkOut: search.check_out,
+    }));
+
   const saving = insertRateSearch({
     event: {
       trip_id: search.trip_id,
-      leg_id: search.leg_id ?? null,
+      leg_id: legId,
       property_id: input.propertyId,
       requested_by_id: input.memberId,
       destination_text: search.destination_text ?? null,
@@ -179,8 +249,19 @@ export async function saveMultiHotelRateSearch(input: {
   children: number;
   rooms: number;
   hotels: HotelRateSearchOutcome[];
-}): Promise<{ hotelResultIds: string[][]; notes: string; searchedAt: string | null }> {
+}): Promise<{
+  hotelResultIds: string[][];
+  notes: string;
+  searchedAt: string | null;
+  stayLegId: string | null;
+}> {
   const notes = multiHotelNotes(input.hotels);
+  const legId = await legIdForRateSearch({
+    tripId: input.tripId,
+    destination: input.destination,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+  });
   const results: Array<{
     hotelIndex: number;
     optionIndex: number;
@@ -218,7 +299,7 @@ export async function saveMultiHotelRateSearch(input: {
     const saved = await insertRateSearch({
       event: {
         trip_id: input.tripId,
-        leg_id: null,
+        leg_id: legId,
         property_id: null,
         requested_by_id: input.memberId,
         destination_text: input.destination,
@@ -246,10 +327,20 @@ export async function saveMultiHotelRateSearch(input: {
       const id = saved.results[index]?.id;
       if (id) hotelResultIds[item.hotelIndex]?.push(id);
     });
-    return { hotelResultIds, notes, searchedAt: saved.event.created_at };
+    return {
+      hotelResultIds,
+      notes,
+      searchedAt: saved.event.created_at,
+      stayLegId: saved.event.leg_id ?? legId,
+    };
   } catch (cause) {
     console.error("[rate_search_events] multi-hotel save failed:", errorCodeOf(cause));
-    return { hotelResultIds: input.hotels.map(() => []), notes, searchedAt: null };
+    return {
+      hotelResultIds: input.hotels.map(() => []),
+      notes,
+      searchedAt: null,
+      stayLegId: legId,
+    };
   }
 }
 
@@ -282,14 +373,16 @@ export function openOffersFromSearch(search: StoredRateSearch): OpenRateOffer[] 
     cancellation: row.cancellation,
     cost_internal: Number(row.team_cost),
     currency: row.currency,
+    leg_id: search.event.leg_id ?? null,
+    check_in: search.event.check_in ?? null,
+    check_out: search.event.check_out ?? null,
   }));
 }
 
 /** Open shop offers for trip facts / agent context. Empty when the shop is closed. */
 export async function listOpenRateOffers(tripId: string): Promise<OpenRateOffer[]> {
-  const search = await findLatestRateSearch(tripId);
-  if (!search) return [];
-  return openOffersFromSearch(search);
+  const shops = await listOpenStayRateSearches(tripId);
+  return shops.flatMap((search) => openOffersFromSearch(search)).slice(0, 120);
 }
 
 /** The last open search as the agent's rates_get_snapshot result. */
@@ -319,35 +412,84 @@ export async function readRateSnapshot(tripId: string): Promise<RateSnapshot> {
   };
 }
 
+type RateSnapshotFound = Extract<RateSnapshot, { status: "found" }>;
+
+/** MCP snapshot with grouped rooms. `rooms` is the room-group list, not the party count. */
+export type TeamRateSnapshotDetail = Omit<RateSnapshotFound, "rooms"> & {
+  rooms: TeamRateRoomGroup[];
+  rooms_detail: TeamRateOption[];
+  hotel_facts: TeamRateHotelFacts[];
+  compare_planning: TeamRateComparePlanning[];
+};
+
+export type TeamRateSnapshot = RateSnapshot | TeamRateSnapshotDetail;
+
+export function isTeamRateSnapshotDetail(
+  snapshot: TeamRateSnapshot,
+): snapshot is TeamRateSnapshotDetail {
+  return snapshot.status === "found" && "rooms_detail" in snapshot;
+}
+
 /** MCP snapshot with every stored room. Studio keeps the short RateSnapshot. */
-export async function readTeamRateSnapshot(tripId: string): Promise<
-  RateSnapshot & {
-    rooms_detail?: TeamRateOption[];
-    rooms?: TeamRateRoomGroup[];
-    hotel_facts?: TeamRateHotelFacts[];
-    compare_planning?: TeamRateComparePlanning[];
+export async function readTeamRateSnapshot(
+  tripId: string,
+): Promise<TeamRateSnapshot> {
+  const shops = await listOpenStayRateSearches(tripId);
+  if (shops.length === 0) {
+    return readRateSnapshot(tripId);
   }
-> {
-  const snapshot = await readRateSnapshot(tripId);
-  if (snapshot.status !== "found") return snapshot;
-  const search = await findLatestRateSearch(tripId);
-  if (!search) return snapshot;
-  const stored = search.results;
-  const options = stored.map((row) =>
-    teamRateOptionFromNormalized(
-      {
-        ...toOption(row, search),
-        room_name: row.room_title,
-      },
-      row.id,
+  const latest = shops[0]!;
+  const hotels = [
+    ...new Set(
+      shops.flatMap((search) => {
+        const meta = readMeta(search.event.meta);
+        return meta.hotels && meta.hotels.length > 0
+          ? meta.hotels
+          : search.results
+              .map((row) => row.property_name)
+              .filter((name): name is string => Boolean(name));
+      }),
     ),
+  ];
+  const sameDates = shops.every(
+    (search) =>
+      search.event.check_in === latest.event.check_in &&
+      search.event.check_out === latest.event.check_out,
+  );
+  const snapshot: RateSnapshot = {
+    status: "found",
+    searched_at: latest.event.created_at,
+    hotel: hotels.length === 1 ? hotels[0]! : hotels[0] ?? null,
+    hotels,
+    check_in: sameDates ? latest.event.check_in : null,
+    check_out: sameDates ? latest.event.check_out : null,
+    adults: latest.event.adults,
+    children: latest.event.children,
+    rooms: latest.event.rooms,
+    room_count: shops.reduce((sum, search) => sum + search.results.length, 0),
+    notes: shops.map((search) => notesOf(search)).filter(Boolean).join("\n"),
+    offers: shops.flatMap((search) => openOffersFromSearch(search)).slice(0, 120),
+  };
+  const options = shops.flatMap((search) =>
+    search.results.map((row) => ({
+      ...teamRateOptionFromNormalized(
+        {
+          ...toOption(row, search),
+          room_name: row.room_title,
+        },
+        row.id,
+      ),
+      stay_leg_id: search.event.leg_id ?? null,
+    })),
   );
   const byHotel = new Map<string, NormalizedRateOption[]>();
-  for (const row of stored) {
-    const key = row.property_name?.trim() || "hotel";
-    const list = byHotel.get(key) ?? [];
-    list.push(toOption(row, search));
-    byHotel.set(key, list);
+  for (const search of shops) {
+    for (const row of search.results) {
+      const key = row.property_name?.trim() || "hotel";
+      const list = byHotel.get(key) ?? [];
+      list.push(toOption(row, search));
+      byHotel.set(key, list);
+    }
   }
   const rooms = groupTeamRateRooms(options);
   const hotel_facts = [...byHotel.entries()]
@@ -360,15 +502,16 @@ export async function readTeamRateSnapshot(tripId: string): Promise<
     list.push(option);
     optionsByHotel.set(key, list);
   }
-  return {
+  const detail: TeamRateSnapshotDetail = {
     ...snapshot,
-    rooms_detail: options,
     rooms,
+    rooms_detail: options,
     hotel_facts,
     compare_planning: [...optionsByHotel.entries()]
       .map(([hotel, hotelOptions]) => teamRateComparePlanning(hotel, hotelOptions))
       .filter((row): row is TeamRateComparePlanning => Boolean(row)),
   };
+  return detail;
 }
 
 /** Load a stored offer as a NormalizedRateOption for quote_add_options. */
@@ -379,6 +522,7 @@ export async function loadStoredRateOption(
   result: RateSearchResult;
   legId: string | null;
   destinationText: string | null;
+  tripId: string | null;
   /** Shop search time — used to enforce draft freshness on add. */
   searchedAt: string | null;
 } | null> {
@@ -407,6 +551,7 @@ export async function loadStoredRateOption(
     result,
     legId: search?.event.leg_id ?? null,
     destinationText: search?.event.destination_text ?? null,
+    tripId: search?.event.trip_id ?? null,
     searchedAt: search?.event.created_at ?? null,
   };
 }
@@ -480,6 +625,36 @@ function matchRoomInSearch(
   };
 }
 
+export type StoredRateStayHint = {
+  legId?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
+};
+
+/** True when this shop belongs to the named stay. Unscoped hints match every shop. */
+export function searchMatchesStayHint(
+  search: {
+    event: {
+      leg_id?: string | null;
+      check_in?: string | null;
+      check_out?: string | null;
+    };
+  },
+  hint?: StoredRateStayHint,
+): boolean {
+  if (!hint) return true;
+  const legId = hint.legId?.trim() || "";
+  const shopLeg = search.event.leg_id?.trim() || "";
+  if (legId && shopLeg && shopLeg === legId) return true;
+
+  const checkIn = hint.checkIn?.trim() || "";
+  const checkOut = hint.checkOut?.trim() || "";
+  if (checkIn && checkOut) {
+    return search.event.check_in === checkIn && search.event.check_out === checkOut;
+  }
+  return !legId;
+}
+
 /**
  * Match a hotel+room against recent searches for this trip.
  * Tries the latest open search first, then other searches from the last 12 hours
@@ -487,42 +662,61 @@ function matchRoomInSearch(
  * Pass excludeResultIds when adding several same-named rooms in one batch so
  * each Twin maps to a different stored rate.
  * Pass maxAgeMs (draft window) so quote_add never attaches prices past the working session.
+ * Pass stay when the caller named a stay so two same-city shops do not collide.
  */
 export async function findStoredRateByHotelRoom(
   tripId: string,
   hotel: string,
   room: string,
-  options?: { excludeResultIds?: string[]; maxAgeMs?: number },
+  options?: {
+    excludeResultIds?: string[];
+    maxAgeMs?: number;
+    stay?: StoredRateStayHint;
+  },
 ): Promise<{
   option: NormalizedRateOption;
   resultId: string;
   legId: string | null;
   destinationText: string | null;
   searchedAt: string;
+  /** True when hotel+room matched more than one open stay shop. */
+  ambiguousStay?: boolean;
 } | null> {
   const excluded = new Set(options?.excludeResultIds ?? []);
   const maxAgeMs = options?.maxAgeMs;
   // Open search first, then other recent searches (incl. expired) for multi-hotel adds.
-  const latest = await findLatestRateSearch(tripId);
+  const openStays = await listOpenStayRateSearches(tripId);
   const recent = await findRecentRateSearchesForTrip(tripId, {
     withinHours: RATE_SHOP_MATCH_WITHIN_HOURS,
     limit: 8,
   });
-  const searches = latest
-    ? [latest, ...recent.filter((row) => row.event.id !== latest.event.id)]
-    : recent;
+  const seen = new Set(openStays.map((row) => row.event.id));
+  const searches = [
+    ...openStays,
+    ...recent.filter((row) => !seen.has(row.event.id)),
+  ];
 
+  const hits: Array<{
+    search: StoredRateSearch;
+    matched: NonNullable<ReturnType<typeof matchRoomInSearch>>;
+  }> = [];
   for (const search of searches) {
+    if (!searchMatchesStayHint(search, options?.stay)) continue;
     if (maxAgeMs != null) {
       const age = rateShopAgeMs(search.event.created_at);
       if (age == null || age > maxAgeMs) continue;
     }
     const matched = matchRoomInSearch(search, hotel, room, excluded);
-    if (matched) {
-      return { ...matched, searchedAt: search.event.created_at };
-    }
+    if (matched) hits.push({ search, matched });
   }
-  return null;
+  const first = hits[0];
+  if (!first) return null;
+  const stayKeys = new Set(hits.map((hit) => stayShopKey(hit.search)));
+  return {
+    ...first.matched,
+    searchedAt: first.search.event.created_at,
+    ...(options?.stay || stayKeys.size <= 1 ? {} : { ambiguousStay: true }),
+  };
 }
 
 /**

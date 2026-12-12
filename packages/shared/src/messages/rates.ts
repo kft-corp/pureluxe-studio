@@ -144,6 +144,10 @@ export const rateMessages = {
       "The rate search failed. Try again, or paste a supplier quote.",
     sabreNoNegotiatedCodes:
       "No negotiated rate codes are set up yet, so special rates aren't available. Public rates may still show.",
+    rateProgrammesUnknown: (names: string[]) =>
+      names.length === 1
+        ? `${names[0]} is not a configured partner programme, so that partner shop was skipped. Public rates may still show.`
+        : `These partner programmes are not configured: ${names.join(", ")}. Those partner shops were skipped. Public rates may still show.`,
     sabreNoNegotiatedAvailability:
       "No special negotiated rates for these dates. Public rates may still be available.",
     sabrePriceCheckNoRateKey:
@@ -152,6 +156,8 @@ export const rateMessages = {
       "Today's price check failed. Try again, search rates for this hotel, or paste a quote.",
     sabrePriceCheckRateGone:
       "This rate is no longer available at the price on file. Search rates again for this hotel and pick a room, or paste a quote.",
+    rateBenefitsUnconfirmed:
+      "Some rooms could not be confirmed for meal and partner benefits. Those rows keep the shop facts.",
     noRatesFound:
       "No rates for these dates. Try nearby dates (±1–2 nights), another hotel, or paste a quote.",
     priceCheckRoomNotFound:
@@ -209,6 +215,18 @@ export const rateMessages = {
      */
     shopAddNotFound:
       "Couldn't match those rooms on the open shop. Pass rate_ref from Open rate offers (or the rates table) with the same markup — do not retry the same hotel+room name alone.",
+    quoteStayUnknown:
+      "That stay is not on this trip. Pass a current stay leg_id from trip facts.",
+    quoteStayIndexUnknown:
+      "That stay index is not on this trip. Use stay 1 for the first stay, or pass leg_id from trip facts.",
+    quoteStayMismatch: (hotel: string) =>
+      `${hotel} was shopped for a different stay. Pass that stay's leg_id with the rate_ref.`,
+    quoteStayAmbiguous: (hotel: string) =>
+      `Which stay is ${hotel} for? Pass leg_id from trip facts, or name the stay dates. This trip has more than one matching stay.`,
+    quoteOptionAmbiguous: (hotel: string, room: string) =>
+      `More than one quote room matches ${room} at ${hotel}. Pass that room's option_id or rate_ref from trip facts.`,
+    quoteOptionIdUnknown:
+      "That quote room is not on this trip. Pass option_id or rate_ref from the current trip facts.",
     /** Quote send when latest shop is older than RATE_SHOP_SEND_FRESH_MS. */
     shopTooOldToSend:
       "These rates aren't fresh enough to send. Search rates again before sending the quote.",
@@ -245,6 +263,10 @@ export const rateMessages = {
       "Preferred hotels first; live options fill when coverage is thin (listed after preferred). Open picks can be priced with rates_search when a hotel code is on the shortlist.",
     openGdsEmpty:
       "Nothing strong enough live for this place — name a hotel or paste a quote.",
+    namedOpenLive:
+      "Live suggestion. This hotel can be priced now with rates_search.",
+    namedOpenNeedCity:
+      "Name the city so I can look this hotel up live.",
     /** Silent coverage_check: preferred empty — invite live suggest without saying none exist at all. */
     coverageNoPreferred:
       "No preferred hotels loaded yet for this place. Live options may still be available — ask if they want live suggestions, a hotel name, or a paste quote. Do not list hotel names on this turn.",

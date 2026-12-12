@@ -62,10 +62,12 @@ export type FoundHotel = {
    */
   property_id: string | null;
   /**
-   * Sabre hotel code for open-GDS rows (Stage 5 discover / Stage 6 shop).
-   * Null for Rate Layer / Atlas — mapped codes live in property_supplier_codes.
+   * Saved Sabre hotel code when mapped (Rate Layer / linked Atlas / open-GDS).
+   * Null when the hotel has no active Sabre mapping.
    */
   sabre_hotel_code: string | null;
+  /** Sabre star rating when the live lookup returns one. Never show as a guide score. */
+  sabre_rating?: string | null;
   /** Sabre connectivity status when known (mapped | not_on_sabre | unchecked). */
   sabre_status?: "unchecked" | "mapped" | "not_on_sabre";
   /** Neighbourhood / guide area when known. */

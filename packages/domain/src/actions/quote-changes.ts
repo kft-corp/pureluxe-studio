@@ -18,7 +18,6 @@ import type {
 import {
   clearSelectedAccommodationForLeg,
   deleteTripLineItemsByIds,
-  findLatestRateSearch,
   findOpenHotelBookingForTrip,
   pointStayShellAtHotel,
   updateStayOption,
@@ -36,7 +35,9 @@ import {
 import {
   findStoredRateByHotelRoom,
   hasAgedOutRateShop,
+  listOpenStayRateSearches,
   loadStoredRateOption,
+  searchMatchesStayHint,
 } from "../rate-helpers/rate-search-store";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { setJourneyStatus } from "../trip/set-journey-status";
@@ -132,8 +133,7 @@ function findQuoteRows(
 ): TripDetail["rates"]["candidates"] {
   const optionId = lookup.optionId?.trim();
   if (optionId) {
-    const byId = candidates.filter((row) => row.id === optionId);
-    if (byId.length > 0) return byId;
+    return candidates.filter((row) => row.id === optionId);
   }
 
   const rateRef = lookup.rateRef?.trim();
@@ -148,6 +148,7 @@ function findQuoteRows(
       if (atHotel.length > 1) return disambiguateQuoteRows(atHotel, lookup.room);
       return disambiguateQuoteRows(byRef, lookup.room);
     }
+    return [];
   }
 
   if (lookup.optionRank != null && lookup.optionRank > 0) {
@@ -195,6 +196,77 @@ function disambiguateQuoteRows(
   return scored.filter((entry) => entry.score === top).map((entry) => entry.row);
 }
 
+function quoteLookupOf(target: {
+  hotel?: string;
+  room?: string;
+  optionId?: string;
+  rateRef?: string;
+  optionRank?: number;
+}): QuoteRowLookup {
+  return {
+    hotel: target.hotel?.trim() || "",
+    room: target.room?.trim() || "",
+    optionId: target.optionId,
+    rateRef: target.rateRef,
+    optionRank: target.optionRank,
+  };
+}
+
+function quoteTargetLabel(target: {
+  hotel?: string;
+  room?: string;
+  optionId?: string;
+  rateRef?: string;
+}): string {
+  const hotel = target.hotel?.trim() || "";
+  const room = target.room?.trim() || "";
+  if (room && hotel) return `${room} · ${hotel}`;
+  if (target.optionId?.trim()) return "that quote room";
+  if (target.rateRef?.trim()) return "that rate";
+  return "that room";
+}
+
+function requireUniqueQuoteRow(
+  candidates: TripDetail["rates"]["candidates"],
+  target: {
+    hotel?: string;
+    room?: string;
+    optionId?: string;
+    rateRef?: string;
+    optionRank?: number;
+  },
+): QuoteRow | null {
+  const rows = findQuoteRows(candidates, quoteLookupOf(target));
+  if (rows.length === 1) return rows[0]!;
+  if (rows.length > 1) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteOptionAmbiguous(
+        target.hotel?.trim() || "that hotel",
+        target.room?.trim() || "that room",
+      ),
+      code: "trips.quote_option_ambiguous",
+      status: 409,
+    });
+  }
+  if (target.optionId?.trim() || target.rateRef?.trim()) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteOptionIdUnknown,
+      code: "trips.quote_option_not_found",
+      status: 404,
+    });
+  }
+  return null;
+}
+
+async function applyQuoteWording(
+  tripId: string,
+  actor: { memberId: string },
+  input: { title?: string; notes?: string },
+): Promise<void> {
+  if (input.title == null && input.notes == null) return;
+  await updateOptionsQuote(tripId, { title: input.title, notes: input.notes }, actor);
+}
+
 function listedStays(detail: TripDetail) {
   return detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
 }
@@ -207,16 +279,64 @@ function hotelNameMatch(stayHotel: string | null | undefined, hotel: string): bo
 }
 
 type QuoteLegHint = {
-  legId?: string | null;
+  callerLegId?: string | null;
+  stayIndex?: number | null;
+  shopLegId?: string | null;
   checkIn?: string | null;
   checkOut?: string | null;
   destinationText?: string | null;
 };
 
+function stayOnTrip(
+  detail: TripDetail,
+  legId: string | null | undefined,
+): TripDetail["stays"][number] | null {
+  const id = legId?.trim() || "";
+  if (!id) return null;
+  return listedStays(detail).find((stay) => stay.leg_id === id) ?? null;
+}
+
+/** Caller-named stay from leg_id or 1-based stay_index. */
+function callerStay(
+  detail: TripDetail,
+  hint: Pick<QuoteLegHint, "callerLegId" | "stayIndex">,
+): TripDetail["stays"][number] | null {
+  const stays = listedStays(detail);
+  const wantedId = hint.callerLegId?.trim() || "";
+  const byId = wantedId ? stayOnTrip(detail, wantedId) : null;
+  if (wantedId && !byId) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteStayUnknown,
+      code: "trips.quote_stay_unknown",
+      status: 409,
+    });
+  }
+
+  const stayIndex = hint.stayIndex;
+  const byIndex =
+    stayIndex != null && Number.isInteger(stayIndex) ? stays[stayIndex - 1] ?? null : null;
+  if (stayIndex != null && !byIndex) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteStayIndexUnknown,
+      code: "trips.quote_stay_index_unknown",
+      status: 409,
+    });
+  }
+
+  if (byId && byIndex && byId.leg_id !== byIndex.leg_id) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteStayUnknown,
+      code: "trips.quote_stay_unknown",
+      status: 409,
+    });
+  }
+  return byId ?? byIndex;
+}
+
 /**
  * Attach quote rooms to the correct stay on multi-stay trips.
- * Prefer rate-search leg / dates / destination — never fall back to stay #1 when ambiguous
- * (that put India options on the Maldives leg).
+ * Prefer caller stay, then the shop stay, then unique dates / city.
+ * Never fall back to stay #1 when two stays still match.
  */
 function legIdForHotel(
   detail: TripDetail,
@@ -226,13 +346,18 @@ function legIdForHotel(
   const stays = listedStays(detail);
   if (stays.length === 0) return null;
 
-  if (hint.legId) {
-    const byLeg = stays.find((stay) => stay.leg_id === hint.legId);
-    if (byLeg?.leg_id) return byLeg.leg_id;
-  }
+  const named = callerStay(detail, hint);
+  if (named?.leg_id) return named.leg_id;
 
-  const byHotel = stays.find((stay) => hotelNameMatch(stay.property_name, hotel));
-  if (byHotel?.leg_id) return byHotel.leg_id;
+  const shopStay = stayOnTrip(detail, hint.shopLegId);
+  if (shopStay?.leg_id) return shopStay.leg_id;
+
+  const hotelMatches = stays.filter((stay) =>
+    hotelNameMatch(stay.property_name, hotel),
+  );
+  if (hotelMatches.length === 1 && hotelMatches[0]?.leg_id) {
+    return hotelMatches[0].leg_id;
+  }
 
   const checkIn = hint.checkIn?.trim() || null;
   const checkOut = hint.checkOut?.trim() || null;
@@ -264,7 +389,7 @@ function legIdForHotel(
   if (stays.length === 1) return stays[0]?.leg_id ?? null;
 
   throw new AppError({
-    userMessage: `Which stay is ${hotel} for? Name the city or dates (this trip has more than one stay).`,
+    userMessage: rateMessages.error.quoteStayAmbiguous(hotel),
     code: "trips.quote_stay_ambiguous",
     status: 409,
   });
@@ -345,8 +470,33 @@ function pendingAddIntent(
   }`;
 }
 
+function shopBelongsToStay(
+  stored: {
+    legId: string | null;
+    option: { check_in: string; check_out: string };
+  },
+  stay: TripDetail["stays"][number] | null,
+): boolean {
+  if (!stay) return true;
+  return searchMatchesStayHint(
+    {
+      event: {
+        leg_id: stored.legId,
+        check_in: stored.option.check_in || null,
+        check_out: stored.option.check_out || null,
+      },
+    },
+    {
+      legId: stay.leg_id,
+      checkIn: stay.check_in,
+      checkOut: stay.check_out,
+    },
+  );
+}
+
 async function resolveOffer(
   tripId: string,
+  detail: TripDetail,
   option: QuoteAddOptionsInput["options"][number],
   resolveOpts?: { excludeResultIds?: string[] },
 ): Promise<{
@@ -355,16 +505,36 @@ async function resolveOffer(
   legId: string | null;
   destinationText: string | null;
 } | null> {
+  const namedStay = callerStay(detail, {
+    callerLegId: option.legId,
+    stayIndex: option.stayIndex,
+  });
+  const stayHint = namedStay
+    ? {
+        legId: namedStay.leg_id,
+        checkIn: namedStay.check_in,
+        checkOut: namedStay.check_out,
+      }
+    : undefined;
+
   if (option.rateRef) {
     const stored = await loadStoredRateOption(option.rateRef);
+    if (stored?.tripId && stored.tripId !== tripId) return null;
     if (stored?.searchedAt && !isRateShopOpenForDraft(stored.searchedAt)) {
       return null;
     }
     if (stored) {
+      if (namedStay && !shopBelongsToStay(stored, namedStay)) {
+        throw new AppError({
+          userMessage: rateMessages.error.quoteStayMismatch(option.hotel),
+          code: "trips.quote_stay_mismatch",
+          status: 409,
+        });
+      }
       return {
         rateOption: stored.option,
         resultId: stored.result.id,
-        legId: stored.legId,
+        legId: namedStay?.leg_id ?? stored.legId,
         destinationText: stored.destinationText,
       };
     }
@@ -376,13 +546,21 @@ async function resolveOffer(
     {
       excludeResultIds: resolveOpts?.excludeResultIds,
       maxAgeMs: RATE_SHOP_DRAFT_MS,
+      stay: stayHint,
     },
   );
   if (!matched) return null;
+  if (matched.ambiguousStay) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteStayAmbiguous(option.hotel),
+      code: "trips.quote_stay_ambiguous",
+      status: 409,
+    });
+  }
   return {
     rateOption: matched.option,
     resultId: matched.resultId,
-    legId: matched.legId,
+    legId: namedStay?.leg_id ?? matched.legId,
     destinationText: matched.destinationText,
   };
 }
@@ -480,6 +658,7 @@ type ResolvedQuoteOption = {
 
 async function resolveQuoteAddBatch(
   tripId: string,
+  detail: TripDetail,
   options: QuoteAddOptionsInput["options"],
   clearRateRefs: boolean,
 ): Promise<{
@@ -494,6 +673,7 @@ async function resolveQuoteAddBatch(
   for (const option of options) {
     const resolved = await resolveOffer(
       tripId,
+      detail,
       clearRateRefs ? { ...option, rateRef: undefined } : option,
       { excludeResultIds: usedResultIds },
     );
@@ -541,6 +721,7 @@ export function addQuoteOptions(
 
     let { resolvedOptions, missing, needMarkup } = await resolveQuoteAddBatch(
       context.tripId,
+      before,
       input.options,
       false,
     );
@@ -563,7 +744,12 @@ export function addQuoteOptions(
       });
       if (recovered.refreshed) {
         didRefresh = true;
-        const again = await resolveQuoteAddBatch(context.tripId, input.options, true);
+        const again = await resolveQuoteAddBatch(
+          context.tripId,
+          before,
+          input.options,
+          true,
+        );
         resolvedOptions = again.resolvedOptions;
         missing = again.missing;
         needMarkup = again.needMarkup;
@@ -621,7 +807,9 @@ export function addQuoteOptions(
       rankByHotel.set(hotelKey, nextRank);
 
       const legId = legIdForHotel(detail, option.hotel, {
-        legId: resolved.legId,
+        callerLegId: option.legId,
+        stayIndex: option.stayIndex,
+        shopLegId: resolved.legId,
         checkIn: resolved.rateOption.check_in,
         checkOut: resolved.rateOption.check_out,
         destinationText: resolved.destinationText,
@@ -689,6 +877,7 @@ export function addQuoteOptions(
       });
     }
 
+    await applyQuoteWording(context.tripId, context.actor, input);
     await refreshOptionsQuotePdfAfterChange(context.tripId, context.actor);
     const after = await getTripDetail(context.tripId, context.actor);
     const needNote =
@@ -697,13 +886,15 @@ export function addQuoteOptions(
         : "";
     const missNote =
       missing.length > 0 ? ` Not found: ${missing.join("; ")}.` : "";
+    const wordingNote =
+      input.title != null || input.notes != null ? " Quote title or note updated." : "";
     const add_status = didRefresh ? "refreshed_and_added" : "ok";
     const head = didRefresh
       ? `add_status=refreshed_and_added | ${rateMessages.success.shopRefreshedAndAdded}`
       : `add_status=ok | Added ${added.length} option${added.length === 1 ? "" : "s"} to the quote.`;
     const body = didRefresh
-      ? ` Added ${added.length} option${added.length === 1 ? "" : "s"}.${needNote}${missNote}`
-      : `${needNote}${missNote}`;
+      ? ` Added ${added.length} option${added.length === 1 ? "" : "s"}.${needNote}${missNote}${wordingNote}`
+      : `${needNote}${missNote}${wordingNote}`;
     return {
       summary: `${head}${body}`,
       undoable: true,
@@ -727,11 +918,7 @@ export function setQuoteClientPrices(
     }
     let count = 0;
     for (const price of input.prices) {
-      const rows = findQuoteRows(before.rates.candidates, {
-        hotel: price.hotel,
-        room: price.room,
-      });
-      const row = rows.length === 1 ? rows[0] : null;
+      const row = requireUniqueQuoteRow(before.rates.candidates, price);
       if (!row) continue;
       const cost = row.cost_internal ?? 0;
       const sell = roundMoney(price.clientPrice);
@@ -739,12 +926,15 @@ export function setQuoteClientPrices(
       await updateStayOption(row.id, { sell_amount: sell, markup_percent: markup });
       count += 1;
     }
-    if (count === 0) {
+    if (count === 0 && input.title == null && input.notes == null) {
       return { summary: "No matching rooms on the quote to update.", undoable: false, after: null };
     }
+    await applyQuoteWording(context.tripId, context.actor, input);
     await refreshOptionsQuotePdfAfterChange(context.tripId, context.actor);
+    const priceBit =
+      count > 0 ? `Updated ${count} client price${count === 1 ? "" : "s"}.` : "Updated the quote wording.";
     return {
-      summary: `Updated ${count} client price${count === 1 ? "" : "s"}.`,
+      summary: priceBit,
       undoable: true,
       after: await getTripDetail(context.tripId, context.actor),
     };
@@ -764,14 +954,19 @@ export function removeQuoteOption(
       });
     }
 
-    const targets: Array<{ hotel: string; room: string }> = input.clearAll
+    const topLevel: QuoteRowLookup | null =
+      input.optionId || input.rateRef || (input.hotel && input.room)
+        ? quoteLookupOf(input)
+        : null;
+    const targets = input.clearAll
       ? before.rates.candidates.map((row) => ({
           hotel: row.property_name?.trim() || row.title,
           room: row.subtitle?.trim() || row.title,
+          optionId: row.id,
         }))
       : [
           ...(input.options ?? []),
-          ...(input.hotel && input.room ? [{ hotel: input.hotel, room: input.room }] : []),
+          ...(topLevel ? [input] : []),
         ];
 
     if (targets.length === 0 && !input.clearAll) {
@@ -796,19 +991,16 @@ export function removeQuoteOption(
     const removed: string[] = [];
     const missing: string[] = [];
     for (const target of targets) {
-      const rows = findQuoteRows(before.rates.candidates, {
-        hotel: target.hotel,
-        room: target.room,
-      });
-      if (rows.length === 0) {
-        missing.push(`${target.room} · ${target.hotel}`);
+      const row = requireUniqueQuoteRow(before.rates.candidates, target);
+      if (!row) {
+        missing.push(quoteTargetLabel(target));
         continue;
       }
-      for (const row of rows) {
-        if (ids.has(row.id)) continue;
-        ids.add(row.id);
-        removed.push(`${row.subtitle?.trim() || row.title} · ${row.property_name?.trim() || target.hotel}`);
-      }
+      if (ids.has(row.id)) continue;
+      ids.add(row.id);
+      removed.push(
+        `${row.subtitle?.trim() || row.title} · ${row.property_name?.trim() || target.hotel || "hotel"}`,
+      );
     }
 
     if (ids.size === 0) {
@@ -1234,9 +1426,7 @@ export function usePastedQuote(
     const target = listedStays(before).find((row) => row.leg_id === legId);
     if (!target?.leg_id) {
       throw new AppError({
-        userMessage: cityHint
-          ? `Which stay is ${input.hotel} for? No stay matched "${cityHint}" — name the city or dates.`
-          : `Which stay is ${input.hotel} for? Name the city or dates (this trip has more than one stay).`,
+        userMessage: rateMessages.error.quoteStayAmbiguous(input.hotel),
         code: "trips.quote_stay_ambiguous",
         status: 409,
       });
@@ -1333,11 +1523,32 @@ export function sendQuote(context: TripChangeContext): Promise<TripChange> {
         row.rate_source_code === "gds_negotiated",
     );
     if (needsLiveShopFreshness) {
-      const search = await findLatestRateSearch(context.tripId);
+      const shops = await listOpenStayRateSearches(context.tripId);
+      const liveLegs = new Set(
+        options
+          .filter(
+            (row) =>
+              row.rate_source_code === "gds_public" ||
+              row.rate_source_code === "gds_negotiated",
+          )
+          .map((row) => row.leg_id)
+          .filter((legId): legId is string => Boolean(legId)),
+      );
+      const matchedShops =
+        liveLegs.size > 0
+          ? shops.filter(
+              (shop) => shop.event.leg_id && liveLegs.has(shop.event.leg_id),
+            )
+          : shops;
+      const stayShops = matchedShops.length > 0 ? matchedShops : shops;
       const sendFresh =
-        search?.event.created_at != null &&
-        isRateShopFreshForSend(search.event.created_at);
-      if (!sendFresh && (search || (await hasAgedOutRateShop(context.tripId)))) {
+        stayShops.length > 0 &&
+        stayShops.every(
+          (shop) =>
+            shop.event.created_at != null &&
+            isRateShopFreshForSend(shop.event.created_at),
+        );
+      if (!sendFresh && (shops.length > 0 || (await hasAgedOutRateShop(context.tripId)))) {
         throw new AppError({
           userMessage: rateMessages.error.shopTooOldToSend,
           code: "trips.rates_stale",

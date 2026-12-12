@@ -32,8 +32,10 @@ export const mcpMessages = {
     missingSell: "A quote room has no client price yet.",
     missingCancel: "A quote room has no cancellation line yet.",
     pendingStay: "A stay still has pricing to follow.",
-    dietNotOnQuote: "Client diet notes are not mentioned on the quote.",
-    mobilityNotOnQuote: "Client mobility notes are not mentioned on the quote.",
+    dietNotOnQuote: "Client diet notes cleared to share with hotels are not mentioned on the quote.",
+    mobilityNotOnQuote: "Client mobility notes cleared to share with hotels are not mentioned on the quote.",
+    dietMayAppearOnPdf:
+      "Client diet notes may appear on the quote as a request the traveller already owns. Do not print hotel-share status, passport, visa, or other Before booking lines on the client PDF.",
     reviewPdf: "Review the options quote PDF",
   },
 } as const;

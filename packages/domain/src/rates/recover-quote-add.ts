@@ -1,12 +1,10 @@
-import {
-  findLatestRateSearch,
-  findRecentRateSearchesForTrip,
-} from "@pureluxe/db";
+import { findRecentRateSearchesForTrip } from "@pureluxe/db";
 import { RATE_SHOP_MATCH_WITHIN_HOURS } from "@pureluxe/shared";
 
 import {
   hasAgedOutRateShop,
   listOpenRateOffers,
+  listOpenStayRateSearches,
 } from "../rate-helpers/rate-search-store";
 
 import type { TripDetail } from "../trip/trip-detail";
@@ -35,11 +33,22 @@ export async function resolveShopParamsForAdd(
   detail: TripDetail,
   hotels: string[],
 ): Promise<QuoteAddShopParams | null> {
+  const openShops = await listOpenStayRateSearches(tripId);
   const recent = await findRecentRateSearchesForTrip(tripId, {
     withinHours: RATE_SHOP_MATCH_WITHIN_HOURS,
-    limit: 1,
+    limit: 8,
   });
-  const last = recent[0]?.event;
+  const shops = openShops.length > 0 ? openShops : recent;
+  const hotelNeedles = hotels.map((name) => name.toLowerCase());
+  const matchedShop = shops.find((search) =>
+    search.results.some((row) => {
+      const name = row.property_name?.trim().toLowerCase() ?? "";
+      return hotelNeedles.some(
+        (hotel) => name && (name.includes(hotel) || hotel.includes(name)),
+      );
+    }),
+  );
+  const last = matchedShop?.event ?? shops[0]?.event;
   if (last?.check_in && last.check_out) {
     const adults = last.adults != null && last.adults > 0 ? last.adults : 2;
     const children = last.children != null && last.children >= 0 ? last.children : 0;
@@ -107,7 +116,9 @@ export async function refreshShopForQuoteAdd(input: {
   if (hotels.length === 0) return { refreshed: false };
 
   // Open draft shop still usable — caller should pass rate_ref, not re-shop.
-  if (await findLatestRateSearch(input.tripId)) return { refreshed: false };
+  if ((await listOpenStayRateSearches(input.tripId)).length > 0) {
+    return { refreshed: false };
+  }
   if (!(await hasAgedOutRateShop(input.tripId))) return { refreshed: false };
 
   const params = await resolveShopParamsForAdd(input.tripId, input.detail, hotels);
@@ -138,7 +149,7 @@ export async function formatOpenOffersHint(tripId: string): Promise<string> {
   if (offers.length === 0) return "";
   const lines = offers.slice(0, 12).map(
     (row) =>
-      `${row.hotel} · ${row.room}${row.cancellation ? ` (${row.cancellation})` : ""} → rate_ref ${row.rate_ref}`,
+      `${row.hotel} · ${row.room}${row.cancellation ? ` (${row.cancellation})` : ""}${row.leg_id ? ` · stay ${row.leg_id}` : ""} → rate_ref ${row.rate_ref}`,
   );
   const more = offers.length > lines.length ? ` (+${offers.length - lines.length} more)` : "";
   return ` Open rate offers:${more} ${lines.join("; ")}.`;

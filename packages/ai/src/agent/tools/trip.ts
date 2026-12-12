@@ -156,6 +156,7 @@ export const tripSetStaysTool = defineAgentTool({
     "Set every stay on the trip at once, in order, with an optional hotel and rooms for each. One stay without dates covers the whole trip.",
     "Use when the advisor names where they go, changes a stay's dates, city or hotel, or adds a stay. Pass the full list, existing stays included; stays left out are removed.",
     "Do not use for the first multi-city split proposal (Malé then Baa, etc.) — use trip_propose_split so Studio shows Accept. Use this after they say accept / apply the split, or when stays are already split and only need a hotel/date tweak.",
+    "Pass each stay's leg_id from trip facts. Two stays in the same city, a renamed stay, or a swapped stay list need that stay id so quoted rooms stay on the same stay.",
     "Pass hotel null to clear a hotel on a stay — quote rooms on that stay (and any rooms labelled with that hotel) are removed with it. Pass start and end too when the trip dates change at the same time; like all dates here, MM-DD when the advisor gave no year. Pass rooms when the advisor stated a room count (required before rates_search) — never invent rooms when only setting a hotel.",
     "Do not call rates_search after this tool unless the advisor also asked for rates/prices in the same message (founder #3).",
     "Before asking hotel next-step: hotel_find with coverage_check true (limit 1) per stay city; if preferred empty, offer live suggestions or name/paste (founder #16) — if any hotel returned, ask hotel-in-mind vs suggest without listing hotels.",
@@ -232,6 +233,9 @@ export const tripUndoTool = defineAgentTool({
   description: [
     "Undo the latest change made to this trip (once, within 24 hours).",
     "Use when the advisor taps Undo or asks to undo or revert the last change.",
+    "Undo restores the previous trip shape and the previous quote rooms, prices, title, and note.",
+    "The Undo result itself is not undoable again, so undo is false after a successful Undo.",
+    "If the previous quote add failed or did not change the trip, there is nothing to undo.",
     "Do not use to make a different change (use the matching trip_ tool).",
     "Returns what was undone.",
   ].join(" "),

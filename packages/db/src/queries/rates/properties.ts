@@ -8,6 +8,8 @@ import type {
   PropertySupplierCode,
 } from "../../schema";
 
+import { logSabreHotelIdentity } from "./sabre-hotel-log";
+
 const PROPERTY_COLUMNS =
   "id, name, destination, brand, chain, city, country, region, property_type, destination_profile_id, aliases, kb_country_id, kb_city_id, default_currency, min_markup_percent, contracting_entity_name, default_commission, commission_channel, commissionable, relationship_strength, booking_notes, vip_contact_notes, reservations_email, general_phone, preferred_partner, sabre_status, sabre_checked_at, external_key, active, created_at, updated_at";
 
@@ -387,162 +389,22 @@ export type SaveAutoDiscoveredSabreHotelInput = {
 
 /**
  * Idempotently persist a Sabre-discovered hotel after a clear match + live ok rate shop.
- * - Skips if ('sabre', hotelCode) already exists in property_supplier_codes.
- * - Creates a non-preferred property row with native country currency.
- * - Upserts the Sabre supplier code and links any matching unlinked kb_entities hotel.
+ * Delegates to logSabreHotelIdentity so code-first reuse, contracted protection,
+ * and Atlas linking stay in one write path.
  */
 export async function saveAutoDiscoveredSabreHotel(
   input: SaveAutoDiscoveredSabreHotelInput,
 ): Promise<{ propertyId: string; created: boolean } | null> {
-  const hotelCode = input.hotelCode.trim();
-  const hotelName = input.hotelName.trim();
-  const destination = input.destination.trim();
-  if (!hotelCode || hotelName.length < 2) return null;
-
-  const supabase = getServiceClient();
-
-  // 1. Idempotency check: already mapped on Sabre?
-  const { data: existing, error: existingErr } = await runSupabaseQuery(() =>
-    supabase
-      .from("property_supplier_codes")
-      .select("property_id")
-      .eq("supplier_key", "sabre")
-      .eq("supplier_property_code", hotelCode)
-      .eq("active", true)
-      .maybeSingle(),
-  );
-  if (existingErr) throw dbQueryError(existingErr);
-  if (existing && (existing as { property_id?: string }).property_id) {
-    return {
-      propertyId: (existing as { property_id: string }).property_id,
-      created: false,
-    };
-  }
-
-  // 2. Resolve city/country/currency from Atlas KB when available.
-  let kbCityId: string | null = null;
-  let kbCountryId: string | null = null;
-  let cityName: string | null = destination || null;
-  let countryName: string | null = null;
-  let countryCurrency: string | null = null;
-
-  const cityCandidate = destination.split(",")[0]?.trim() || "";
-  if (cityCandidate.length >= 2) {
-    const { data: cityRows } = await runSupabaseQuery(() =>
-      supabase
-        .from("kb_cities")
-        .select("id, name, country_id")
-        .eq("active", true)
-        .ilike("name", cityCandidate)
-        .limit(1),
-    );
-    const cityRow = (cityRows?.[0] ?? null) as {
-      id: string;
-      name: string;
-      country_id: string;
-    } | null;
-    if (cityRow) {
-      kbCityId = cityRow.id;
-      cityName = cityRow.name;
-      kbCountryId = cityRow.country_id;
-
-      const { data: countryRow } = await runSupabaseQuery(() =>
-        supabase
-          .from("kb_countries")
-          .select("name, currency_code")
-          .eq("id", cityRow.country_id)
-          .eq("active", true)
-          .maybeSingle(),
-      );
-      if (countryRow) {
-        const rec = countryRow as { name?: string | null; currency_code?: string | null };
-        countryName = rec.name ?? null;
-        if (rec.currency_code && /^[A-Z]{3}$/.test(rec.currency_code.trim().toUpperCase())) {
-          countryCurrency = rec.currency_code.trim().toUpperCase();
-        }
-      }
-    }
-  }
-
-  const inputCurrency =
-    input.currency && /^[A-Za-z]{3}$/.test(input.currency.trim())
-      ? input.currency.trim().toUpperCase()
-      : null;
-  const defaultCurrency = countryCurrency ?? inputCurrency ?? "USD";
-  const codeContext = /^\d{1,6}$/.test(hotelCode) ? "SABRE" : "GLOBAL";
-
-  // 3. Insert non-preferred property row.
-  const { data: inserted, error: insertErr } = await runSupabaseQuery(() =>
-    supabase
-      .from("properties")
-      .insert({
-        name: hotelName,
-        destination: cityName,
-        city: cityName,
-        country: countryName,
-        kb_city_id: kbCityId,
-        kb_country_id: kbCountryId,
-        property_type: "hotel",
-        default_currency: defaultCurrency,
-        preferred_partner: false,
-        sabre_status: "mapped",
-        sabre_checked_at: new Date().toISOString(),
-        booking_notes: "Auto-discovered via Sabre live search",
-        active: true,
-      })
-      .select("id")
-      .single(),
-  );
-  if (insertErr || !inserted) {
-    throw dbQueryError(insertErr ?? new Error("Failed to insert property"));
-  }
-  const propertyId = (inserted as { id: string }).id;
-
-  // 4. Upsert Sabre supplier code.
-  const { error: upsertErr } = await runSupabaseQuery(() =>
-    supabase.from("property_supplier_codes").upsert(
-      {
-        property_id: propertyId,
-        supplier_key: "sabre",
-        supplier_property_code: hotelCode,
-        active: true,
-        meta: {
-          code_context: codeContext,
-          sabre_name: hotelName,
-          source: "sabre_auto",
-          verified_at: new Date().toISOString(),
-        },
-      },
-      { onConflict: "property_id,supplier_key" },
-    ),
-  );
-  if (upsertErr) throw dbQueryError(upsertErr);
-
-  // 5. Link matching unlinked kb_entities hotel if present (best-effort).
-  let kbQuery = supabase
-    .from("kb_entities")
-    .select("id")
-    .eq("entity_type", "hotel")
-    .eq("active", true)
-    .is("property_id", null)
-    .ilike("name", hotelName)
-    .limit(1);
-  if (kbCityId) {
-    kbQuery = kbQuery.eq("city_id", kbCityId);
-  }
-  const { data: kbRows } = await runSupabaseQuery(() => kbQuery);
-  const kbId = (kbRows?.[0] as { id?: string } | undefined)?.id;
-  if (kbId) {
-    await runSupabaseQuery(() =>
-      supabase
-        .from("kb_entities")
-        .update({ property_id: propertyId })
-        .eq("id", kbId)
-        .is("property_id", null),
-    );
-  }
-
-  return { propertyId, created: true };
+  const logged = await logSabreHotelIdentity({
+    outcome: "mapped",
+    hotelCode: input.hotelCode,
+    hotelName: input.hotelName,
+    destination: input.destination,
+    currency: input.currency,
+    source: "rates_search",
+  });
+  if (!logged?.propertyId) return null;
+  return { propertyId: logged.propertyId, created: logged.created };
 }
 
 /**

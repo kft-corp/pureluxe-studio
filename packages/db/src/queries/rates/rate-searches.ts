@@ -168,6 +168,59 @@ export async function findLatestRateSearch(tripId: string): Promise<StoredRateSe
   return loadResultsForEvent(event as unknown as RateSearchEvent);
 }
 
+async function loadResultsForEvents(
+  events: RateSearchEvent[],
+): Promise<StoredRateSearch[]> {
+  if (events.length === 0) return [];
+  const supabase = getServiceClient();
+  const { data: results, error: resultsError } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_results")
+      .select(RESULT_COLUMNS)
+      .in(
+        "search_event_id",
+        events.map((event) => event.id),
+      )
+      .order("rank", { ascending: true }),
+  );
+  if (resultsError) {
+    throw dbQueryError(resultsError);
+  }
+
+  const byEvent = new Map<string, RateSearchResult[]>();
+  for (const row of (results as unknown as RateSearchResult[]) ?? []) {
+    const list = byEvent.get(row.search_event_id) ?? [];
+    list.push(row);
+    byEvent.set(row.search_event_id, list);
+  }
+  return events.map((event) => ({
+    event,
+    results: byEvent.get(event.id) ?? [],
+  }));
+}
+
+/** Every still-open trip search, newest first. */
+export async function listOpenRateSearchesForTrip(
+  tripId: string,
+): Promise<StoredRateSearch[]> {
+  const supabase = getServiceClient();
+  const { data: events, error: eventError } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_events")
+      .select(EVENT_COLUMNS)
+      .eq("trip_id", tripId)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(20),
+  );
+
+  if (eventError) {
+    throw dbQueryError(eventError);
+  }
+
+  return loadResultsForEvents((events as unknown as RateSearchEvent[]) ?? []);
+}
+
 /**
  * Recent rate searches for a trip (newest first), including expired ones.
  * Used by quote_add_options so rooms from an earlier hotel search still resolve

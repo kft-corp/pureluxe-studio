@@ -44,7 +44,8 @@ export type HotelFindHit = {
   country: string | null;
   tier: HotelPriceTier | null;
   style_tags: string[];
-  score: number;
+  /** Ranking only. Team connector may omit this. */
+  score?: number;
   /**
    * True when Rate Layer can shop rates (properties / linked).
    * False = Atlas preferred/guide, or open-GDS (shop via sabre_hotel_code on rates_search).
@@ -52,8 +53,8 @@ export type HotelFindHit = {
   contracted: boolean;
   /** rate_layer = shoppable; atlas = guide preferred; open_gds = live discover fill. */
   source: "rate_layer" | "atlas" | "open_gds";
-  /** Advisor badge: Contracted = can price; Preferred = guide; Open = GDS browse/shop. */
-  badge: "Contracted" | "Preferred" | "Open";
+  /** Advisor badge: Contracted = can price; Preferred = guide; Open = GDS browse/shop. Team connector may omit this. */
+  badge?: "Contracted" | "Preferred" | "Open";
   /** PureLuxe properties.id when known; null for open_gds browse. */
   property_id: string | null;
   /** Sabre hotel code for open_gds rows (Stage 5 discover / Stage 6 shop); null otherwise. */
@@ -70,12 +71,15 @@ export type HotelFindHit = {
    * Destination-guide internal score (typically ~1–5) when known.
    * Ranking only — never invent; never show in chat (including to advisors).
    */
-  guide_rating: number | null;
+  guide_rating?: number | null;
   /**
    * Internal guide matrix (full-name keys, 1–5). Use when advisor asks why / compare.
    * Never invent; never show to clients; omit empty.
    */
-  guide_score_factors: HotelGuideScoreFactors;
+  guide_score_factors?: HotelGuideScoreFactors;
+  /** Team connector provenance label when the shortlist is client-ranked. */
+  provenance?: string;
+  client_fit?: string;
 };
 
 /** Activity or restaurant paired with a hotel shortlist. */
@@ -88,6 +92,7 @@ export type HotelFindExperience = {
   lead_time: string | null;
   veg_jain: string | null;
   why: string | null;
+  client_fit?: string;
 };
 
 export type HotelFindResult = {
@@ -97,6 +102,10 @@ export type HotelFindResult = {
   /** Suggested names when the typed name was unclear. */
   did_you_mean: string[];
   note: string | null;
+  client_selected?: boolean;
+  client_name?: string | null;
+  client_tier?: string | null;
+  client_note?: string | null;
 };
 
 /**

@@ -81,6 +81,7 @@ export {
 } from "./config";
 
 export {
+  mapHotelDetailsIdentity,
   mapHotelDetailsToQuotes,
   mapHotelDiscoverToCandidates,
   isSabreReshopSignal,
@@ -89,6 +90,7 @@ export {
   type MapHotelDetailsToQuotesInput,
   type MapHotelRatesToQuotesInput,
   type SabreDiscoverHotel,
+  type SabreHotelDetailsIdentity,
   type SabrePriceCheckFailureReason,
   type SabrePriceCheckMapped,
   type SabrePriceCheckConfirmed,

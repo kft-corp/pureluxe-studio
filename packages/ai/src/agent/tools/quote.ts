@@ -29,6 +29,13 @@ const quoteOption = z
      * (e.g. Twin non-refund + Twin free cancel) so each maps to a distinct offer.
      */
     rate_ref: z.string().uuid().optional(),
+    /**
+     * Stay this room belongs to. Pass from trip facts when two stays share a city
+     * (Tokyo 9–12 and Tokyo 15–19).
+     */
+    leg_id: z.string().uuid().optional(),
+    /** 1-based stay order. Use when leg_id is not known. */
+    stay_index: z.number().int().min(1).max(20).optional(),
   })
   .strict()
   .refine(
@@ -44,14 +51,22 @@ export const quoteAddOptionsTool = defineAgentTool({
     "Pass absolute client prices exactly as stated — never multiply by the trip's room count or by nights, and never treat a figure as per-room unless the advisor said so. Pass percentage markups as markup_percent (0 is valid — sell equals cost). Every option needs markup_percent or client_price — ask if neither is given.",
     "When adding two rooms with the same name (e.g. Twin non-refundable and Twin free cancel), or when adding many / all rooms from a search, pass each room's rate_ref from the rates_search table so each maps to the right offer; without rate_ref, include cancel wording in room (\"Twin non-refundable\" / \"Twin free cancel\").",
     "Call once with every room in this message; do not call again for the same ask. Prefer rate_ref from trip facts Open rate offers / rates table whenever adding from the last shop.",
+    "On a multi-stay trip, pass each option's leg_id from trip facts (or stay_index). Two stays in the same city need the stay id so rooms do not attach to the other stay. Keep using that stay id after a stay is renamed or re-dated.",
     "Read add_status on the tool result: ok / refreshed_and_added → done (Studio may have silently refreshed stale rates — tell the advisor briefly in plain language, never mention hours). need_markup → ask for % or sell. not_found → pass rate_ref from Open rate offers once (never blind-retry the same hotel+room name). stale_needs_refresh → relay soft prompt; on yes, rates_search once then quote_add_options once with the same markup from Pending. Never call this tool 2–3 times with the same failing payload.",
     "Markup or sell-only changes: use this tool (or quote_set_client_price) alone — never rates_search; the rate table must not reappear.",
     "Does NOT set the stay hotel — the hotel stays blank / options pending until the client accepts a room (quote_accept_and_select).",
+    "Pass title and/or notes on this same call when the advisor set the quote title or client note with the rooms. quote_set_wording is only for wording with no room change.",
     "PDF is rebuilt silently; call quote_preview only when the advisor asks to open it.",
-    "Do not use to send the quote (quote_send) or to change only wording (quote_set_wording / quote_edit_lines).",
-    "Returns a summary; the advisor gets Undo.",
+    "Do not use to send the quote (quote_send) or to change only other PDF lines (quote_edit_lines).",
+    "Returns a summary; the advisor gets Undo. Undo restores the previous quote rooms.",
   ].join(" "),
-  schema: z.object({ options: z.array(quoteOption).min(1).max(20) }).strict(),
+  schema: z
+    .object({
+      options: z.array(quoteOption).min(1).max(20),
+      title: z.string().trim().min(1).max(200).optional(),
+      notes: z.string().trim().min(1).max(4000).optional(),
+    })
+    .strict(),
   risk: "undo",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "write",
@@ -68,7 +83,11 @@ export const quoteAddOptionsTool = defineAgentTool({
           currency: row.currency,
           rank: row.rank,
           rateRef: row.rate_ref,
+          legId: row.leg_id,
+          stayIndex: row.stay_index,
         })),
+        title: input.title,
+        notes: input.notes,
       },
       call,
     ),
@@ -80,6 +99,8 @@ export const quoteSetClientPriceTool = defineAgentTool({
     "Set the absolute client price on one or more rooms already on the options quote, in one call.",
     "Use when the advisor gives a money amount for a room already on the quote. Do not use for a markup percent only (quote_add_options with markup_percent) or to add a new room (quote_add_options).",
     "Do not call rates_search with this — sell changes do not need a new rate search or rate table.",
+    "Pass option_id or rate_ref from trip facts when two rooms share a name. If names match more than one room, ask which room — do not update both.",
+    "Pass title and/or notes on this same call when the advisor also set the quote title or client note.",
     "PDF is rebuilt silently; call quote_preview only when the advisor asks to open it.",
     "Returns a summary; the advisor gets Undo.",
   ].join(" "),
@@ -93,11 +114,15 @@ export const quoteSetClientPriceTool = defineAgentTool({
               room: roomName,
               client_price: z.number().min(0),
               currency: z.string().trim().length(3).optional(),
+              option_id: z.string().uuid().optional(),
+              rate_ref: z.string().uuid().optional(),
             })
             .strict(),
         )
         .min(1)
         .max(20),
+      title: z.string().trim().min(1).max(200).optional(),
+      notes: z.string().trim().min(1).max(4000).optional(),
     })
     .strict(),
   risk: "undo",
@@ -113,31 +138,61 @@ export const quoteSetClientPriceTool = defineAgentTool({
           room: row.room,
           clientPrice: row.client_price,
           currency: row.currency,
+          optionId: row.option_id,
+          rateRef: row.rate_ref,
         })),
+        title: input.title,
+        notes: input.notes,
       },
       call,
     ),
 });
+
+const quoteRemoveTarget = z
+  .object({
+    hotel: hotelName.optional(),
+    room: roomName.optional(),
+    option_id: z.string().uuid().optional(),
+    rate_ref: z.string().uuid().optional(),
+    option_rank: z.number().int().min(1).max(20).optional(),
+  })
+  .strict()
+  .refine(
+    (row) =>
+      Boolean(row.option_id || row.rate_ref || (row.hotel && row.room)),
+    "Pass option_id, rate_ref, or hotel+room.",
+  );
+
+function toRemoveTarget(row: z.infer<typeof quoteRemoveTarget>) {
+  return {
+    hotel: row.hotel,
+    room: row.room,
+    optionId: row.option_id,
+    rateRef: row.rate_ref,
+    optionRank: row.option_rank,
+  };
+}
 
 export const quoteRemoveOptionTool = defineAgentTool({
   name: "quote_remove_option",
   description: [
     "Remove rooms from the options quote: one room, several, or every room (clear_all).",
     "Use when the advisor drops rooms, clears the quote options, or wants hotels cleared after rooms are gone.",
+    "Always pass option_id from trip facts, or rate_ref from the rates table. Hotel and room are labels only.",
+    "When two rooms share a name, remove by option_id so both are not deleted together. If names match more than one room, ask which room — do not remove both.",
     "Works on rooms that were the client's choice while the quote is still editable (not pricing-locked).",
     "To clear hotels on stays after rooms are gone, use trip_set_stays with hotel null — that also drops any rooms still labelled with that hotel.",
     "PDF is rebuilt silently; call quote_preview only when the advisor asks to open it.",
-    "Returns a summary; the advisor gets Undo.",
+    "Returns a summary; the advisor gets Undo. Undo restores the removed quote rooms.",
   ].join(" "),
   schema: z
     .object({
       hotel: hotelName.optional(),
       room: roomName.optional(),
-      options: z
-        .array(z.object({ hotel: hotelName, room: roomName }).strict())
-        .min(1)
-        .max(20)
-        .optional(),
+      option_id: z.string().uuid().optional(),
+      rate_ref: z.string().uuid().optional(),
+      option_rank: z.number().int().min(1).max(20).optional(),
+      options: z.array(quoteRemoveTarget).min(1).max(20).optional(),
       clear_all: z.boolean().optional().describe("true to remove every room on the options quote."),
     })
     .strict()
@@ -145,8 +200,8 @@ export const quoteRemoveOptionTool = defineAgentTool({
       (row) =>
         row.clear_all === true ||
         (row.options != null && row.options.length > 0) ||
-        (row.hotel != null && row.room != null),
-      "Pass clear_all, options, or hotel+room.",
+        Boolean(row.option_id || row.rate_ref || (row.hotel && row.room)),
+      "Pass clear_all, options, option_id, rate_ref, or hotel+room.",
     ),
   risk: "undo",
   audienceAllowlist: TEAM_AUDIENCE,
@@ -159,7 +214,10 @@ export const quoteRemoveOptionTool = defineAgentTool({
       {
         hotel: input.hotel,
         room: input.room,
-        options: input.options,
+        optionId: input.option_id,
+        rateRef: input.rate_ref,
+        optionRank: input.option_rank,
+        options: input.options?.map(toRemoveTarget),
         clearAll: input.clear_all,
       },
       call,
@@ -170,7 +228,7 @@ export const quoteSetWordingTool = defineAgentTool({
   name: "quote_set_wording",
   description: [
     "Set the options quote title and/or closing note for the client PDF.",
-    "Use when the advisor sets the quote title or note. Do not use for room prices (quote_set_client_price) or other PDF lines (quote_edit_lines).",
+    "Use when the advisor sets only the quote title or note. If rooms are also being added or re-priced, pass title and notes on quote_add_options or quote_set_client_price instead.",
     "PDF is rebuilt silently; call quote_preview only when the advisor asks to open it.",
     "Returns a summary; the advisor gets Undo.",
   ].join(" "),
@@ -407,6 +465,7 @@ export const quotePreviewTool = defineAgentTool({
     "Use when they ask to show, open, view, preview or regenerate the options quote.",
     "Quote edits rebuild the PDF silently (founder #4) — never ask \"shall I regenerate?\". Call this only when the advisor asks to open or check the PDF.",
     "Pass force true when they ask to regenerate.",
+    "Review quote_review review_flags as PDF improvements. client_pdf_notes say which diet notes may appear on the client PDF. Passport and hotel-share status stay in trip readiness.",
     "Do not use to send the quote (quote_send). The browser opens the file; return a short confirmation.",
   ].join(" "),
   schema: z

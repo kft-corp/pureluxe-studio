@@ -92,6 +92,13 @@ export {
   type UpdatePropertyInput,
 } from "./properties";
 export {
+  logSabreHotelIdentity,
+  type LogSabreHotelIdentityInput,
+  type LogSabreHotelIdentityResult,
+  type LogSabreHotelMappedInput,
+  type LogSabreHotelMissInput,
+} from "./sabre-hotel-log";
+export {
   listActiveHotelsInDestination,
   listHotelDetailsByPropertyIds,
   listPropertyPriceBands,
@@ -115,6 +122,7 @@ export {
 export {
   expireRateSearches,
   findLatestRateSearch,
+  listOpenRateSearchesForTrip,
   findRecentRateSearchesForTrip,
   findRateSearchByEventId,
   findRateSearchResultById,

@@ -93,9 +93,14 @@ export type TripFacts = {
     adults?: number | null;
     children?: number | null;
     rooms?: number | null;
+    leg_id?: string | null;
   } | null;
   /** Every hotel stay. Empty when the trip has none yet. */
   stays?: Array<{
+    /** Pass this on quote_add_options when two stays share a city. */
+    leg_id?: string | null;
+    /** 1-based stay order. Fallback when leg_id is not used. */
+    stay_index?: number;
     city: string;
     check_in: string | null;
     check_out: string | null;
@@ -128,6 +133,9 @@ export type TripFacts = {
     cancellation?: string | null;
     cost_internal?: number | null;
     currency?: string | null;
+    leg_id?: string | null;
+    check_in?: string | null;
+    check_out?: string | null;
   }>;
   quote: {
     /** Options quote PDF title. */

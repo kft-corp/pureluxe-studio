@@ -4,6 +4,7 @@ import {
   mcpRateKindOrder,
   mcpRateMealOrder,
   mcpRateSourceLabel,
+  rateMessages,
 } from "@pureluxe/shared";
 
 export type TeamRateMealsIncluded = {
@@ -56,6 +57,8 @@ export type TeamRateOption = {
   availability_status: NormalizedRateOption["availability_status"];
   recommended: boolean;
   rate_ref: string | null;
+  /** Stay this shop belongs to. Pass with rate_ref on quote_add_options. */
+  stay_leg_id?: string | null;
   rate_plan_name: string | null;
   product_code: string | null;
   meal_plan_code: string | null;
@@ -80,6 +83,7 @@ export type TeamRateOption = {
   commissionable: boolean | null;
   commission: TeamRateCommission | null;
   extras: string[];
+  benefits: string[];
   fee_lines: string[];
   nightly_rates: TeamRateNightly[];
   rate_terms: string | null;
@@ -110,6 +114,7 @@ export type TeamRateRoomGroup = {
   programme: string | null;
   rates: Array<{
     rate_ref: string | null;
+    stay_leg_id?: string | null;
     board: string | null;
     meal_plan_description: string | null;
     cost_internal: number;
@@ -122,6 +127,7 @@ export type TeamRateRoomGroup = {
     guarantee_type: string | null;
     guarantee_rule: string | null;
     inclusions: string[];
+    benefits: string[];
     rate_plan_name: string | null;
     rate_plan_description: string | null;
     rate_source_label: string;
@@ -404,6 +410,7 @@ export function teamRateOptionFromNormalized(
     commissionable: asRawBool(raw.commissionable),
     commission: commissionFromRaw(raw.commission),
     extras: asRawStringList(raw.room_extra_lines),
+    benefits: asRawStringList(raw.benefits),
     fee_lines: asRawStringList(raw.fee_lines),
     nightly_rates: nightlyFromRaw(raw.nightly_rates),
     rate_terms: asRawString(raw.rate_terms),
@@ -467,6 +474,7 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
       programme: base.programme,
       rates: ordered.map((row) => ({
         rate_ref: row.rate_ref,
+        stay_leg_id: row.stay_leg_id ?? null,
         board: row.board,
         meal_plan_description: row.meal_plan_description,
         cost_internal: row.cost_internal,
@@ -479,6 +487,7 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         guarantee_type: row.guarantee_type,
         guarantee_rule: row.guarantee_rule,
         inclusions: row.inclusions,
+        benefits: row.benefits,
         rate_plan_name: row.rate_plan_name,
         rate_plan_description: row.rate_plan_description,
         rate_source_label: row.rate_source_label,
@@ -539,7 +548,70 @@ function toCompactOption(option: TeamRateOption): TeamRateOption {
     nightly_rates: [],
     room_amenities: [],
     extras: [],
+    fee_lines: [],
+    accepted_payment_cards: [],
   };
+}
+
+function toCompactRoomRate(
+  rate: TeamRateRoomGroup["rates"][number],
+): TeamRateRoomGroup["rates"][number] {
+  return {
+    ...rate,
+    nightly_rates: [],
+    extras: [],
+  };
+}
+
+function compactHotelFacts(
+  facts: TeamRateHotelFacts | null,
+): TeamRateHotelFacts | null {
+  if (!facts) return null;
+  return {
+    ...facts,
+    amenities: facts.amenities.slice(0, 12),
+    amenity_details: facts.amenity_details.slice(0, 8),
+    images: [],
+  };
+}
+
+function isPartnerRate(rate: {
+  programme?: string | null;
+  rate_kind?: string | null;
+}): boolean {
+  if (rate.programme?.trim()) return true;
+  const kind = rate.rate_kind?.trim() ?? "";
+  if (!kind) return false;
+  return (
+    kind !== rateMessages.mcpRateKind.regular &&
+    kind !== rateMessages.mcpRateKind.free_cancel &&
+    kind !== rateMessages.mcpRateKind.package &&
+    kind !== rateMessages.mcpRateKind.prepaid
+  );
+}
+
+/** Compact keeps the lowest refundable rate, and keeps partner when it equals or beats public. */
+function pickCompactShownRate(
+  rates: TeamRateRoomGroup["rates"],
+): TeamRateRoomGroup["rates"][number] | null {
+  if (rates.length === 0) return null;
+  const cheapestCost = Math.min(...rates.map((rate) => rate.cost_internal));
+  const partners = rates
+    .filter(
+      (rate) =>
+        isPartnerRate(rate) && rate.cost_internal <= cheapestCost + 0.009,
+    )
+    .sort((a, b) => {
+      const byCost = a.cost_internal - b.cost_internal;
+      if (byCost !== 0) return byCost;
+      return (b.benefits?.length ?? 0) - (a.benefits?.length ?? 0);
+    });
+  if (partners[0]) return partners[0];
+  return (
+    rates
+      .slice()
+      .sort((a, b) => a.cost_internal - b.cost_internal)[0] ?? null
+  );
 }
 
 export function packTeamRateHotel(input: {
@@ -591,16 +663,21 @@ export function packTeamRateHotel(input: {
   const compactRooms: TeamRateRoomGroup[] = grouped
     .slice(0, maxRooms)
     .map((group) => {
-      const cheapestRate = group.rates[0];
+      const shownRate = pickCompactShownRate(group.rates);
       return {
         ...group,
         room_amenities: [],
-        rates: cheapestRate ? [cheapestRate] : [],
+        rates: shownRate ? [toCompactRoomRate(shownRate)] : [],
         meal_upgrades: [],
       };
-    });
+    })
+    .sort(
+      (a, b) =>
+        (a.rates[0]?.cost_internal ?? Number.POSITIVE_INFINITY) -
+        (b.rates[0]?.cost_internal ?? Number.POSITIVE_INFINITY),
+    );
 
-  // Keep one lowest-cost option per capped room group for flat consumers.
+  // Keep the compact shown option per capped room group for flat consumers.
   const keptRateRefs = new Set(
     compactRooms
       .map((group) => group.rates[0]?.rate_ref)
@@ -617,7 +694,9 @@ export function packTeamRateHotel(input: {
     options: compactOptions,
     allOptions,
     rooms: compactRooms,
-    hotel_facts: hotelFactsFromRateOptions(input.hotel, input.options),
+    hotel_facts: compactHotelFacts(
+      hotelFactsFromRateOptions(input.hotel, input.options),
+    ),
     total_options: allOptions.length,
     total_rooms: totalRooms,
     truncated,

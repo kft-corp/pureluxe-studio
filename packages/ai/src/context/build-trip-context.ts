@@ -173,7 +173,8 @@ export function buildTripContext(trip: TripFacts): string {
     stays.forEach((stay, index) => {
       const nightsForStay = nightsBetween(stay.check_in, stay.check_out);
       lines.push(
-        `- Stay ${index + 1}: ${textOrMissing(stay.city)}`,
+        `- Stay ${stay.stay_index ?? index + 1}: ${textOrMissing(stay.city)}`,
+        `  Stay id: ${textOrMissing(stay.leg_id)}`,
         `  Hotel: ${textOrMissing(stay.property_name)}`,
         `  Check-in: ${textOrMissing(stay.check_in)}`,
         `  Check-out: ${textOrMissing(stay.check_out)}`,
@@ -215,14 +216,22 @@ export function buildTripContext(trip: TripFacts): string {
       "",
       `Open rate offers (${openOffers.length}) — pass rate_ref on quote_add_options:`,
     );
-    for (const offer of openOffers.slice(0, 16)) {
+    for (const offer of openOffers.slice(0, 40)) {
       const cancel = offer.cancellation?.trim();
+      const stayBits = [
+        offer.check_in && offer.check_out
+          ? `${offer.check_in}–${offer.check_out}`
+          : null,
+        offer.leg_id ? `stay ${offer.leg_id}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       lines.push(
-        `  - ${offer.hotel} · ${offer.room}${cancel ? ` (${cancel})` : ""} · rate_ref ${offer.rate_ref} · cost ${money(offer.cost_internal ?? null, offer.currency ?? null)}`,
+        `  - ${offer.hotel} · ${offer.room}${cancel ? ` (${cancel})` : ""}${stayBits ? ` · ${stayBits}` : ""} · rate_ref ${offer.rate_ref} · cost ${money(offer.cost_internal ?? null, offer.currency ?? null)}`,
       );
     }
-    if (openOffers.length > 16) {
-      lines.push(`  - ${openOffers.length - 16} more offers not listed here`);
+    if (openOffers.length > 40) {
+      lines.push(`  - ${openOffers.length - 40} more offers not listed here`);
     }
   }
 
