@@ -17,6 +17,9 @@ import {
   listClientRelationships,
   listClients,
   listJourneys,
+  findActiveKbEntityByPropertyId,
+  findKbHotelStayInfo,
+  listActiveSabreCodesForPropertyIds,
   searchActivePropertiesByName,
   listKbExperiencesForPlaceSuggest,
   searchClients,
@@ -33,6 +36,12 @@ import {
   listClientsQuerySchema,
   listJourneysQuerySchema,
 } from "@pureluxe/shared";
+import {
+  defaultDiscoverStayDates,
+  extractHotelAdvisorFacts,
+  isSabreConfigured,
+  searchHotelDetailsByCode,
+} from "@pureluxe/rates";
 
 import { requireActiveClient } from "../clients/require-active-client";
 import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
@@ -40,6 +49,8 @@ import { answerAtlasStay } from "../stays/atlas-stay";
 
 const CLIENT_MATCHES = 8;
 const HOTEL_MATCHES = 3;
+/** Live Sabre details for missing hotel_get times. Cap keeps a fuzzy name match from opening many shops. */
+const LIVE_HOTEL_TIME_LOOKUPS = 3;
 const PROFILE_LIMITS = {
   preferences: 100,
   documents: 50,
@@ -570,6 +581,77 @@ type TeamHotelFactsResult = {
   }>;
 };
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function stayDatesForHotelTimes(
+  checkIn?: string,
+  checkOut?: string,
+): { checkIn: string; checkOut: string } {
+  const start = checkIn?.trim() ?? "";
+  const end = checkOut?.trim() ?? "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end) && end > start) {
+    return { checkIn: start, checkOut: end };
+  }
+  return defaultDiscoverStayDates();
+}
+
+function textTime(value: string | null | undefined): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+async function atlasStayTimes(propertyId: string): Promise<{
+  checkIn: string | null;
+  checkOut: string | null;
+}> {
+  try {
+    const entity = await findActiveKbEntityByPropertyId(propertyId);
+    if (!entity) return { checkIn: null, checkOut: null };
+    const stay = await findKbHotelStayInfo(entity.id);
+    return {
+      checkIn: textTime(stay?.check_in_time),
+      checkOut: textTime(stay?.check_out_time),
+    };
+  } catch {
+    return { checkIn: null, checkOut: null };
+  }
+}
+
+async function sabreStayTimes(input: {
+  hotelCode: string;
+  checkIn?: string;
+  checkOut?: string;
+}): Promise<{ checkIn: string | null; checkOut: string | null }> {
+  if (!isSabreConfigured()) return { checkIn: null, checkOut: null };
+  try {
+    const stay = stayDatesForHotelTimes(input.checkIn, input.checkOut);
+    const response = await searchHotelDetailsByCode({
+      hotelCode: input.hotelCode,
+      checkIn: stay.checkIn,
+      checkOut: stay.checkOut,
+      adults: 2,
+      children: 0,
+      rooms: 1,
+    });
+    const root = asRecord(response);
+    const rs = asRecord(root?.GetHotelDetailsRS) ?? root;
+    const details = asRecord(rs?.HotelDetailsInfo) ?? rs;
+    const facts = extractHotelAdvisorFacts(
+      asRecord(details?.HotelInfo),
+      asRecord(details?.HotelDescriptiveInfo),
+    );
+    return {
+      checkIn: textTime(facts.check_in_time),
+      checkOut: textTime(facts.check_out_time),
+    };
+  } catch {
+    return { checkIn: null, checkOut: null };
+  }
+}
+
 async function loadTeamHotelFacts(input: {
   name: string;
   checkIn?: string;
@@ -598,8 +680,19 @@ async function loadTeamHotelFacts(input: {
     properties = await searchActivePropertiesByName(input.name, matchLimit);
   }
 
+  let sabreCodes = new Map<string, string>();
+  if (input.full) {
+    try {
+      sabreCodes = await listActiveSabreCodesForPropertyIds(
+        properties.map((row) => row.id),
+      );
+    } catch {
+      sabreCodes = new Map();
+    }
+  }
+
   const hotels = await Promise.all(
-    properties.map(async (property) => {
+    properties.map(async (property, index) => {
       const facts = await loadHotelStayFacts({
         propertyId: property.id,
         checkIn: input.checkIn ?? null,
@@ -614,10 +707,32 @@ async function loadTeamHotelFacts(input: {
         facts: facts?.chatBrief ?? null,
       };
       if (!input.full) return row;
+      let checkInTime = facts?.checkInTime ?? null;
+      let checkOutTime = facts?.checkOutTime ?? null;
+      if (!checkInTime || !checkOutTime) {
+        const atlas = await atlasStayTimes(property.id);
+        checkInTime = checkInTime ?? atlas.checkIn;
+        checkOutTime = checkOutTime ?? atlas.checkOut;
+      }
+      if (
+        (!checkInTime || !checkOutTime) &&
+        index < LIVE_HOTEL_TIME_LOOKUPS
+      ) {
+        const hotelCode = sabreCodes.get(property.id)?.trim() ?? "";
+        if (hotelCode) {
+          const live = await sabreStayTimes({
+            hotelCode,
+            checkIn: input.checkIn,
+            checkOut: input.checkOut,
+          });
+          checkInTime = checkInTime ?? live.checkIn;
+          checkOutTime = checkOutTime ?? live.checkOut;
+        }
+      }
       return {
         ...row,
-        check_in_time: facts?.checkInTime ?? null,
-        check_out_time: facts?.checkOutTime ?? null,
+        check_in_time: checkInTime,
+        check_out_time: checkOutTime,
         payment: facts?.paymentLines ?? [],
         cancellation: facts?.cancellationLines ?? [],
         offers: facts?.offers ?? [],

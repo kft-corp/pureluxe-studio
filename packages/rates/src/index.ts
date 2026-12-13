@@ -85,6 +85,7 @@ export {
   hotelPriceCheck,
   isSabreConfigured,
   isSabreOpenGdsBrowseEnabled,
+  extractHotelAdvisorFacts,
   mapHotelDetailsIdentity,
   mapHotelDetailsToQuotes,
   mapHotelDiscoverToCandidates,

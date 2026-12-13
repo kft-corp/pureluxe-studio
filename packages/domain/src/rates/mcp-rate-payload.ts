@@ -587,6 +587,14 @@ export function hotelFactsFromRateOptions(
   const costs = options
     .map((row) => row.cost_internal)
     .filter((cost) => Number.isFinite(cost));
+  const checkInTime =
+    options
+      .map((row) => asRawString(rawOf(row).hotel_check_in_time))
+      .find((value): value is string => Boolean(value)) ?? null;
+  const checkOutTime =
+    options
+      .map((row) => asRawString(rawOf(row).hotel_check_out_time))
+      .find((value): value is string => Boolean(value)) ?? null;
   return {
     hotel: options[0]?.property_name ?? hotel,
     sabre_hotel_code: asRawString(raw.sabre_hotel_code),
@@ -598,8 +606,8 @@ export function hotelFactsFromRateOptions(
     city: asRawString(raw.hotel_city),
     address: asRawString(raw.hotel_address),
     phone: asRawString(raw.hotel_phone),
-    check_in_time: asRawString(raw.hotel_check_in_time),
-    check_out_time: asRawString(raw.hotel_check_out_time),
+    check_in_time: checkInTime,
+    check_out_time: checkOutTime,
     amenities: asRawStringList(raw.hotel_amenities),
     amenity_details: amenityDetailsFromRaw(raw.hotel_amenity_details),
     images: asRawStringList(raw.hotel_images),
@@ -1090,13 +1098,15 @@ export function slimTeamMcpRateSearchHotels<T extends McpRateSearchHotel>(
       hotel_facts: _facts,
       ...rest
     } = hotel;
+    const { rooms, ...compactRest } = compact;
     return {
       ...rest,
-      ...compact,
+      ...compactRest,
       hotel_facts: (() => {
         const facts = slimMcpHotelFacts(hotel.hotel_facts);
         return facts ? omitEmptyFields(facts) : facts;
       })(),
+      rooms,
     };
   });
 }

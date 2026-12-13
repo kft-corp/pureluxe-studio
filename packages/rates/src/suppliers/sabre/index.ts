@@ -81,6 +81,7 @@ export {
 } from "./config";
 
 export {
+  extractHotelAdvisorFacts,
   mapHotelDetailsIdentity,
   mapHotelDetailsToQuotes,
   mapHotelDiscoverToCandidates,

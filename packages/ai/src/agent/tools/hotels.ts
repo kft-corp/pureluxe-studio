@@ -163,7 +163,7 @@ export const hotelGetTool = defineDeskTool({
     "Use for hotel rules, offers, charges or market/passport restrictions, or to compare hotels (one call per hotel, in the same turn). Pass the stay dates when known so only the contracts and offers for those dates come back.",
     "When Market is set on the contract, surface it as a short heads-up in the reply.",
     "Do not use to list or suggest hotels (use hotel_find), for prices of rooms (use rates_get_snapshot) or for what a place is like (use place_get_notes).",
-    "Returns matching hotels with facts. An empty list means no hotel with that name; facts null means nothing is on file.",
+    "Returns matching hotels with facts, check_in_time, and check_out_time. An empty list means no hotel with that name. facts null does not mean times are missing; read check_in_time and check_out_time. If those times are empty, use the last rates_search hotel_facts times for that hotel.",
   ].join(" "),
   schema: z
     .object({
