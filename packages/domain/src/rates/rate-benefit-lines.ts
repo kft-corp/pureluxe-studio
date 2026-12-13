@@ -20,7 +20,7 @@ const ROOM_FACT =
   /\b(sq\.?\s*ft|sqft|sqm|sq\.?\s*m|king bed|queen bed|double bed|twin bed|wifi|wi-fi|occupancy|bathroom|housekeeping|floor[- ]ceiling|crib)\b/i;
 
 const BENEFIT_CUE =
-  /\b(breakfast|credit|upgrade|benefit|amenit|welcome|check[- ]?in|check[- ]?out|transfer|parking|lounge|spa|dinner|lunch|half board|full board)\b/i;
+  /\b(breakfast|bkfst|credit|upgrade|upg|benefit|amenit|welcome|check[- ]?in|check[- ]?out|transfer|parking|lounge|spa|dinner|lunch|half board|full board)\b/i;
 
 function monthIndex(name: string): number {
   return MONTHS.findIndex((month) => month.startsWith(name.slice(0, 3).toLowerCase()));
@@ -96,6 +96,51 @@ function uniqueLines(lines: string[]): string[] {
   return out;
 }
 
+function creditBenefit(line: string): string | null {
+  if (!/\bcredit\b/i.test(line)) return null;
+  const coded = line.match(/\b([A-Z]{3})\s*(\d+(?:\.\d+)?)\b/i) ??
+    line.match(/\b(\d+(?:\.\d+)?)\s*([A-Z]{3})\b/i);
+  if (!coded) return "Hotel credit";
+  const first = coded[1] ?? "";
+  const second = coded[2] ?? "";
+  const currency = /^[A-Za-z]{3}$/.test(first) ? first.toUpperCase() : second.toUpperCase();
+  const amount = /^[A-Za-z]{3}$/.test(first) ? second : first;
+  return `${currency} ${amount} credit`;
+}
+
+function upgradeBenefit(line: string): string | null {
+  if (!/\b(?:upgrade|upg)\b/i.test(line)) return null;
+  if (/\bexec(?:utive)?\s+breakfast\b/i.test(line)) {
+    return "Upgrade to executive breakfast";
+  }
+  return "Upgrade";
+}
+
+/** Short advisor benefit. Unknown short lines stay as returned. */
+function shortBenefitLine(line: string): string {
+  const text = line.trim().replace(/\s+/g, " ");
+  if (!text) return text;
+  const credit = creditBenefit(text);
+  if (credit) return credit;
+  const upgrade = upgradeBenefit(text);
+  if (upgrade) return upgrade;
+  if (/\b(?:wi-?fi|internet)\b/i.test(text)) return "Wi-Fi";
+  if (
+    /\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbreakfast\s+included\b|\bincludes?\s+breakfast\b/i.test(
+      text,
+    )
+  ) {
+    return "Breakfast";
+  }
+  return text;
+}
+
+export function shortUniqueBenefitLines(lines: string[]): string[] {
+  return uniqueLines(
+    lines.map(shortBenefitLine).filter((line) => line.length > 0),
+  );
+}
+
 function mealIncludesBreakfast(
   board: string | null | undefined,
   mealsIncluded?: {
@@ -117,7 +162,8 @@ function mealIncludesBreakfast(
 }
 
 function presentsBreakfastIncluded(line: string): boolean {
-  if (!/\b(breakfast|bed and breakfast|b\s*&\s*b)\b/i.test(line)) return false;
+  if (/\b(?:upgrade|upg)\b/i.test(line)) return false;
+  if (!/\b(breakfast|bkfst|bed and breakfast|b\s*&\s*b)\b/i.test(line)) return false;
   if (/\b(credit|voucher|allowance)\b/i.test(line)) return false;
   return true;
 }
@@ -177,9 +223,11 @@ export function benefitLinesFromPriceCheck(input: {
     .filter((line) => !DROP_LINE.test(line))
     .filter((line) => (checkIn && checkOut ? lineAppliesToStay(line, checkIn, checkOut) : true));
 
-  return filterLinesForConfirmedMeal(
-    uniqueLines([...fromText, ...fromInclusions]),
-    input.board,
-    input.mealsIncluded,
+  return shortUniqueBenefitLines(
+    filterLinesForConfirmedMeal(
+      uniqueLines([...fromText, ...fromInclusions]),
+      input.board,
+      input.mealsIncluded,
+    ),
   );
 }

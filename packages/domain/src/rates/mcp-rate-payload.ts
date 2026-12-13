@@ -4,8 +4,14 @@ import {
   mcpRateKindOrder,
   mcpRateMealOrder,
   mcpRateSourceLabel,
+  mcpRateTableLabel,
   rateMessages,
 } from "@pureluxe/shared";
+import { nightsBetween } from "../bookings/booking-dates";
+import {
+  filterLinesForConfirmedMeal,
+  shortUniqueBenefitLines,
+} from "./rate-benefit-lines";
 
 export type TeamRateMealsIncluded = {
   breakfast: boolean | null;
@@ -48,6 +54,8 @@ export type TeamRateOption = {
   rate_source_label: string;
   /** Advisor Rate column: Regular, Free cancel, programme name, Package, or Prepaid. */
   rate_kind: string;
+  /** Advisor Rate cell: programme (partner rate), Public, Contracted, or other source. */
+  rate_label: string;
   programme: string | null;
   rate_plan_type: string | null;
   rate_plan_description: string | null;
@@ -124,6 +132,12 @@ export type TeamRateRoomGroup = {
     cancel_deadline: string | null;
     cancellation_summary: string | null;
     payment_summary: string | null;
+    payment_timing: string | null;
+    prepaid: boolean | null;
+    tax_inclusive: boolean | null;
+    tax_amount: number | null;
+    fees_inclusive: boolean | null;
+    amount_after_tax: number | null;
     guarantee_type: string | null;
     guarantee_rule: string | null;
     inclusions: string[];
@@ -134,7 +148,9 @@ export type TeamRateRoomGroup = {
     rate_terms: string | null;
     rate_source_label: string;
     rate_kind: string;
+    rate_label: string;
     programme: string | null;
+    average_nightly_rate: number | null;
     extras: string[];
     nightly_rates: TeamRateNightly[];
     rate_notes: string[];
@@ -296,6 +312,31 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * Stored average nightly when it still matches the stay total.
+ * After a price check, or if the stored figure is in another currency,
+ * fall back to stay total divided by nights.
+ */
+function averageNightlyRate(
+  cost: number,
+  checkIn: string,
+  checkOut: string,
+  stored: number | null,
+): number | null {
+  const nights = nightsBetween(checkIn, checkOut);
+  const stayNights = nights != null && nights > 0 ? nights : null;
+  const computed =
+    stayNights != null && Number.isFinite(cost) ? roundMoney(cost / stayNights) : null;
+  if (stored != null && Number.isFinite(stored) && stored > 0) {
+    const rounded = roundMoney(stored);
+    if (computed == null || stayNights == null) return rounded;
+    if (Math.abs(rounded * stayNights - cost) <= Math.max(1, stayNights * 0.05)) {
+      return rounded;
+    }
+  }
+  return computed;
+}
+
 /** Display label: room type, bed, view, and distinct room amenities. */
 export function teamRateRoomLabel(option: {
   room_name?: string | null;
@@ -344,6 +385,11 @@ export function teamRateOptionFromNormalized(
   const prepaid = asRawBool(raw.prepaid);
   const paymentTiming = asRawString(raw.payment_timing);
   const refundable = asRawBool(raw.refundable);
+  const packageRate = isPackageRate(raw, {
+    rate_plan_type: ratePlanType,
+    rate_plan_name: ratePlanName,
+    rate_plan_description: ratePlanDescription,
+  });
   return {
     property_id: option.property_id,
     property_name: option.property_name,
@@ -372,12 +418,15 @@ export function teamRateOptionFromNormalized(
       programme,
       prepaid,
       payment_timing: paymentTiming,
-      package_rate: isPackageRate(raw, {
-        rate_plan_type: ratePlanType,
-        rate_plan_name: ratePlanName,
-        rate_plan_description: ratePlanDescription,
-      }),
+      package_rate: packageRate,
       refundable,
+    }),
+    rate_label: mcpRateTableLabel({
+      programme,
+      rate_source_code: option.rate_source_code,
+      package_rate: packageRate,
+      prepaid,
+      payment_timing: paymentTiming,
     }),
     programme,
     rate_plan_type: ratePlanType,
@@ -395,7 +444,12 @@ export function teamRateOptionFromNormalized(
     meals_included: mealsFromRaw(raw),
     amount_before_tax: asRawNumber(raw.amount_before_tax),
     amount_after_tax: asRawNumber(raw.amount_after_tax),
-    average_nightly_rate: asRawNumber(raw.average_nightly_rate),
+    average_nightly_rate: averageNightlyRate(
+      option.cost_internal,
+      option.check_in,
+      option.check_out,
+      asRawNumber(raw.average_nightly_rate),
+    ),
     highest_nightly_rate: asRawNumber(raw.highest_nightly_rate),
     tax_amount: asRawNumber(raw.tax_amount),
     fee_amount: asRawNumber(raw.fee_amount),
@@ -412,7 +466,13 @@ export function teamRateOptionFromNormalized(
     commissionable: asRawBool(raw.commissionable),
     commission: commissionFromRaw(raw.commission),
     extras: asRawStringList(raw.room_extra_lines),
-    benefits: asRawStringList(raw.benefits),
+    benefits: shortUniqueBenefitLines(
+      filterLinesForConfirmedMeal(
+        asRawStringList(raw.benefits),
+        option.board,
+        mealsFromRaw(raw),
+      ),
+    ),
     fee_lines: asRawStringList(raw.fee_lines),
     nightly_rates: nightlyFromRaw(raw.nightly_rates),
     rate_terms: asRawString(raw.rate_terms),
@@ -486,6 +546,12 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         cancel_deadline: row.cancel_deadline,
         cancellation_summary: row.cancellation_summary,
         payment_summary: row.payment_summary,
+        payment_timing: row.payment_timing,
+        prepaid: row.prepaid,
+        tax_inclusive: row.tax_inclusive,
+        tax_amount: row.tax_amount,
+        fees_inclusive: row.fees_inclusive,
+        amount_after_tax: row.amount_after_tax,
         guarantee_type: row.guarantee_type,
         guarantee_rule: row.guarantee_rule,
         inclusions: row.inclusions,
@@ -496,7 +562,9 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         rate_terms: row.rate_terms,
         rate_source_label: row.rate_source_label,
         rate_kind: row.rate_kind,
+        rate_label: row.rate_label,
         programme: row.programme,
+        average_nightly_rate: row.average_nightly_rate,
         extras: row.extras,
         nightly_rates: row.nightly_rates,
         rate_notes: row.rate_notes,
@@ -688,17 +756,28 @@ export function packTeamRateHotel(input: {
     );
 
   // Keep the compact shown option per capped room group for flat consumers.
-  const keptRateRefs = new Set(
-    compactRooms
-      .map((group) => group.rates[0]?.rate_ref)
-      .filter((ref): ref is string => Boolean(ref)),
-  );
-  const compactOptions = filtered
-    .filter((option) =>
-      keptRateRefs.size > 0 ? Boolean(option.rate_ref && keptRateRefs.has(option.rate_ref)) : true,
-    )
-    .slice(0, maxRooms)
-    .map(toCompactOption);
+  const used = new Set<TeamRateOption>();
+  const compactOptions: TeamRateOption[] = [];
+  for (const group of compactRooms) {
+    const shown = group.rates[0];
+    if (!shown) continue;
+    const match = filtered.find((option) => {
+      if (used.has(option)) return false;
+      if (shown.rate_ref && option.rate_ref) return option.rate_ref === shown.rate_ref;
+      return (
+        (option.room_label ?? "") === (group.room_label ?? "") &&
+        option.cost_internal === shown.cost_internal &&
+        (option.board ?? "") === (shown.board ?? "") &&
+        (option.rate_plan_name ?? "") === (shown.rate_plan_name ?? "") &&
+        (option.programme ?? "") === (shown.programme ?? "") &&
+        (option.rate_label ?? "") === (shown.rate_label ?? "") &&
+        option.rate_source_label === shown.rate_source_label
+      );
+    });
+    if (!match) continue;
+    used.add(match);
+    compactOptions.push(toCompactOption(match));
+  }
 
   return {
     options: compactOptions,
@@ -737,4 +816,59 @@ export function teamRateComparePlanning(
     breakfast: cheapest.meals_included?.breakfast ?? null,
     default_meal: cheapest.board,
   };
+}
+
+function slimMcpRateOption(option: Record<string, unknown>): Record<string, unknown> {
+  return {
+    room_name: option.room_name ?? null,
+    room_label: option.room_label ?? null,
+    room_type: option.room_type ?? null,
+    bed: option.bed ?? null,
+    view: option.view ?? null,
+    board: option.board ?? null,
+    meal_plan_description: option.meal_plan_description ?? null,
+    cost_internal: option.cost_internal,
+    currency: option.currency,
+    average_nightly_rate: option.average_nightly_rate ?? null,
+    refundable: option.refundable ?? null,
+    cancel_deadline: option.cancel_deadline ?? null,
+    cancellation_summary: option.cancellation_summary ?? null,
+    payment_summary: option.payment_summary ?? null,
+    payment_timing: option.payment_timing ?? null,
+    prepaid: option.prepaid ?? null,
+    tax_inclusive: option.tax_inclusive ?? null,
+    tax_amount: option.tax_amount ?? null,
+    fees_inclusive: option.fees_inclusive ?? null,
+    rate_ref: option.rate_ref ?? null,
+    stay_leg_id: option.stay_leg_id ?? null,
+    rate_label: option.rate_label,
+    rate_kind: option.rate_kind,
+    rate_source_label: option.rate_source_label,
+    programme: option.programme ?? null,
+    client_fit: option.client_fit,
+    recommended_for_client: option.recommended_for_client,
+  };
+}
+
+type McpRateSearchHotel = {
+  options?: unknown;
+  result_ids?: unknown;
+};
+
+/** MCP rates_search JSON: shown rows only, with table and quote fields. */
+export function slimTeamMcpRateSearchHotels<T extends McpRateSearchHotel>(
+  hotels: T[],
+): Array<Omit<T, "options" | "result_ids"> & { options: T["options"] }> {
+  return hotels.map((hotel) => {
+    const options = Array.isArray(hotel.options)
+      ? hotel.options
+          .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+          .map(slimMcpRateOption)
+      : hotel.options;
+    const { result_ids: _resultIds, options: _options, ...rest } = hotel;
+    return {
+      ...rest,
+      options,
+    };
+  });
 }

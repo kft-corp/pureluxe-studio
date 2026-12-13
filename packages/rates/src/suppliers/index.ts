@@ -20,6 +20,7 @@ export {
   mapHotelDiscoverToCandidates,
   isSabreReshopSignal,
   mapHotelPriceCheckResponse,
+  textIndicatesBreakfastIncluded,
   mapHotelRatesToQuotes,
   openGdsMinSabreRating,
   priceCheckSabreRate,

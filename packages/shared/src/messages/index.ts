@@ -24,6 +24,7 @@ import {
   mcpRateKindOrder,
   mcpRateMealOrder,
   mcpRateSourceLabel,
+  mcpRateTableLabel,
   roomCountAskForParty,
 } from "./rates";
 import { ratesAdminMessages } from "./rates-admin";
@@ -89,6 +90,7 @@ export {
   mcpRateKindOrder,
   mcpRateMealOrder,
   mcpRateSourceLabel,
+  mcpRateTableLabel,
   roomCountAskForParty,
   teamMessages,
   tripMessages,

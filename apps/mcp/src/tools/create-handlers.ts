@@ -41,6 +41,7 @@ import {
   requireAssignedTrip,
   rewriteQuoteSection,
   searchRatesForHotels,
+  slimTeamMcpRateSearchHotels,
   searchTeamBookings,
   searchTeamClients,
   searchTeamTrips,
@@ -431,48 +432,51 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         actor,
       );
       const { compare: _compare, ...mcpResult } = result;
+      const packedHotels = mcpResult.hotels ?? [];
       if (!tripId) {
         return {
           ...mcpResult,
+          hotels: slimTeamMcpRateSearchHotels(packedHotels),
           client_selected: false,
           client_context: null,
         };
       }
       const brief = await leadBrief(await loadDetail());
       const planning = clientPlanningContext(brief);
+      const fittedHotels = packedHotels.map((hotel) => {
+        if (!("options" in hotel) || !Array.isArray(hotel.options)) return hotel;
+        return {
+          ...hotel,
+          options: hotel.options.map((option) => ({
+            ...option,
+            rate_ref:
+              ("rate_ref" in option && option.rate_ref) || null,
+            ...clientFitForRoom(option, brief),
+          })),
+          rooms: Array.isArray(hotel.rooms)
+            ? hotel.rooms.map((group) => ({
+                ...group,
+                ...clientFitForRoom(
+                  {
+                    room_name: group.room_type,
+                    room_label: group.room_label,
+                    board: group.default_meal,
+                    view: group.view,
+                    bed: group.bed,
+                    room_amenities: group.room_amenities,
+                  },
+                  brief,
+                ),
+              }))
+            : hotel.rooms,
+        };
+      });
       return {
         ...mcpResult,
         client_selected: planning.selected,
         client_name: planning.client_name,
         client_note: planning.note,
-        hotels: mcpResult.hotels.map((hotel) => {
-          if (!("options" in hotel) || !Array.isArray(hotel.options)) return hotel;
-          return {
-            ...hotel,
-            options: hotel.options.map((option) => ({
-              ...option,
-              rate_ref:
-                ("rate_ref" in option && option.rate_ref) || null,
-              ...clientFitForRoom(option, brief),
-            })),
-            rooms: Array.isArray(hotel.rooms)
-              ? hotel.rooms.map((group) => ({
-                  ...group,
-                  ...clientFitForRoom(
-                    {
-                      room_name: group.room_type,
-                      room_label: group.room_label,
-                      board: group.default_meal,
-                      view: group.view,
-                      bed: group.bed,
-                      room_amenities: group.room_amenities,
-                    },
-                    brief,
-                  ),
-                }))
-              : hotel.rooms,
-          };
-        }),
+        hotels: slimTeamMcpRateSearchHotels(fittedHotels),
       };
     },
 

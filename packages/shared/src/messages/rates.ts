@@ -89,6 +89,13 @@ export const rateMessages = {
     offline_manual: "Pasted quote",
     unknown: "Rate",
   },
+  /** Advisor Rate-column copy. Source lives in this cell, so the table needs no Source column. */
+  mcpRateTable: {
+    public: "Public",
+    contracted: "Contracted",
+    partnerRate: "Partner rate",
+    partner: (programme: string) => `${programme} (partner rate)`,
+  },
   error: {
     tripNotFound: "We couldn't find that trip.",
     legNotFound: "We couldn't find that trip leg.",
@@ -372,6 +379,39 @@ export function mcpRateKindOrder(kind: string | null | undefined): number {
   if (value === rateMessages.mcpRateKind.package) return 3;
   if (value === rateMessages.mcpRateKind.prepaid) return 4;
   return value ? 2 : 0;
+}
+
+/**
+ * Advisor Rate column. Programme name wins, then public / contracted / other source.
+ * Package and prepaid stay on the same cell.
+ */
+export function mcpRateTableLabel(input: {
+  programme?: string | null;
+  rate_source_code?: string | null;
+  package_rate?: boolean | null;
+  prepaid?: boolean | null;
+  payment_timing?: string | null;
+}): string {
+  const programme = input.programme?.trim();
+  const prepaid =
+    input.prepaid === true ||
+    input.payment_timing?.trim().toLowerCase() === "prepaid";
+  let base: string;
+  if (programme) {
+    base = rateMessages.mcpRateTable.partner(programme);
+  } else if (input.rate_source_code === "gds_negotiated") {
+    base = rateMessages.mcpRateTable.partnerRate;
+  } else if (input.rate_source_code === "gds_public") {
+    base = rateMessages.mcpRateTable.public;
+  } else if (input.rate_source_code === "offline_contracted") {
+    base = rateMessages.mcpRateTable.contracted;
+  } else {
+    base = mcpRateSourceLabel(input.rate_source_code);
+  }
+  const extras: string[] = [];
+  if (input.package_rate === true) extras.push(rateMessages.mcpRateKind.package);
+  if (prepaid) extras.push(rateMessages.mcpRateKind.prepaid);
+  return extras.length > 0 ? `${base} · ${extras.join(" · ")}` : base;
 }
 
 /** Connector label for where a rate came from. Studio labels stay supplier-agnostic. */

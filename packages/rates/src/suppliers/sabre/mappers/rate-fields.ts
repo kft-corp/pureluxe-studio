@@ -87,7 +87,7 @@ function looksLikeRatePolicyBlurb(text: string): boolean {
 
 /** "No breakfast" / "breakfast not included" — never treat as included. */
 function deniesBreakfast(text: string): boolean {
-  return /\b(?:no|not|without|exclud(?:e|es|ed)|does\s+not\s+include)\b[\s\w/-]{0,28}\bbreakfast\b|\bbreakfast\b[\s\w/-]{0,20}\b(?:not\s+included|excluded|not\s+available)/i.test(
+  return /\b(?:no|not|without|exclud(?:e|es|ed)|exclusive\s+of|does\s+not\s+include)\b[\s\w/-]{0,28}\bbreakfast\b|\bbreakfast\b[\s\w/-]{0,20}\b(?:not\s+included|excluded|not\s+available)/i.test(
     text,
   );
 }
@@ -114,6 +114,10 @@ export function textIndicatesBreakfastIncluded(
   if (/\bincludes?\s+breakfast\b/i.test(raw)) return true;
   if (/\bwith\s+breakfast\b/i.test(raw)) return true;
   if (/\bap\b[\s\w-]{0,24}\bbreakfast\b/i.test(raw)) return true;
+  // Sabre partner blurbs often use INCL BKFST instead of "breakfast included".
+  if (/\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(raw)) {
+    return true;
+  }
 
   // Short meal labels only (≤40 chars) — not marketing paragraphs.
   if (raw.length <= 40 && /\bbreakfast\b/i.test(raw)) return true;
@@ -208,8 +212,10 @@ function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
     ...textList(rate.RoomDescriptionTexts),
   ]) {
     if (deniesBreakfast(text)) continue;
+    // Description fragments stay on explicit include wording. A short
+    // "breakfast" line is not enough to upgrade a room-only public rate.
     if (
-      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b|\bbuffet\s+breakfast\b/i.test(
+      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b|\bbuffet\s+breakfast\b|\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(
         text,
       )
     ) {
@@ -989,10 +995,10 @@ function pickRateTerms(rate: Record<string, unknown>): string | null {
   const fromTexts = textList(rate.RoomDescriptionTexts).find((t) =>
     looksLikeRatePolicyBlurb(t),
   );
-  if (fromTexts) return shortAdvisorBlurb(fromTexts);
+  if (fromTexts) return fromTexts;
   const roomDesc = asRecord(rate.RoomDescription);
   const fromObj = textList(roomDesc?.Text).find((t) => looksLikeRatePolicyBlurb(t));
-  return fromObj ? shortAdvisorBlurb(fromObj) : null;
+  return fromObj ?? null;
 }
 
 /** Flat ConvertedRateInfo / RateInfo arrays (legacy / thin Avail shape). */

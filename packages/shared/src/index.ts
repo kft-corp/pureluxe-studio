@@ -67,6 +67,7 @@ export {
   mcpRateKindOrder,
   mcpRateMealOrder,
   mcpRateSourceLabel,
+  mcpRateTableLabel,
   roomCountAskForParty,
   teamMessages,
   tripMessages,

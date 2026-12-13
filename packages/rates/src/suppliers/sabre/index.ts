@@ -86,6 +86,7 @@ export {
   mapHotelDiscoverToCandidates,
   isSabreReshopSignal,
   mapHotelPriceCheckResponse,
+  textIndicatesBreakfastIncluded,
   mapHotelRatesToQuotes,
   type MapHotelDetailsToQuotesInput,
   type MapHotelRatesToQuotesInput,

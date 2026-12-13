@@ -1,5 +1,6 @@
 import {
   priceCheckSabreRate,
+  textIndicatesBreakfastIncluded,
   type NormalizedRateOption,
   type SabrePriceCheckConfirmed,
   type SabrePriceCheckMapped,
@@ -65,6 +66,10 @@ function boardFromConfirmed(
   if (meals?.breakfast === false && meals.lunch !== true && meals.dinner !== true) {
     return "Room only";
   }
+  const hay = [confirmed.rate_plan_description, confirmed.room_description]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ");
+  if (textIndicatesBreakfastIncluded(hay)) return "Breakfast";
   return fallback;
 }
 
@@ -146,7 +151,9 @@ function applyConfirmedRate(
     confirmed.meals_included,
   );
   const benefits = benefitLinesFromPriceCheck({
-    roomDescription: confirmed.room_description,
+    roomDescription: [confirmed.rate_plan_description, confirmed.room_description]
+      .filter((part): part is string => Boolean(part?.trim()))
+      .join(" - "),
     inclusions,
     checkIn: option.check_in,
     checkOut: option.check_out,

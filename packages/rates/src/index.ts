@@ -93,6 +93,7 @@ export {
   mapHotelRatesToQuotes,
   openGdsMinSabreRating,
   priceCheckSabreRate,
+  textIndicatesBreakfastIncluded,
   sabreLog,
   sabreRequest,
   SabreHttpError,
