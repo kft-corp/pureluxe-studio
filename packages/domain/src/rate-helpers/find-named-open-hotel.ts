@@ -42,7 +42,8 @@ function foundFromDiscover(
     tier: null,
     style_tags: hit.quality ? [hit.quality] : [],
     score: 0,
-    contracted: Boolean(hit.hotelCode.trim()),
+    shoppable: Boolean(hit.hotelCode.trim()),
+    contracted: false,
     source: "open_gds",
     badge: "Open",
     property_id: null,
@@ -182,6 +183,12 @@ export async function findNamedOpenHotel(input: {
         city: place?.city.name ?? destination,
         country: place?.countryName ?? null,
       });
+      return {
+        hotels: [],
+        experiences: [],
+        did_you_mean: [],
+        note: rateMessages.error.notOnSabre,
+      };
     }
     return null;
   }

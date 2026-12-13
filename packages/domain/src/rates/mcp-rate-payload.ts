@@ -128,8 +128,10 @@ export type TeamRateRoomGroup = {
     guarantee_rule: string | null;
     inclusions: string[];
     benefits: string[];
+    room_description: string | null;
     rate_plan_name: string | null;
     rate_plan_description: string | null;
+    rate_terms: string | null;
     rate_source_label: string;
     rate_kind: string;
     programme: string | null;
@@ -488,8 +490,10 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         guarantee_rule: row.guarantee_rule,
         inclusions: row.inclusions,
         benefits: row.benefits,
+        room_description: row.room_description,
         rate_plan_name: row.rate_plan_name,
         rate_plan_description: row.rate_plan_description,
+        rate_terms: row.rate_terms,
         rate_source_label: row.rate_source_label,
         rate_kind: row.rate_kind,
         programme: row.programme,
@@ -550,6 +554,9 @@ function toCompactOption(option: TeamRateOption): TeamRateOption {
     extras: [],
     fee_lines: [],
     accepted_payment_cards: [],
+    room_description: option.room_description,
+    rate_plan_description: option.rate_plan_description,
+    rate_terms: option.rate_terms,
   };
 }
 
@@ -560,6 +567,9 @@ function toCompactRoomRate(
     ...rate,
     nightly_rates: [],
     extras: [],
+    room_description: rate.room_description,
+    rate_plan_description: rate.rate_plan_description,
+    rate_terms: rate.rate_terms,
   };
 }
 

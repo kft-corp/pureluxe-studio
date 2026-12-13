@@ -34,8 +34,24 @@ export const mcpMessages = {
     pendingStay: "A stay still has pricing to follow.",
     dietNotOnQuote: "Client diet notes cleared to share with hotels are not mentioned on the quote.",
     mobilityNotOnQuote: "Client mobility notes cleared to share with hotels are not mentioned on the quote.",
+    offerNeedsHotelCheck:
+      "A quoted offer may need a hotel check before send.",
     dietMayAppearOnPdf:
       "Client diet notes may appear on the quote as a request the traveller already owns. Do not print hotel-share status, passport, visa, or other Before booking lines on the client PDF.",
     reviewPdf: "Review the options quote PDF",
+  },
+  quotePdf: {
+    defaultTitle: "Hotel options",
+    greeting: (name: string) => `Dear ${name},`,
+    greetingGeneric: "Hello,",
+    intro: (dates: string) => `Here is your hotel proposal for ${dates}.`,
+    introGeneric: "Here is your hotel proposal.",
+    stayLine: (city: string, hotel: string, room: string) =>
+      city ? `${city}: ${hotel}, ${room}` : `${hotel}, ${room}`,
+    mealLine: (meal: string) => `Meal plan: ${meal}`,
+    cancelLine: (cancel: string) => `Cancellation: ${cancel}`,
+    dietLine: (diets: string) => `We have noted this dietary request: ${diets}`,
+    mobilityLine: (note: string) => `We have noted this mobility request: ${note}`,
+    close: "Prices are subject to availability until the stay is booked.",
   },
 } as const;

@@ -45,6 +45,14 @@ import { isQuoteAccepted } from "../access/trip-status";
 import { markQuoteStale, reopenSentQuote } from "../stays/stay-side-effects";
 import { parseLineEdits, parseQuoteNarrative, type TripDetail } from "../trip/trip-detail";
 import { requireAssignedTrip } from "../access/require-assigned-trip";
+import {
+  firstQuoteNote,
+  firstQuoteTitle,
+  firstQuoteWordingEdits,
+  isFirstQuotePdf,
+  loadQuotePdfHealth,
+} from "./quote-pdf-defaults";
+
 
 const OPTIONS_DOC_TYPE = "options" as const;
 
@@ -550,6 +558,8 @@ export async function generateOptionsQuotePdf(
     });
   }
 
+  detail = await fillFirstQuotePdf(detail, actor);
+
   const narrative = detail.options_quote;
   const fingerprint = fingerprintFor(detail, narrative.notes, narrative.title, narrative.line_edits ?? {});
   const existing = narrative.document;
@@ -605,6 +615,40 @@ export async function generateOptionsQuotePdf(
       cause,
     });
   }
+}
+
+/**
+ * First options PDF: fill empty title and client note, rewrite client wording,
+ * then generate. Later rebuilds keep advisor wording, including a cleared note.
+ */
+async function fillFirstQuotePdf(
+  detail: TripDetail,
+  actor: { memberId: string },
+): Promise<TripDetail> {
+  if (!isFirstQuotePdf(detail)) return detail;
+  const document = await loadOptionsQuoteDocument(detail);
+  const health = await loadQuotePdfHealth(detail);
+  const title = firstQuoteTitle(detail);
+  const notes = firstQuoteNote(detail, document, health);
+  const existing = await findTripDocument(detail.trip.id, OPTIONS_DOC_TYPE);
+  const previous = parseQuoteNarrative(existing?.narrative_json);
+  const lineEdits = { ...parseLineEdits(existing?.narrative_json) };
+  const wording = firstQuoteWordingEdits(document, lineEdits);
+  if (!title && !notes && wording.length === 0) return detail;
+  for (const row of wording) lineEdits[row.id] = row.text;
+  await upsertTripDocumentDraft({
+    trip_id: detail.trip.id,
+    type: OPTIONS_DOC_TYPE,
+    narrative_json: {
+      title: title ?? previous.title,
+      intro: previous.intro,
+      notes: notes ?? previous.notes,
+      highlights: previous.highlights,
+      line_edits: lineEdits,
+    },
+    status: existing?.status,
+  });
+  return getTripDetail(detail.trip.id, actor);
 }
 
 /** Leave a usable document status when PDF generate stops before ready. */

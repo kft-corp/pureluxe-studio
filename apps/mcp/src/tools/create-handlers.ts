@@ -266,6 +266,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         checkIn: input.checkIn ?? stayDates?.checkIn ?? null,
         checkOut: input.checkOut ?? stayDates?.checkOut ?? null,
         tier: input.tier ?? defaultTier,
+        includeExperiences: false,
       };
       let result = await findHotels(search);
       let tierNote: string | null = null;
@@ -429,9 +430,10 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         },
         actor,
       );
+      const { compare: _compare, ...mcpResult } = result;
       if (!tripId) {
         return {
-          ...result,
+          ...mcpResult,
           client_selected: false,
           client_context: null,
         };
@@ -439,11 +441,11 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const brief = await leadBrief(await loadDetail());
       const planning = clientPlanningContext(brief);
       return {
-        ...result,
+        ...mcpResult,
         client_selected: planning.selected,
         client_name: planning.client_name,
         client_note: planning.note,
-        hotels: result.hotels.map((hotel) => {
+        hotels: mcpResult.hotels.map((hotel) => {
           if (!("options" in hotel) || !Array.isArray(hotel.options)) return hotel;
           return {
             ...hotel,
@@ -471,16 +473,6 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
               : hotel.rooms,
           };
         }),
-        compare: {
-          ...result.compare,
-          hotels: result.compare.hotels.map((hotel) => ({
-            ...hotel,
-            rooms: hotel.rooms.map((room) => ({
-              ...room,
-              ...clientFitForRoom(room, brief),
-            })),
-          })),
-        },
       };
     },
 

@@ -37,6 +37,31 @@ function textHas(haystack: string, needle: string | null | undefined): boolean {
   return haystack.includes(value);
 }
 
+function rawText(raw: Record<string, unknown> | null, key: string): string {
+  const value = raw?.[key];
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  return value.filter((item): item is string => typeof item === "string").join(" ");
+}
+
+/** Advisor-only: family, min-stay, or book-ahead offers need a hotel check. */
+function offerNeedsHotelCheck(
+  raw: Record<string, unknown> | null,
+  rateNote: string | null,
+): boolean {
+  const blob = [
+    rateNote ?? "",
+    rawText(raw, "rate_terms"),
+    rawText(raw, "rate_plan_description"),
+    rawText(raw, "room_description"),
+    rawText(raw, "rate_notes"),
+    rawText(raw, "benefits"),
+  ].join(" ");
+  return /\b(?:family moments|min(?:imum)? stay|book(?:ing)? at least|advance purchase)\b/i.test(
+    blob,
+  );
+}
+
 type PartyHealthNote = {
   diets: string[];
   mobility: string | null;
@@ -139,6 +164,9 @@ export async function buildTeamQuoteReview(
   }
   if (sharedMobility.some((note) => !textHas(lineText, note))) {
     flags.push(mcpMessages.quoteReview.mobilityNotOnQuote);
+  }
+  if (detail.rates.candidates.some((row) => offerNeedsHotelCheck(row.extracted_raw, row.rate_note))) {
+    flags.push(mcpMessages.quoteReview.offerNeedsHotelCheck);
   }
 
   const clientPdfNotes =

@@ -408,7 +408,10 @@ function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRo
     sleeps: segments ? null : sleepsLabel(row.max_adults, row.max_children),
     party: optionPartyLabel(row, stay),
     segments,
-    inclusions: clientInclusions(row.inclusions),
+    inclusions: clientInclusions([
+      ...row.inclusions,
+      ...inclusionLinesFromRaw(row.extracted_raw),
+    ]),
     cancellation,
     payment,
     terms: null,
@@ -527,6 +530,31 @@ function clientInclusions(items: string[]): string[] {
         .filter((item) => item && !hidden.test(item)),
     ),
   ];
+}
+
+/** Confirmed upgrade / internet lines that belong under Included, not only Good to know. */
+function inclusionLinesFromRaw(raw: Record<string, unknown> | null): string[] {
+  if (!raw) return [];
+  const benefits = Array.isArray(raw.benefits)
+    ? raw.benefits.filter((item): item is string => typeof item === "string")
+    : [];
+  const description =
+    typeof raw.room_description === "string" ? raw.room_description : "";
+  const plan =
+    typeof raw.rate_plan_description === "string" ? raw.rate_plan_description : "";
+  const fromBenefits = benefits
+    .flatMap((line) => line.split(/\s+-\s*/))
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const fromDescriptions = [description, plan]
+    .flatMap((line) => line.split(/\s+-\s*/))
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && line.length <= 90);
+  return [...fromBenefits, ...fromDescriptions]
+    .filter((line) =>
+      /\b(internet|wifi|wi-?\s*fi|upgrade)\b/i.test(line),
+    )
+    .filter((line) => !/\b(credit|voucher|allowance|breakfast)\b/i.test(line));
 }
 
 function guestLine(detail: TripDetail): string {

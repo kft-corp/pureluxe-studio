@@ -47,8 +47,12 @@ export type HotelFindHit = {
   /** Ranking only. Team connector may omit this. */
   score?: number;
   /**
-   * True when Rate Layer can shop rates (properties / linked).
-   * False = Atlas preferred/guide, or open-GDS (shop via sabre_hotel_code on rates_search).
+   * True when the hotel can be priced now (live Sabre code and/or a contract).
+   */
+  shoppable?: boolean;
+  /**
+   * True only when a Rate Layer contract is on file.
+   * Live Sabre / partner hotels stay false even when shoppable.
    */
   contracted: boolean;
   /** rate_layer = shoppable; atlas = guide preferred; open_gds = live discover fill. */

@@ -51,10 +51,15 @@ export type FoundHotel = {
    * True when Studio can price this hotel (active live code and/or active contract).
    * False = guide-only / Preferred — paste quote (not mere Rate Layer membership).
    */
+  shoppable: boolean;
+  /**
+   * True only when the hotel has at least one active Rate Layer contract.
+   * Live Sabre / partner hotels stay false even when shoppable.
+   */
   contracted: boolean;
   /** Where the hit came from. */
   source: "rate_layer" | "atlas" | "open_gds";
-  /** Advisor-facing badge: Contracted = shoppable; Preferred = guide; Open = live GDS. */
+  /** Internal badge: Contracted = shoppable; Preferred = guide; Open = live GDS. Never show in chat. */
   badge: "Contracted" | "Preferred" | "Open";
   /**
    * PureLuxe properties.id when known (Rate Layer / linked Atlas).

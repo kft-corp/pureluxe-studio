@@ -168,6 +168,7 @@ export {
   listActiveDestinationTypeDefaults,
   listActiveNegotiatedRateCodes,
   listActivePeakWindowsForStay,
+  listActiveContractPropertyIds,
   listActivePropertyContractsForProperty,
   listActiveRateAddonsForStay,
   listActiveSabreCodesForPropertyIds,

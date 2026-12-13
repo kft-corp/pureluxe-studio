@@ -57,6 +57,7 @@ export {
 } from "./contract-writes";
 export {
   listActiveContractOffersForStay,
+  listActiveContractPropertyIds,
   listActivePropertyContractsForProperty,
   listActiveRateAddonsForStay,
   type ListContractRowsForStayInput,

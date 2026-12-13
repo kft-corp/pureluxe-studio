@@ -5,6 +5,7 @@ import {
   listKbHotelSuggestByPropertyIds,
   listKbHotelsForPlaceSuggest,
   listActiveSabreCodesForPropertyIds,
+  listActiveContractPropertyIds,
   listPropertyPriceBands,
   listPropertySabreStatuses,
   searchKbHotelsByName,
@@ -78,7 +79,8 @@ function toFound(hit: PropertySearchHit): FoundHotel {
     tier: hit.price_tier,
     style_tags: hit.style_tags,
     score: hit.score,
-    contracted: true,
+    shoppable: true,
+    contracted: false,
     source: "rate_layer",
     badge: "Contracted",
     ...emptyDecisionFields(),
@@ -90,7 +92,7 @@ function toFoundAtlas(
   hit: KbHotelSuggestHit,
   party?: HotelSuggestParty | null,
 ): FoundHotel {
-  const contracted = Boolean(hit.property_id);
+  const linked = Boolean(hit.property_id);
   return {
     name: hit.name,
     destination: hit.city ?? hit.country,
@@ -99,9 +101,10 @@ function toFoundAtlas(
     tier: hit.luxury_band,
     style_tags: hit.style_tags,
     score: hit.score,
-    contracted,
+    shoppable: linked,
+    contracted: false,
     source: "atlas",
-    badge: contracted ? "Contracted" : "Preferred",
+    badge: linked ? "Contracted" : "Preferred",
     property_id: hit.property_id,
     sabre_hotel_code: null,
     area: hit.area,
@@ -210,6 +213,7 @@ async function attachExperiences(
 
 /** True when Rate Layer / contract / live code can price this hit. */
 function isShoppableHit(hotel: FoundHotel): boolean {
+  if (hotel.shoppable) return true;
   if (hotel.contracted) return true;
   if (hotel.source === "open_gds" && hotel.sabre_hotel_code?.trim()) return true;
   return false;
@@ -236,8 +240,9 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
   const propertyIds = hotels
     .map((hotel) => hotel.property_id?.trim())
     .filter((id): id is string => Boolean(id));
-  const [shoppableIds, sabreStatuses, sabreCodes] = await Promise.all([
+  const [shoppableIds, contractedIds, sabreStatuses, sabreCodes] = await Promise.all([
     filterShoppablePropertyIds(propertyIds),
+    listActiveContractPropertyIds(propertyIds),
     listPropertySabreStatuses(propertyIds),
     listActiveSabreCodesForPropertyIds(propertyIds),
   ]);
@@ -247,11 +252,15 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
       ? sabreCodes.get(hotel.property_id)?.trim() || null
       : null;
     const sabreHotelCode = hotel.sabre_hotel_code?.trim() || mappedCode;
+    const contracted = Boolean(
+      hotel.property_id && contractedIds.has(hotel.property_id),
+    );
     if (hotel.source === "open_gds") {
       const shoppable = Boolean(sabreHotelCode);
       return {
         ...hotel,
-        contracted: shoppable,
+        shoppable,
+        contracted,
         sabre_hotel_code: sabreHotelCode,
         sabre_status: shoppable ? ("mapped" as const) : ("unchecked" as const),
       };
@@ -264,7 +273,8 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
       : undefined;
     return {
       ...hotel,
-      contracted: shoppable,
+      shoppable,
+      contracted,
       sabre_hotel_code: sabreHotelCode,
       badge: shoppable ? ("Contracted" as const) : ("Preferred" as const),
       ...(sabreStatus ? { sabre_status: sabreStatus } : {}),

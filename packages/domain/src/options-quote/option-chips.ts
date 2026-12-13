@@ -87,17 +87,39 @@ function occupancyChip(
   return occ != null ? `Occupancy ${occ}` : null;
 }
 
+/** Client bed label. Do not slice supplier bed text onto the PDF. */
+function clientBedLabel(bed: string): string {
+  const text = bed.replace(/\s+/g, " ").trim();
+  const mixed = /\b(?:or|and)\b|\//i.test(text);
+  if (!mixed) {
+    if (/\b(?:2|two)\s*[x×]?\s*double|\btwo double beds?\b/i.test(text)) {
+      return "Two double beds";
+    }
+    if (/\btwin/i.test(text)) return "Twin beds";
+    if (/\bking\b/i.test(text)) return "King bed";
+    if (/\bqueen\b/i.test(text)) return "Queen bed";
+    if (/\bdouble\b/i.test(text)) return "Double bed";
+  }
+  return text.replace(/[×]/g, "x").replace(/\s+/g, " ").trim();
+}
+
 function bedChip(
   roomName: string,
   raw: Record<string, unknown> | null | undefined,
 ): string | null {
   const bed = typeof raw?.bed_type === "string" ? raw.bed_type.trim() : "";
   if (!bed) return null;
+  const label = clientBedLabel(bed);
   const roomLower = roomName.trim().toLowerCase();
-  if (!roomLower || bed.toLowerCase() === roomLower || roomLower.includes(bed.toLowerCase())) {
+  if (
+    !roomLower ||
+    label.toLowerCase() === roomLower ||
+    roomLower.includes(label.toLowerCase()) ||
+    roomLower.includes(bed.toLowerCase())
+  ) {
     return null;
   }
-  return bed.length <= 18 ? bed : `${bed.slice(0, 17).trimEnd()}…`;
+  return label;
 }
 
 /**

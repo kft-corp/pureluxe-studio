@@ -33,6 +33,35 @@ export type ListContractRowsForStayInput = {
   contract_id?: string | null;
 };
 
+/** Property ids that have at least one active contract. */
+export async function listActiveContractPropertyIds(
+  propertyIds: string[],
+): Promise<Set<string>> {
+  const ids = [...new Set(propertyIds.map((id) => id.trim()).filter(Boolean))];
+  const contracted = new Set<string>();
+  if (ids.length === 0) return contracted;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("property_contracts")
+      .select("property_id")
+      .in("property_id", ids)
+      .eq("active", true),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
+
+  for (const row of data ?? []) {
+    const propertyId =
+      typeof row.property_id === "string" ? row.property_id.trim() : "";
+    if (propertyId) contracted.add(propertyId);
+  }
+  return contracted;
+}
+
 /** Active contracts for a property. */
 export async function listActivePropertyContractsForProperty(
   propertyId: string,

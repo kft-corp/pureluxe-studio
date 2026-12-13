@@ -8,7 +8,10 @@ import { rateMessages } from "@pureluxe/shared";
 
 import { packTeamRateHotel } from "./mcp-rate-payload";
 import { PRICE_CHECK_BATCH_SIZE, takePriceCheckBudget } from "./price-check-budget";
-import { benefitLinesFromPriceCheck } from "./rate-benefit-lines";
+import {
+  benefitLinesFromPriceCheck,
+  filterLinesForConfirmedMeal,
+} from "./rate-benefit-lines";
 import type { HotelRateSearchOutcome } from "./search-rates-for-hotels";
 
 type ConfirmShownRatesInput = {
@@ -136,13 +139,20 @@ function applyConfirmedRate(
   if (refundableOnly && confirmed.refundable === false) return null;
 
   const raw = { ...rawOf(option) };
+  const board = boardFromConfirmed(confirmed, option.board);
+  const inclusions = filterLinesForConfirmedMeal(
+    confirmed.inclusions.length > 0 ? confirmed.inclusions : option.inclusions,
+    board,
+    confirmed.meals_included,
+  );
   const benefits = benefitLinesFromPriceCheck({
     roomDescription: confirmed.room_description,
-    inclusions: confirmed.inclusions,
+    inclusions,
     checkIn: option.check_in,
     checkOut: option.check_out,
+    board,
+    mealsIncluded: confirmed.meals_included,
   });
-  const board = boardFromConfirmed(confirmed, option.board);
   const sameCurrency =
     Boolean(check.currency) &&
     check.currency!.trim().toUpperCase() === option.currency.trim().toUpperCase();
@@ -182,8 +192,7 @@ function applyConfirmedRate(
       sameCurrency && check.costInternal != null
         ? check.costInternal
         : option.cost_internal,
-    inclusions:
-      confirmed.inclusions.length > 0 ? confirmed.inclusions : option.inclusions,
+    inclusions,
     cancellation_summary:
       confirmed.cancellation_policy ?? option.cancellation_summary,
     payment_summary: confirmed.guarantee_rule ?? option.payment_summary,

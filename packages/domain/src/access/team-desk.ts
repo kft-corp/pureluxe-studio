@@ -649,19 +649,9 @@ export type TeamPlaceNotes = {
 };
 
 function wantsStructuredExperiences(query: string): boolean {
-  if (
-    /\b(visa|entry|vfs|embassy|e-?visa|fee|fees)\b/i.test(query) &&
-    !/\b(when to|where to|activit|restaurant|things to do|experience|dining)\b/i.test(query)
-  ) {
-    return false;
-  }
-  if (
-    /\b(etiquette|tipping|currency|money)\b/i.test(query) &&
-    !/\b(when|where|activit|restaurant|things to do)\b/i.test(query)
-  ) {
-    return false;
-  }
-  return true;
+  return /\b(things to do|what to do|experiences?|activit\w*|restaurants?|where to eat|dining|vegetarian|jain|omakase|food|eat|tea ceremony|sumo|teamlab|book ahead)\b/i.test(
+    query,
+  );
 }
 
 function experienceLimits(
@@ -714,9 +704,9 @@ export async function getTeamPlaceNotes(input: {
 }): Promise<TeamPlaceNotes> {
   const advisorAsk = input.ask?.trim() || input.query;
   const question =
-    input.full && !/\b(full|detailed|details|everything|complete)\b/i.test(input.query)
-      ? `${input.query} full detailed`
-      : input.query;
+    input.full && !/\b(full|detailed|details|everything|complete)\b/i.test(advisorAsk)
+      ? `${advisorAsk} full detailed`
+      : advisorAsk;
   const atlas = await answerAtlasStay({
     question,
     cityHint: input.cityHint ?? null,

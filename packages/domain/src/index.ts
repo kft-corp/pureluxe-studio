@@ -53,6 +53,7 @@ export * from "./options-quote/option-chips";
 export * from "./options-quote/gds-quote-facts";
 export * from "./options-quote/build-options-quote-pdf";
 export * from "./options-quote/quote-review";
+export * from "./options-quote/quote-pdf-defaults";
 export * from "./actions/trip-changes";
 export * from "./actions/quote-changes";
 export * from "./actions/create-trip-from-chat";

@@ -96,6 +96,46 @@ function uniqueLines(lines: string[]): string[] {
   return out;
 }
 
+function mealIncludesBreakfast(
+  board: string | null | undefined,
+  mealsIncluded?: {
+    breakfast: boolean | null;
+    lunch: boolean | null;
+    dinner: boolean | null;
+  } | null,
+): boolean | null {
+  const meal = board?.trim() ?? "";
+  if (meal) {
+    if (/room[\s-]?only|\bro\b/i.test(meal)) return false;
+    if (/breakfast|half[\s-]?board|full[\s-]?board|all[\s-]?inclus/i.test(meal)) {
+      return true;
+    }
+  }
+  if (mealsIncluded?.breakfast === true) return true;
+  if (mealsIncluded?.breakfast === false) return false;
+  return null;
+}
+
+function presentsBreakfastIncluded(line: string): boolean {
+  if (!/\b(breakfast|bed and breakfast|b\s*&\s*b)\b/i.test(line)) return false;
+  if (/\b(credit|voucher|allowance)\b/i.test(line)) return false;
+  return true;
+}
+
+/** Drop breakfast-as-included lines when the confirmed meal is room only. */
+export function filterLinesForConfirmedMeal(
+  lines: string[],
+  board: string | null | undefined,
+  mealsIncluded?: {
+    breakfast: boolean | null;
+    lunch: boolean | null;
+    dinner: boolean | null;
+  } | null,
+): string[] {
+  if (mealIncludesBreakfast(board, mealsIncluded) !== false) return lines;
+  return lines.filter((line) => !presentsBreakfastIncluded(line));
+}
+
 /**
  * Clean partner / room benefit lines from a Price Check description.
  * Keeps stay-date lines and drops cancel, tax, commission, and old offers.
@@ -105,6 +145,12 @@ export function benefitLinesFromPriceCheck(input: {
   inclusions: string[];
   checkIn: string;
   checkOut: string;
+  board?: string | null;
+  mealsIncluded?: {
+    breakfast: boolean | null;
+    lunch: boolean | null;
+    dinner: boolean | null;
+  } | null;
 }): string[] {
   const checkIn = input.checkIn.trim();
   const checkOut = input.checkOut.trim();
@@ -131,5 +177,9 @@ export function benefitLinesFromPriceCheck(input: {
     .filter((line) => !DROP_LINE.test(line))
     .filter((line) => (checkIn && checkOut ? lineAppliesToStay(line, checkIn, checkOut) : true));
 
-  return uniqueLines([...fromText, ...fromInclusions]);
+  return filterLinesForConfirmedMeal(
+    uniqueLines([...fromText, ...fromInclusions]),
+    input.board,
+    input.mealsIncluded,
+  );
 }
