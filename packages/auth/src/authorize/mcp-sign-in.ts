@@ -9,6 +9,10 @@ import { AppError, canUseTeamMcp, mcpMessages } from "@pureluxe/shared";
 
 import { accountInactiveError } from "../errors";
 import type { GoogleProfile } from "../oauth";
+import {
+  readCachedMcpMember,
+  writeCachedMcpMember,
+} from "./mcp-member-cache";
 import { listMcpPermissionSlugsByRole } from "./mcp-permission-cache";
 
 function mcpAccessDeniedError(): AppError {
@@ -84,11 +88,18 @@ export async function authorizeMcpTeamMember(
 export async function loadMcpTeamMemberById(
   memberId: string,
 ): Promise<McpTeamMember> {
+  const cached = await readCachedMcpMember(memberId);
+  if (cached) {
+    const permissions = await assertTeamMcpMember(cached.member);
+    return { member: cached.member, permissions };
+  }
+
   const member = await findTeamMemberById(memberId);
   if (!member) {
     throw mcpAccessDeniedError();
   }
 
   const permissions = await assertTeamMcpMember(member);
+  await writeCachedMcpMember(member, permissions);
   return { member, permissions };
 }

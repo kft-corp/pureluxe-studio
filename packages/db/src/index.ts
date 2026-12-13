@@ -1,4 +1,13 @@
 export { createServiceClient, getServiceClient } from "./client";
+export { readStampedCache } from "./cache/stamped-cache";
+export {
+  CACHE_TTL_ACCESS_MS,
+  CACHE_TTL_CURRENCY_MS,
+  CACHE_TTL_HOTEL_MS,
+  CACHE_TTL_PLACE_NOTES_MS,
+  CACHE_TTL_PROGRAMME_MS,
+  CACHE_TTL_SABRE_DISCOVER_MS,
+} from "./cache/ttl";
 export { dbConfigError, dbQueryError } from "./errors";
 export {
   acceptInviteAndCreateMember,
@@ -227,6 +236,15 @@ export {
   listClientSafeKbEntities,
   listClientSafeTripLineItems,
   listClientSafeTrips,
+  readAtlasPlaceStamp,
+  readCurrencyStamp,
+  readDiscoverPlaceStamp,
+  readHotelCatalogStamp,
+  readHotelFactsStamp,
+  readMemberAccessStamp,
+  readNegotiatedCodesStamp,
+  readRolePermissionStamp,
+  readTablesStamp,
   listTeamMcpToolCallsInRange,
   listToolCalls,
   listActiveSabreCodesForPropertyIds,

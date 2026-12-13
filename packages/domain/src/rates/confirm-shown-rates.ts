@@ -18,6 +18,7 @@ import type { HotelRateSearchOutcome } from "./search-rates-for-hotels";
 type ConfirmShownRatesInput = {
   compact?: boolean;
   refundableOnly?: boolean;
+  maxRooms?: number;
 };
 
 function rawOf(option: NormalizedRateOption): Record<string, unknown> {
@@ -99,6 +100,7 @@ function shownOptionIndexes(
     resultIds: hotel.result_ids,
     compact: input.compact !== false,
     refundableOnly: input.refundableOnly,
+    maxRooms: input.maxRooms,
   });
   const used = new Set<number>();
   const indexes: number[] = [];

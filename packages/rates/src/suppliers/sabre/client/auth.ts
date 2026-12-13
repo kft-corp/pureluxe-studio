@@ -7,6 +7,7 @@ type CachedToken = {
 };
 
 let cached: CachedToken | null = null;
+let inflight: Promise<string> | null = null;
 
 /** Skew so we refresh slightly before Sabre expires_in. */
 const REFRESH_SKEW_MS = 60_000;
@@ -44,55 +45,63 @@ export async function getAccessToken(config?: SabreConfig): Promise<string> {
   if (cached && cached.refreshAtMs > now) {
     return cached.accessToken;
   }
+  if (inflight) return inflight;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), resolved.timeoutMs);
+  inflight = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), resolved.timeoutMs);
 
-  try {
-    const response = await fetch(`${resolved.baseUrl}/v2/auth/token`, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${buildBasicAuthHeader(resolved)}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
-      },
-      body: "grant_type=client_credentials",
-      signal: controller.signal,
-    });
+    try {
+      const response = await fetch(`${resolved.baseUrl}/v2/auth/token`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${buildBasicAuthHeader(resolved)}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: "grant_type=client_credentials",
+        signal: controller.signal,
+      });
 
-    const body = (await response.json().catch(() => ({}))) as TokenResponse;
+      const body = (await response.json().catch(() => ({}))) as TokenResponse;
 
-    if (!response.ok || !body.access_token) {
-      const detail =
-        body.error_description || body.error || `HTTP ${response.status}`;
-      cached = null;
-      throw new Error(`Sabre auth failed: ${detail}`);
+      if (!response.ok || !body.access_token) {
+        const detail =
+          body.error_description || body.error || `HTTP ${response.status}`;
+        cached = null;
+        throw new Error(`Sabre auth failed: ${detail}`);
+      }
+
+      const expiresInSec = Number(body.expires_in);
+      const ttlMs =
+        Number.isFinite(expiresInSec) && expiresInSec > 0
+          ? expiresInSec * 1000
+          : 600_000;
+
+      cached = {
+        accessToken: body.access_token,
+        refreshAtMs: Date.now() + Math.max(ttlMs - REFRESH_SKEW_MS, 30_000),
+      };
+
+      return cached.accessToken;
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        cached = null;
+        throw new Error("Sabre auth timed out");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
+  })().finally(() => {
+    inflight = null;
+  });
 
-    const expiresInSec = Number(body.expires_in);
-    const ttlMs =
-      Number.isFinite(expiresInSec) && expiresInSec > 0
-        ? expiresInSec * 1000
-        : 600_000;
-
-    cached = {
-      accessToken: body.access_token,
-      refreshAtMs: now + Math.max(ttlMs - REFRESH_SKEW_MS, 30_000),
-    };
-
-    return cached.accessToken;
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      cached = null;
-      throw new Error("Sabre auth timed out");
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+  return inflight;
 }
 
 /** Test helper — clear cached token. */
 export function clearAccessTokenCache(): void {
   cached = null;
+  inflight = null;
 }

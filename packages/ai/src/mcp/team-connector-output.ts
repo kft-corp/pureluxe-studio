@@ -154,6 +154,9 @@ const ratesSearchOutputSchema = z
               )
               .optional(),
             rooms: z.array(z.unknown()).optional(),
+            shown_rate: z.unknown().optional(),
+            benefit_sets: z.record(z.array(z.string())).optional(),
+            rate_plan_description: z.string().nullable().optional(),
             hotel_facts: z.unknown().optional(),
           })
           .passthrough(),

@@ -67,6 +67,8 @@ type HandlerOptions = {
   memberId: string;
   tripId: string | null;
   idempotencyKey: string;
+  /** Trip already loaded for this request. Writes replace it via onChanged. */
+  preloadedDetail?: TripDetail | null;
 };
 
 function isIsoDate(value: string): boolean {
@@ -167,7 +169,7 @@ function requireTripId(tripId: string | null): string {
 /** Bind domain actions for one signed-in team member and optional trip. */
 export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers {
   const actor = { memberId: options.memberId };
-  let latest: TripDetail | null = null;
+  let latest: TripDetail | null = options.preloadedDetail ?? null;
 
   async function loadDetail(): Promise<TripDetail | null> {
     if (!options.tripId) return null;
@@ -230,7 +232,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     async getClient({ clientId }) {
       const id =
         clientId ??
-        (options.tripId ? (await getTripDetail(options.tripId, actor)).client?.id : undefined);
+        (options.tripId ? (await loadDetail())?.client?.id : undefined);
       if (!id) {
         throw new AppError({
           userMessage: mcpMessages.error.clientIdRequired,
@@ -431,6 +433,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         },
         actor,
       );
+      if (tripId) latest = null;
       const { compare: _compare, ...mcpResult } = result;
       const packedHotels = mcpResult.hotels ?? [];
       if (!tripId) {

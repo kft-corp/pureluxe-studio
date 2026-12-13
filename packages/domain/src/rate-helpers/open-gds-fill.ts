@@ -5,10 +5,13 @@
  * logs identity separately. No stay dates on discover.
  */
 import {
+  CACHE_TTL_SABRE_DISCOVER_MS,
   findActiveKbAirportById,
   findActiveKbCitiesByName,
   findActiveKbCountryById,
   listActiveSabreCodesForPropertyIds,
+  readDiscoverPlaceStamp,
+  readStampedCache,
   type KbAirport,
   type KbCity,
 } from "@pureluxe/db";
@@ -328,7 +331,7 @@ function mapDiscoverResponse(
  * Hotel Search content discover — names + codes only (no stay / occupancy).
  * Real party / rooms / dates belong on rates_search.
  */
-async function callDiscover(
+async function callDiscoverLive(
   place: DiscoverPlace,
   options?: {
     hotelName?: string | null;
@@ -403,6 +406,40 @@ async function callDiscover(
     names: fromGeo.map((h) => h.hotelName),
   });
   return fromGeo;
+}
+
+/**
+ * Hotel Search content discover — names + codes only (no stay / occupancy).
+ * Real party / rooms / dates belong on rates_search.
+ */
+async function callDiscover(
+  place: DiscoverPlace,
+  options?: {
+    hotelName?: string | null;
+    maxResults?: number;
+    /** Override shortlist min rating (rates name-resolve uses 0). */
+    minSabreRating?: string | number | null;
+  },
+): Promise<SabreDiscoverHotel[]> {
+  const hotelName = options?.hotelName?.trim().toLowerCase() || "";
+  const maxResults = Math.min(Math.max(options?.maxResults ?? OPEN_GDS_MAX, 1), 10);
+  const minRating =
+    options?.minSabreRating != null && String(options.minSabreRating).trim()
+      ? String(options.minSabreRating).trim()
+      : openGdsMinSabreRating();
+  return readStampedCache({
+    key: [
+      "sabre-discover",
+      place.city.id,
+      place.airport?.iata_code ?? "",
+      hotelName,
+      String(maxResults),
+      minRating,
+    ].join("|"),
+    stamp: readDiscoverPlaceStamp,
+    maxAgeMs: CACHE_TTL_SABRE_DISCOVER_MS,
+    load: () => callDiscoverLive(place, options),
+  });
 }
 
 /** Collect Sabre codes already on the shortlist (open rows + mapped properties). */

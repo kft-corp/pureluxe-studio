@@ -1,5 +1,9 @@
 import {
+  CACHE_TTL_HOTEL_MS,
   guideQualityScore,
+  readDiscoverPlaceStamp,
+  readHotelCatalogStamp,
+  readStampedCache,
   listActiveHotelsInDestination,
   listKbExperiencesForPlaceSuggest,
   listKbHotelSuggestByPropertyIds,
@@ -531,13 +535,35 @@ function emptyNote(
     : `No hotels found in ${place}.`;
 }
 
-/**
- * Find hotels by name, destination, tier, "similar to X", or price band.
- * Rate Layer (shoppable) first; Atlas preferred list fills when thin/empty.
- * Never invents names outside those two sources. Rates stay a separate ask.
- * Destination shortlists also return a curated experience slice when available.
- */
-export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResult> {
+function hotelFindCacheKey(input: FindHotelsInput): string {
+  return [
+    "hotel-find",
+    input.name?.trim().toLowerCase() ?? "",
+    input.destination?.trim().toLowerCase() ?? "",
+    input.tier ?? "",
+    input.similarTo?.trim().toLowerCase() ?? "",
+    input.priceBandLike?.trim().toLowerCase() ?? "",
+    String(input.limit ?? ""),
+    input.includeExperiences === false ? "0" : "1",
+    input.skipOpenGds === true ? "1" : "0",
+    String(input.adults ?? ""),
+    String(input.children ?? ""),
+    input.ask?.trim().toLowerCase() ?? "",
+    (input.prefHints ?? []).map((hint) => hint.trim().toLowerCase()).filter(Boolean).sort().join(","),
+    input.checkIn?.trim() ?? "",
+    input.checkOut?.trim() ?? "",
+  ].join("|");
+}
+
+async function hotelFindStamp(): Promise<string> {
+  const [catalog, discover] = await Promise.all([
+    readHotelCatalogStamp(),
+    readDiscoverPlaceStamp(),
+  ]);
+  return `${catalog}|${discover}`;
+}
+
+async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult> {
   const limit = Math.min(Math.max(input.limit ?? DEFAULT_SUGGEST_LIMIT, 1), 10);
   const destination = input.destination?.trim() || null;
   const name = input.name?.trim() || null;
@@ -809,4 +835,19 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
     includeExperiences,
     party,
   );
+}
+
+/**
+ * Find hotels by name, destination, tier, "similar to X", or price band.
+ * Rate Layer (shoppable) first; Atlas preferred list fills when thin/empty.
+ * Never invents names outside those two sources. Rates stay a separate ask.
+ * Destination shortlists also return a curated experience slice when available.
+ */
+export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResult> {
+  return readStampedCache({
+    key: hotelFindCacheKey(input),
+    stamp: hotelFindStamp,
+    maxAgeMs: CACHE_TTL_HOTEL_MS,
+    load: () => findHotelsLive(input),
+  });
 }

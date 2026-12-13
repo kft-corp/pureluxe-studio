@@ -4,8 +4,11 @@
  * Naming: find* one row | list* many | load* bundled read for resolve/API.
  * No ranking / cap / view rules — those belong in @pureluxe/kb.
  */
+import { readStampedCache } from "../../cache/stamped-cache";
+import { CACHE_TTL_CURRENCY_MS } from "../../cache/ttl";
 import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
+import { readCurrencyStamp } from "../core/table-stamp";
 import type {
   KbAirport,
   KbCity,
@@ -1170,12 +1173,7 @@ function normalizeIsoCurrency(value: unknown): string | null {
   return /^[A-Z]{3}$/.test(code) ? code : null;
 }
 
-/**
- * Resolve native ISO 4217 currency code for a destination string
- * (city name, country name, or "City, Country") via kb_countries / kb_cities.
- * Returns null if not found or if currency_code is unset.
- */
-export async function findCurrencyForDestination(
+async function loadCurrencyForDestination(
   destination: string,
 ): Promise<string | null> {
   const raw = destination.trim();
@@ -1252,4 +1250,22 @@ export async function findCurrencyForDestination(
   }
 
   return null;
+}
+
+/**
+ * Resolve native ISO 4217 currency code for a destination string
+ * (city name, country name, or "City, Country") via kb_countries / kb_cities.
+ * Returns null if not found or if currency_code is unset.
+ */
+export async function findCurrencyForDestination(
+  destination: string,
+): Promise<string | null> {
+  const raw = destination.trim();
+  if (!raw) return null;
+  return readStampedCache({
+    key: `currency:${raw.toLowerCase()}`,
+    stamp: readCurrencyStamp,
+    maxAgeMs: CACHE_TTL_CURRENCY_MS,
+    load: () => loadCurrencyForDestination(raw),
+  });
 }

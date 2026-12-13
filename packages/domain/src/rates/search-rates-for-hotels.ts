@@ -41,6 +41,7 @@ import { confirmShownGdsRates } from "./confirm-shown-rates";
 import { contractedShopMinMarkup } from "./contracted-shop-min-markup";
 import { rateProgramsForHotel } from "./partner-programme-for-hotel";
 import {
+  compactMaxRoomsForShop,
   packTeamRateHotel,
   teamRateComparePlanning,
   type TeamRateComparePlanning,
@@ -323,6 +324,9 @@ function resultFromOutcomes(input: {
     searchedAt: input.searchedAt,
   });
   const isCompact = input.compact !== false;
+  const maxRooms = isCompact
+    ? compactMaxRoomsForShop(input.hotels.length)
+    : undefined;
   const packedEntries = input.includeOptions
     ? input.hotels.map((hotel) => {
         const stayLegId = hotel.stay_leg_id ?? null;
@@ -332,6 +336,7 @@ function resultFromOutcomes(input: {
           resultIds: hotel.result_ids,
           compact: isCompact,
           refundableOnly: input.refundableOnly,
+          maxRooms,
         });
         const options = packed.options.map((option) => ({
           ...option,
@@ -1291,6 +1296,10 @@ export async function searchRatesForHotels(
     confirmedOutcomes = await confirmShownGdsRates(outcomes, {
       compact: input.compact,
       refundableOnly: input.refundableOnly,
+      maxRooms:
+        input.compact === false
+          ? undefined
+          : compactMaxRoomsForShop(outcomes.length),
     });
   }
 

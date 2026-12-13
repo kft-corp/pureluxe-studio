@@ -20,6 +20,7 @@ import {
   loadChildAgeFacts,
   pingTeamConnectorWithServices,
   readTeamConnectorMetrics,
+  type TripDetail,
 } from "@pureluxe/domain";
 import {
   AppError,
@@ -87,10 +88,16 @@ function idempotencyKey(
   return `${actorId}:${toolName}:${JSON.stringify(input)}`;
 }
 
+type LoadedTripFacts = {
+  trip: TripDetail;
+  facts: ReturnType<typeof toTeamTripFacts>;
+  detail: ReturnType<typeof toTeamMcpTripDetail>;
+};
+
 async function loadTripFacts(
   tripId: string,
   memberId: string,
-) {
+): Promise<LoadedTripFacts> {
   const actor = { memberId };
   const detail = await getTripDetail(tripId, actor);
   const [readiness, childAges, openRateOffers] = await Promise.all([
@@ -99,18 +106,27 @@ async function loadTripFacts(
     listOpenRateOffers(tripId),
   ]);
   return {
+    trip: detail,
     facts: toTeamTripFacts(detail, readiness, childAges, openRateOffers),
     detail: toTeamMcpTripDetail(detail),
   };
 }
 
-async function withSavedTrip(
+const RELOAD_TRIP_AFTER_READ = new Set([
+  "rates_search",
+  "rates_price_check",
+  "quote_preview",
+]);
+
+function canReuseTripFacts(toolName: string, mode: string): boolean {
+  return mode === "read" && !RELOAD_TRIP_AFTER_READ.has(toolName);
+}
+
+function attachTripPayload(
   result: unknown,
-  tripId: string | null,
-  memberId: string,
-): Promise<unknown> {
-  if (!tripId) return result;
-  const saved = await loadTripFacts(tripId, memberId);
+  tripId: string,
+  saved: LoadedTripFacts,
+): Record<string, unknown> {
   const row = asRecord(result);
   return {
     ...row,
@@ -122,8 +138,23 @@ async function withSavedTrip(
   };
 }
 
+async function withSavedTrip(
+  result: unknown,
+  tripId: string | null,
+  memberId: string,
+  loaded: LoadedTripFacts | null,
+  reuse: boolean,
+): Promise<unknown> {
+  if (!tripId) return result;
+  const saved =
+    reuse && loaded && loaded.facts.trip_id === tripId
+      ? loaded
+      : await loadTripFacts(tripId, memberId);
+  return attachTripPayload(result, tripId, saved);
+}
+
 function teamMcpTripGetResult(
-  saved: Awaited<ReturnType<typeof loadTripFacts>>,
+  saved: LoadedTripFacts,
 ): Record<string, unknown> {
   return {
     ok: true,
@@ -184,6 +215,8 @@ async function runAgentTool(
     });
   }
 
+  const loaded =
+    tripId != null ? await loadTripFacts(tripId, context.actor.actorId) : null;
   const handlers = createTeamMcpHandlers({
     memberId: context.actor.actorId,
     tripId: tripId ?? (toolName === "trip_open" && typeof agentInput.trip_id === "string"
@@ -196,10 +229,9 @@ async function runAgentTool(
       input,
       agentTool.repeatable === true,
     ),
+    preloadedDetail: loaded?.trip ?? null,
   });
 
-  const loaded =
-    tripId != null ? await loadTripFacts(tripId, context.actor.actorId) : null;
   const result = await agentTool.run(
     parsedAgent.data,
     handlers as never,
@@ -207,13 +239,17 @@ async function runAgentTool(
     loaded?.facts ?? null,
   );
   const savedTripId = tripIdOf(input, result);
+  const reuseTrip = canReuseTripFacts(toolName, spec.mode);
   if (
     toolName === "trip_get" &&
     savedTripId &&
     context.actor.actorId &&
     typeof asRecord(result).error !== "string"
   ) {
-    const saved = await loadTripFacts(savedTripId, context.actor.actorId);
+    const saved =
+      reuseTrip && loaded && loaded.facts.trip_id === savedTripId
+        ? loaded
+        : await loadTripFacts(savedTripId, context.actor.actorId);
     return {
       result: redactSensitive(teamMcpTripGetResult(saved)),
       tripId: savedTripId,
@@ -221,7 +257,13 @@ async function runAgentTool(
   }
   return {
     result: redactSensitive(
-      await withSavedTrip(result, savedTripId, context.actor.actorId),
+      await withSavedTrip(
+        result,
+        savedTripId,
+        context.actor.actorId,
+        loaded,
+        reuseTrip,
+      ),
     ),
     tripId: savedTripId,
   };

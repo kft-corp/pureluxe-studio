@@ -613,6 +613,15 @@ export function hotelFactsFromRateOptions(
 }
 
 export const MAX_COMPACT_ROOMS_PER_HOTEL = 20;
+/** Compact multi-hotel shops keep fewer rooms so the MCP chat payload stays readable. */
+export const MAX_COMPACT_ROOMS_MULTI_HOTEL = 8;
+
+/** Compact room cap: 20 for one hotel, 8 when two or more hotels are shopped. */
+export function compactMaxRoomsForShop(hotelCount: number): number {
+  return hotelCount > 1
+    ? MAX_COMPACT_ROOMS_MULTI_HOTEL
+    : MAX_COMPACT_ROOMS_PER_HOTEL;
+}
 
 function toCompactOption(option: TeamRateOption): TeamRateOption {
   return {
@@ -818,57 +827,276 @@ export function teamRateComparePlanning(
   };
 }
 
-function slimMcpRateOption(option: Record<string, unknown>): Record<string, unknown> {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function slimMcpCommission(value: unknown): {
+  percent: number | null;
+  amount: number | null;
+} | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const percent = typeof row.percent === "number" ? row.percent : null;
+  const amount = typeof row.amount === "number" ? row.amount : null;
+  if (percent == null && amount == null) return null;
+  return { percent, amount };
+}
+
+const MCP_SHOWN_RATE_KEYS = [
+  "rate_label",
+  "programme",
+  "board",
+  "refundable",
+  "cancel_deadline",
+  "cancellation_summary",
+  "payment_timing",
+  "prepaid",
+  "tax_inclusive",
+  "tax_amount",
+  "fees_inclusive",
+  "commissionable",
+  "currency",
+] as const;
+
+function omitEmptyFields(
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(row)) {
+    if (value === undefined || value === null) continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+}
+
+function shownRatesOf(
+  rooms: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const rates: Record<string, unknown>[] = [];
+  for (const group of rooms) {
+    if (!Array.isArray(group.rates)) continue;
+    for (const rate of group.rates) {
+      const row = asRecord(rate);
+      if (!row) continue;
+      rates.push({
+        ...row,
+        currency: row.currency ?? group.currency ?? null,
+        commission: slimMcpCommission(row.commission),
+      });
+    }
+  }
+  return rates;
+}
+
+function uniformShownValue(
+  rates: Record<string, unknown>[],
+  key: string,
+): unknown {
+  if (rates.length === 0) return undefined;
+  const first = rates[0]?.[key];
+  return rates.every((rate) => sameJson(rate[key], first)) ? first : undefined;
+}
+
+function benefitSetId(
+  benefits: unknown,
+  sets: Record<string, string[]>,
+  index: { next: number },
+): string | null {
+  const lines = Array.isArray(benefits)
+    ? benefits.filter((line): line is string => typeof line === "string" && Boolean(line.trim()))
+    : [];
+  if (lines.length === 0) return null;
+  const key = JSON.stringify(lines);
+  const existing = Object.entries(sets).find(([, value]) => JSON.stringify(value) === key);
+  if (existing) return existing[0];
+  const id = `b${index.next}`;
+  index.next += 1;
+  sets[id] = lines;
+  return id;
+}
+
+function uniqueRoomDescription(
+  roomDescription: unknown,
+  planDescription: unknown,
+  rateTerms: unknown,
+): string | null {
+  if (typeof roomDescription !== "string" || !roomDescription.trim()) return null;
+  const room = roomDescription.trim();
+  const plan = typeof planDescription === "string" ? planDescription.trim() : "";
+  const terms = typeof rateTerms === "string" ? rateTerms.trim() : "";
+  if (plan && terms && (room === `${plan} ${terms}` || room === `${plan}. ${terms}`)) {
+    return null;
+  }
+  if (terms && room === terms) return null;
+  if (plan && room === plan) return null;
+  return room;
+}
+
+function compactMcpRoomRate(
+  rate: Record<string, unknown>,
+  shownRate: Record<string, unknown>,
+  hotelPlan: string | null,
+  benefitSets: Record<string, string[]>,
+  benefitIndex: { next: number },
+): Record<string, unknown> {
+  const commission = slimMcpCommission(rate.commission);
+  const plan =
+    typeof rate.rate_plan_description === "string"
+      ? rate.rate_plan_description.trim()
+      : "";
+  const terms =
+    typeof rate.rate_terms === "string" ? rate.rate_terms.trim() : "";
+  const row: Record<string, unknown> = {
+    rate_ref: rate.rate_ref,
+    stay_leg_id: rate.stay_leg_id,
+    cost_internal: rate.cost_internal,
+    average_nightly_rate: rate.average_nightly_rate,
+    benefit_set: benefitSetId(rate.benefits, benefitSets, benefitIndex),
+    rate_terms: terms || null,
+    room_description: uniqueRoomDescription(
+      rate.room_description,
+      hotelPlan ?? plan,
+      terms,
+    ),
+  };
+  for (const key of MCP_SHOWN_RATE_KEYS) {
+    if (key === "currency") continue;
+    if (!sameJson(rate[key], shownRate[key])) row[key] = rate[key];
+  }
+  if (!sameJson(commission, shownRate.commission)) row.commission = commission;
+  if (plan && plan !== hotelPlan) row.rate_plan_description = plan;
+  if (
+    typeof rate.meal_plan_description === "string" &&
+    rate.meal_plan_description.trim() &&
+    rate.meal_plan_description.trim() !== String(rate.board ?? shownRate.board ?? "")
+  ) {
+    row.meal_plan_description = rate.meal_plan_description.trim();
+  }
+  const compact = omitEmptyFields(row);
+  if (typeof rate.cost_internal === "number") compact.cost_internal = rate.cost_internal;
+  if (typeof rate.rate_ref === "string" && rate.rate_ref.trim()) {
+    compact.rate_ref = rate.rate_ref.trim();
+  }
+  return compact;
+}
+
+function compactMcpHotelRooms(hotel: McpRateSearchHotel): {
+  shown_rate?: Record<string, unknown>;
+  benefit_sets?: Record<string, string[]>;
+  rate_plan_description?: string;
+  rooms: unknown;
+} {
+  if (!Array.isArray(hotel.rooms)) {
+    return { rooms: hotel.rooms };
+  }
+  const groups = hotel.rooms
+    .map((row) => asRecord(row))
+    .filter((row): row is Record<string, unknown> => Boolean(row));
+  const rates = shownRatesOf(groups);
+  const shownRate = omitEmptyFields({
+    ...Object.fromEntries(
+      MCP_SHOWN_RATE_KEYS.map((key) => [key, uniformShownValue(rates, key)]),
+    ),
+    commission: uniformShownValue(rates, "commission"),
+  });
+  const hotelPlanValue = uniformShownValue(rates, "rate_plan_description");
+  const hotelPlan =
+    typeof hotelPlanValue === "string" && hotelPlanValue.trim()
+      ? hotelPlanValue.trim()
+      : null;
+  const benefitSets: Record<string, string[]> = {};
+  const benefitIndex = { next: 1 };
+  const rooms = groups.map((group) => {
+    const compactRates = Array.isArray(group.rates)
+      ? group.rates
+          .map((row) => asRecord(row))
+          .filter((row): row is Record<string, unknown> => Boolean(row))
+          .map((rate) =>
+            compactMcpRoomRate(
+              {
+                ...rate,
+                currency: rate.currency ?? group.currency ?? null,
+              },
+              shownRate,
+              hotelPlan,
+              benefitSets,
+              benefitIndex,
+            ),
+          )
+      : [];
+    return omitEmptyFields({
+      room_label: group.room_label,
+      client_fit: group.client_fit,
+      recommended_for_client: group.recommended_for_client,
+      rates: compactRates,
+    });
+  });
   return {
-    room_name: option.room_name ?? null,
-    room_label: option.room_label ?? null,
-    room_type: option.room_type ?? null,
-    bed: option.bed ?? null,
-    view: option.view ?? null,
-    board: option.board ?? null,
-    meal_plan_description: option.meal_plan_description ?? null,
-    cost_internal: option.cost_internal,
-    currency: option.currency,
-    average_nightly_rate: option.average_nightly_rate ?? null,
-    refundable: option.refundable ?? null,
-    cancel_deadline: option.cancel_deadline ?? null,
-    cancellation_summary: option.cancellation_summary ?? null,
-    payment_summary: option.payment_summary ?? null,
-    payment_timing: option.payment_timing ?? null,
-    prepaid: option.prepaid ?? null,
-    tax_inclusive: option.tax_inclusive ?? null,
-    tax_amount: option.tax_amount ?? null,
-    fees_inclusive: option.fees_inclusive ?? null,
-    rate_ref: option.rate_ref ?? null,
-    stay_leg_id: option.stay_leg_id ?? null,
-    rate_label: option.rate_label,
-    rate_kind: option.rate_kind,
-    rate_source_label: option.rate_source_label,
-    programme: option.programme ?? null,
-    client_fit: option.client_fit,
-    recommended_for_client: option.recommended_for_client,
+    ...(Object.keys(shownRate).length > 0 ? { shown_rate: shownRate } : {}),
+    ...(Object.keys(benefitSets).length > 0 ? { benefit_sets: benefitSets } : {}),
+    ...(hotelPlan ? { rate_plan_description: hotelPlan } : {}),
+    rooms,
+  };
+}
+
+function slimMcpHotelFacts(facts: unknown): Record<string, unknown> | null {
+  const row = asRecord(facts);
+  if (!row) return null;
+  return {
+    hotel: row.hotel ?? null,
+    address: row.address ?? null,
+    city: row.city ?? null,
+    check_in_time: row.check_in_time ?? null,
+    check_out_time: row.check_out_time ?? null,
+    currency: row.currency ?? null,
+    rate_from: row.rate_from ?? null,
+    rate_to: row.rate_to ?? null,
   };
 }
 
 type McpRateSearchHotel = {
   options?: unknown;
+  rooms?: unknown;
+  hotel_facts?: unknown;
   result_ids?: unknown;
 };
 
-/** MCP rates_search JSON: shown rows only, with table and quote fields. */
+/** MCP rates_search JSON: compact shown rows, no repeated hotel facts. */
 export function slimTeamMcpRateSearchHotels<T extends McpRateSearchHotel>(
   hotels: T[],
-): Array<Omit<T, "options" | "result_ids"> & { options: T["options"] }> {
+): Array<
+  Omit<T, "options" | "rooms" | "hotel_facts" | "result_ids"> & {
+    rooms: unknown;
+    hotel_facts: T["hotel_facts"];
+    shown_rate?: Record<string, unknown>;
+    benefit_sets?: Record<string, string[]>;
+    rate_plan_description?: string;
+  }
+> {
   return hotels.map((hotel) => {
-    const options = Array.isArray(hotel.options)
-      ? hotel.options
-          .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
-          .map(slimMcpRateOption)
-      : hotel.options;
-    const { result_ids: _resultIds, options: _options, ...rest } = hotel;
+    const compact = compactMcpHotelRooms(hotel);
+    const {
+      result_ids: _resultIds,
+      options: _options,
+      rooms: _rooms,
+      hotel_facts: _facts,
+      ...rest
+    } = hotel;
     return {
       ...rest,
-      options,
+      ...compact,
+      hotel_facts: (() => {
+        const facts = slimMcpHotelFacts(hotel.hotel_facts);
+        return facts ? omitEmptyFields(facts) : facts;
+      })(),
     };
   });
 }

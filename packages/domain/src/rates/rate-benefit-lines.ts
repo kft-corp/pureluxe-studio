@@ -136,9 +136,13 @@ function shortBenefitLine(line: string): string {
 }
 
 export function shortUniqueBenefitLines(lines: string[]): string[] {
-  return uniqueLines(
+  const shortened = uniqueLines(
     lines.map(shortBenefitLine).filter((line) => line.length > 0),
   );
+  const hasNamedUpgrade = shortened.some((line) => /^Upgrade to /i.test(line));
+  return hasNamedUpgrade
+    ? shortened.filter((line) => line !== "Upgrade")
+    : shortened;
 }
 
 function mealIncludesBreakfast(

@@ -1,5 +1,5 @@
-/** Production shop-confirm limits: 8 per batch, 150/min, 3000/UTC day. */
-const DEFAULT_BATCH_SIZE = 8;
+/** Production shop-confirm limits: 16 per batch, 150/min, 3000/UTC day. */
+const DEFAULT_BATCH_SIZE = 16;
 const DEFAULT_PER_MINUTE = 150;
 const DEFAULT_PER_DAY = 3000;
 

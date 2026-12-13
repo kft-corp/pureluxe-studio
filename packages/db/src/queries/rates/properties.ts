@@ -1,6 +1,9 @@
+import { readStampedCache } from "../../cache/stamped-cache";
+import { CACHE_TTL_HOTEL_MS } from "../../cache/ttl";
 import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
 import { escapeIlike } from "../../utils/ilike";
+import { readHotelCatalogStamp } from "../core/table-stamp";
 import type {
   Property,
   PropertyContractedRate,
@@ -239,18 +242,9 @@ export async function listActiveSupplierCodesForProperty(
   return (data ?? []) as PropertySupplierCode[];
 }
 
-/**
- * Active Sabre hotel codes for many properties (open-GDS dedupe vs mapped).
- * One query — never invents codes.
- */
-export async function listActiveSabreCodesForPropertyIds(
-  propertyIds: string[],
+async function loadActiveSabreCodesForPropertyIds(
+  ids: string[],
 ): Promise<Map<string, string>> {
-  const ids = [
-    ...new Set(
-      propertyIds.map((id) => id.trim()).filter((id) => id.length > 0),
-    ),
-  ];
   const byProperty = new Map<string, string>();
   if (ids.length === 0) return byProperty;
 
@@ -280,6 +274,27 @@ export async function listActiveSabreCodesForPropertyIds(
   }
 
   return byProperty;
+}
+
+/**
+ * Active Sabre hotel codes for many properties (open-GDS dedupe vs mapped).
+ * One query — never invents codes.
+ */
+export async function listActiveSabreCodesForPropertyIds(
+  propertyIds: string[],
+): Promise<Map<string, string>> {
+  const ids = [
+    ...new Set(
+      propertyIds.map((id) => id.trim()).filter((id) => id.length > 0),
+    ),
+  ].sort();
+  if (ids.length === 0) return new Map();
+  return readStampedCache({
+    key: `sabre-codes:${ids.join(",")}`,
+    stamp: readHotelCatalogStamp,
+    maxAgeMs: CACHE_TTL_HOTEL_MS,
+    load: () => loadActiveSabreCodesForPropertyIds(ids),
+  });
 }
 
 export type FindContractedRateInput = {
@@ -407,14 +422,9 @@ export async function saveAutoDiscoveredSabreHotel(
   return { propertyId: logged.propertyId, created: logged.created };
 }
 
-/**
- * Batch lookup of sabre_status for a list of property IDs.
- * Returns an empty map on empty input or if migration 047 is not applied yet.
- */
-export async function listPropertySabreStatuses(
-  propertyIds: string[],
+async function loadPropertySabreStatuses(
+  unique: string[],
 ): Promise<Map<string, PropertySabreStatus>> {
-  const unique = [...new Set(propertyIds.map((id) => id.trim()).filter(Boolean))];
   const out = new Map<string, PropertySabreStatus>();
   if (unique.length === 0) return out;
 
@@ -438,4 +448,21 @@ export async function listPropertySabreStatuses(
     }
   }
   return out;
+}
+
+/**
+ * Batch lookup of sabre_status for a list of property IDs.
+ * Returns an empty map on empty input or if migration 047 is not applied yet.
+ */
+export async function listPropertySabreStatuses(
+  propertyIds: string[],
+): Promise<Map<string, PropertySabreStatus>> {
+  const unique = [...new Set(propertyIds.map((id) => id.trim()).filter(Boolean))].sort();
+  if (unique.length === 0) return new Map();
+  return readStampedCache({
+    key: `sabre-status:${unique.join(",")}`,
+    stamp: readHotelCatalogStamp,
+    maxAgeMs: CACHE_TTL_HOTEL_MS,
+    load: () => loadPropertySabreStatuses(unique),
+  });
 }

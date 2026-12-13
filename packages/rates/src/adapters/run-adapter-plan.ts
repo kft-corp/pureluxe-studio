@@ -67,11 +67,15 @@ async function collect(
     ranSources: Set<RateSourceCode>;
   },
 ): Promise<void> {
-  for (const step of steps) {
-    if (state.ranSources.has(step.source)) continue;
+  const pending = steps.filter((step) => {
+    if (state.ranSources.has(step.source)) return false;
     state.ranSources.add(step.source);
-
-    const result = await runStep(step.source, ctx);
+    return true;
+  });
+  const results = await Promise.all(
+    pending.map((step) => runStep(step.source, ctx)),
+  );
+  for (const result of results) {
     state.results.push(result);
 
     if (result.message) state.messages.push(result.message);
@@ -84,7 +88,7 @@ async function collect(
 
 /**
  * Execute planned sources with primary → fallback short-circuit.
- * - Run all `primary` steps.
+ * - Run all `primary` steps together, including public and partner.
  * - Run `fallback` only when primary produced no usable quotes.
  * - Always run `always_surface` (e.g. negotiated) if not already tried.
  */

@@ -1,11 +1,13 @@
-import { listPermissionSlugsByRole } from "@pureluxe/db";
-
-/** Role permission cache TTL for the team connector. */
-export const MCP_PERMISSION_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+import {
+  CACHE_TTL_ACCESS_MS,
+  listPermissionSlugsByRole,
+  readRolePermissionStamp,
+} from "@pureluxe/db";
 
 type CacheEntry = {
+  stamp: string;
+  cachedAt: number;
   permissions: string[];
-  expiresAt: number;
 };
 
 const permissionCache = new Map<string, CacheEntry>();
@@ -15,45 +17,55 @@ function cacheKey(roleSlug: string): string {
   return roleSlug.trim().toLowerCase();
 }
 
-function readFresh(roleSlug: string): string[] | null {
-  const entry = permissionCache.get(roleSlug);
-  if (!entry) {
+async function currentStamp(roleSlug: string): Promise<string | null> {
+  try {
+    return await readRolePermissionStamp(roleSlug);
+  } catch {
     return null;
   }
-  if (entry.expiresAt <= Date.now()) {
+}
+
+function readFresh(roleSlug: string, stamp: string): string[] | null {
+  const entry = permissionCache.get(roleSlug);
+  if (!entry) return null;
+  if (entry.stamp !== stamp || Date.now() - entry.cachedAt > CACHE_TTL_ACCESS_MS) {
     permissionCache.delete(roleSlug);
     return null;
   }
   return [...entry.permissions];
 }
 
-function writeCache(roleSlug: string, permissions: readonly string[]): string[] {
+function writeCache(
+  roleSlug: string,
+  stamp: string,
+  permissions: readonly string[],
+): string[] {
   const stored = [...permissions];
-  permissionCache.set(roleSlug, {
-    permissions: stored,
-    expiresAt: Date.now() + MCP_PERMISSION_CACHE_TTL_MS,
-  });
+  permissionCache.set(roleSlug, { stamp, cachedAt: Date.now(), permissions: stored });
   return [...stored];
 }
 
-async function loadAndStore(roleSlug: string): Promise<string[]> {
-  const pending = inflight.get(roleSlug);
+async function loadAndStore(roleSlug: string, stamp: string | null): Promise<string[]> {
+  const flightKey = `${roleSlug}::${stamp ?? "live"}`;
+  const pending = inflight.get(flightKey);
   if (pending) {
     return [...(await pending)];
   }
 
   const load = listPermissionSlugsByRole(roleSlug)
-    .then((permissions) => writeCache(roleSlug, permissions))
+    .then((permissions) =>
+      stamp ? writeCache(roleSlug, stamp, permissions) : [...permissions],
+    )
     .finally(() => {
-      inflight.delete(roleSlug);
+      inflight.delete(flightKey);
     });
 
-  inflight.set(roleSlug, load);
+  inflight.set(flightKey, load);
   return [...(await load)];
 }
 
 /**
- * Role grants for MCP. Cache hit skips the DB.
+ * Role grants for MCP. Cache hit still revalidates the role/grant stamp.
  * Pass refresh=true on login so a new sign-in stores the current grants.
  */
 export async function listMcpPermissionSlugsByRole(
@@ -65,12 +77,13 @@ export async function listMcpPermissionSlugsByRole(
     return [];
   }
 
-  if (!options?.refresh) {
-    const cached = readFresh(key);
+  const stamp = await currentStamp(key);
+  if (!options?.refresh && stamp) {
+    const cached = readFresh(key, stamp);
     if (cached) {
       return cached;
     }
   }
 
-  return loadAndStore(key);
+  return loadAndStore(key, stamp);
 }

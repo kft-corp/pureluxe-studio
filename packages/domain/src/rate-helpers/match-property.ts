@@ -1,5 +1,8 @@
 import {
+  CACHE_TTL_HOTEL_MS,
   findActivePropertyById,
+  readHotelCatalogStamp,
+  readStampedCache,
   searchActivePropertiesByName,
   searchPropertiesRanked,
   type Property,
@@ -149,11 +152,7 @@ function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
   };
 }
 
-/**
- * Match a typed hotel to one active property (aliases + fuzzy score).
- * One clear name links. Several close matches stay unlinked so the advisor can choose.
- */
-export async function matchPropertyByName(
+async function matchPropertyByNameLive(
   name: string,
   options?: { destination?: string | null },
 ): Promise<PropertyNameMatch> {
@@ -223,4 +222,25 @@ export async function matchPropertyByName(
     ? tokenRowsRaw.filter((row) => matchesDestination(row, destination))
     : tokenRowsRaw;
   return pickMatch(trimmed, tokenRows);
+}
+
+/**
+ * Match a typed hotel to one active property (aliases + fuzzy score).
+ * One clear name links. Several close matches stay unlinked so the advisor can choose.
+ */
+export async function matchPropertyByName(
+  name: string,
+  options?: { destination?: string | null },
+): Promise<PropertyNameMatch> {
+  const trimmed = name.trim();
+  const destination = options?.destination?.trim() || null;
+  if (trimmed.length < 2) {
+    return { status: "none", names: [], property: null };
+  }
+  return readStampedCache({
+    key: `hotel-match:${trimmed.toLowerCase()}|${destination?.toLowerCase() ?? ""}`,
+    stamp: readHotelCatalogStamp,
+    maxAgeMs: CACHE_TTL_HOTEL_MS,
+    load: () => matchPropertyByNameLive(trimmed, { destination }),
+  });
 }

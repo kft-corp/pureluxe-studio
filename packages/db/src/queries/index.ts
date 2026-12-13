@@ -608,6 +608,15 @@ export {
   type InsertChangeRequestInput,
   type ListChangeRequestsInput,
   type ReviewChangeRequestInput,
+  readAtlasPlaceStamp,
+  readCurrencyStamp,
+  readDiscoverPlaceStamp,
+  readHotelCatalogStamp,
+  readHotelFactsStamp,
+  readMemberAccessStamp,
+  readNegotiatedCodesStamp,
+  readRolePermissionStamp,
+  readTablesStamp,
 } from "./core";
 export {
   insertToolCall,

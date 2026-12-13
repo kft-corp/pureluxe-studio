@@ -1,4 +1,9 @@
 import {
+  CACHE_TTL_HOTEL_MS,
+  CACHE_TTL_PLACE_NOTES_MS,
+  readAtlasPlaceStamp,
+  readHotelFactsStamp,
+  readStampedCache,
   findBookingById,
   findClientFamily,
   findClientHealth,
@@ -542,13 +547,7 @@ export async function getTeamBookingBrief(
   };
 }
 
-/** Hotel facts for team doors. MCP passes full true for structured facts. */
-export async function getTeamHotelFacts(input: {
-  name: string;
-  checkIn?: string;
-  checkOut?: string;
-  full?: boolean;
-}): Promise<{
+type TeamHotelFactsResult = {
   hotels: Array<{
     name: string;
     city: string | null;
@@ -569,7 +568,14 @@ export async function getTeamHotelFacts(input: {
     contract_terms?: string[];
     blackouts?: string[];
   }>;
-}> {
+};
+
+async function loadTeamHotelFacts(input: {
+  name: string;
+  checkIn?: string;
+  checkOut?: string;
+  full?: boolean;
+}): Promise<TeamHotelFactsResult> {
   const matchLimit = input.full ? 10 : HOTEL_MATCHES;
   let properties: Array<{
     id: string;
@@ -629,6 +635,27 @@ export async function getTeamHotelFacts(input: {
   return { hotels };
 }
 
+/** Hotel facts for team doors. MCP passes full true for structured facts. */
+export async function getTeamHotelFacts(input: {
+  name: string;
+  checkIn?: string;
+  checkOut?: string;
+  full?: boolean;
+}): Promise<TeamHotelFactsResult> {
+  return readStampedCache({
+    key: [
+      "hotel-get",
+      input.name.trim().toLowerCase(),
+      input.checkIn?.trim() ?? "",
+      input.checkOut?.trim() ?? "",
+      input.full === true ? "1" : "0",
+    ].join("|"),
+    stamp: readHotelFactsStamp,
+    maxAgeMs: CACHE_TTL_HOTEL_MS,
+    load: () => loadTeamHotelFacts(input),
+  });
+}
+
 export type TeamPlaceExperience = {
   kind: "activity" | "restaurant";
   name: string;
@@ -682,8 +709,7 @@ function toTeamPlaceExperience(hit: KbExperienceSuggestHit): TeamPlaceExperience
   };
 }
 
-/** Place notes for team doors. */
-export async function getTeamPlaceNotes(input: {
+type TeamPlaceNotesInput = {
   query: string;
   /** Original advisor ask. Used to choose experience limits without client-hint words. */
   ask?: string;
@@ -701,7 +727,9 @@ export async function getTeamPlaceNotes(input: {
   preferVeg?: boolean;
   preferMobility?: boolean;
   prefHints?: string[] | null;
-}): Promise<TeamPlaceNotes> {
+};
+
+async function loadTeamPlaceNotes(input: TeamPlaceNotesInput): Promise<TeamPlaceNotes> {
   const advisorAsk = input.ask?.trim() || input.query;
   const question =
     input.full && !/\b(full|detailed|details|everything|complete)\b/i.test(advisorAsk)
@@ -759,4 +787,34 @@ export async function getTeamPlaceNotes(input: {
     hotels,
     experiences,
   };
+}
+
+/** Place notes for team doors. */
+export async function getTeamPlaceNotes(
+  input: TeamPlaceNotesInput,
+): Promise<TeamPlaceNotes> {
+  return readStampedCache({
+    key: [
+      "place-notes",
+      input.query.trim().toLowerCase(),
+      input.ask?.trim().toLowerCase() ?? "",
+      input.cityHint?.trim().toLowerCase() ?? "",
+      input.destination?.trim().toLowerCase() ?? "",
+      input.applyIn?.trim() ?? "",
+      input.earlier?.trim() ?? "",
+      input.travelFrom?.trim() ?? "",
+      input.travelTo?.trim() ?? "",
+      String(input.adults ?? ""),
+      String(input.children ?? ""),
+      input.full === true ? "1" : "0",
+      input.preferFamily === true ? "1" : "0",
+      input.preferCouples === true ? "1" : "0",
+      input.preferVeg === true ? "1" : "0",
+      input.preferMobility === true ? "1" : "0",
+      (input.prefHints ?? []).map((hint) => hint.trim().toLowerCase()).filter(Boolean).sort().join(","),
+    ].join("|"),
+    stamp: readAtlasPlaceStamp,
+    maxAgeMs: CACHE_TTL_PLACE_NOTES_MS,
+    load: () => loadTeamPlaceNotes(input),
+  });
 }

@@ -19,3 +19,14 @@ export {
   listClientSafeTripLineItems,
   listClientSafeTrips,
 } from "./client-projections";
+export {
+  readAtlasPlaceStamp,
+  readCurrencyStamp,
+  readDiscoverPlaceStamp,
+  readHotelCatalogStamp,
+  readHotelFactsStamp,
+  readMemberAccessStamp,
+  readNegotiatedCodesStamp,
+  readRolePermissionStamp,
+  readTablesStamp,
+} from "./table-stamp";
