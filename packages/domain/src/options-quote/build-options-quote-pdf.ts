@@ -843,10 +843,12 @@ function formatMoneyLabel(amountText: string, currency: string | null): string {
     return code ? `${code} ${trimmed}` : trimmed;
   }
   try {
+    const wholeUnits = code === "JPY" || code === "KRW" || code === "VND";
+    const value = wholeUnits ? Math.round(amount) : amount;
     const number = new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
+      minimumFractionDigits: wholeUnits || Number.isInteger(value) ? 0 : 2,
+      maximumFractionDigits: wholeUnits ? 0 : 2,
+    }).format(value);
     return `${code} ${number}`;
   } catch {
     return `${code} ${trimmed}`;

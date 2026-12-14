@@ -196,6 +196,15 @@ function disambiguateQuoteRows(
   return scored.filter((entry) => entry.score === top).map((entry) => entry.row);
 }
 
+function quoteRemoveTargetNamed(target: {
+  hotel?: string;
+  room?: string;
+  optionId?: string;
+  rateRef?: string;
+}): boolean {
+  return Boolean(target.optionId || target.rateRef || (target.hotel && target.room));
+}
+
 function quoteLookupOf(target: {
   hotel?: string;
   room?: string;
@@ -970,7 +979,18 @@ export function removeQuoteOption(
         ];
 
     if (targets.length === 0 && !input.clearAll) {
-      return { summary: "No rooms named to remove.", undoable: false, after: null };
+      throw new AppError({
+        userMessage: tripMessages.error.quoteRemoveTargetRequired,
+        code: "trips.quote_remove_target_required",
+        status: 400,
+      });
+    }
+    if (!input.clearAll && targets.some((target) => !quoteRemoveTargetNamed(target))) {
+      throw new AppError({
+        userMessage: tripMessages.error.quoteRemoveTargetRequired,
+        code: "trips.quote_remove_target_required",
+        status: 400,
+      });
     }
 
     if (input.clearAll) {
@@ -1031,6 +1051,13 @@ export function setQuoteWording(
   input: QuoteSetWordingInput,
 ): Promise<TripChange> {
   return withTripChange(context, async () => {
+    if (input.title == null && input.notes == null) {
+      throw new AppError({
+        userMessage: tripMessages.error.quoteWordingRequired,
+        code: "trips.quote_wording_required",
+        status: 400,
+      });
+    }
     await updateOptionsQuote(context.tripId, {
       title: input.title,
       notes: input.notes,
@@ -1119,13 +1146,18 @@ export function editQuoteLines(
     const lineEdits = [...byId.entries()].map(([id, text]) => ({ id, text }));
 
     if (lineEdits.length === 0) {
+      const unnamed =
+        input.find == null &&
+        (input.lines == null || input.lines.length === 0) &&
+        (input.delete_ids == null || input.delete_ids.length === 0);
       throw new AppError({
-        userMessage:
-          input.find != null
+        userMessage: unnamed
+          ? tripMessages.error.quoteEditTargetRequired
+          : input.find != null
             ? `“${input.find}” is not on the options quote. Call quote_list_lines, or use quote_rewrite_section for plain-English inclusions.`
             : "No matching lines on the options quote to change. Pass lines with id and text from quote_list_lines, delete_ids, or find and replace.",
-        code: "trips.options_line_missing",
-        status: 409,
+        code: unnamed ? "trips.quote_edit_target_required" : "trips.options_line_missing",
+        status: unnamed ? 400 : 409,
       });
     }
 

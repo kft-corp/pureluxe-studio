@@ -13,6 +13,7 @@ const tripAttach = {
   readiness: z.array(z.string()).optional(),
   error: z.string().optional(),
   missing: z.array(z.string()).optional(),
+  status: z.string().optional(),
 };
 
 /** Shared MCP result envelope. Extra fields stay allowed. */

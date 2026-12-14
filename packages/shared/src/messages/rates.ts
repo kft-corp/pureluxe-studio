@@ -168,7 +168,7 @@ export const rateMessages = {
     noRatesFound:
       "No rates for these dates. Try nearby dates (±1–2 nights), another hotel, or paste a quote.",
     priceCheckRoomNotFound:
-      "No matching hotel room was found on this trip to recheck. Name the hotel and room, or choose the client's room first.",
+      "No matching hotel room was found on this trip to recheck. Name the hotel and room, add the room to the quote, or choose the client's room first.",
     priceCheckAmbiguous:
       "Several rooms match that hotel and room. Include free cancel / non-refundable in the name, or pick the option id.",
     offlineQuoteRequired:

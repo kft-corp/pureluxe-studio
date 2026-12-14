@@ -48,10 +48,134 @@ export const mcpMessages = {
     introGeneric: "Here is your hotel proposal.",
     stayLine: (city: string, hotel: string, room: string) =>
       city ? `${city}: ${hotel}, ${room}` : `${hotel}, ${room}`,
+    hotelLine: (hotels: string) => `The options below are for ${hotels}`,
+    pendingLine: (cities: string) => `Pricing for ${cities} will follow`,
     mealLine: (meal: string) => `Meal plan: ${meal}`,
     cancelLine: (cancel: string) => `Cancellation: ${cancel}`,
     dietLine: (diets: string) => `We have noted this dietary request: ${diets}`,
     mobilityLine: (note: string) => `We have noted this mobility request: ${note}`,
     close: "Prices are subject to availability until the stay is booked.",
   },
+  negative: {
+    needInput: "Ask the advisor for the missing fact. Do not invent it.",
+    notFound: "Say what was missing, then search again or ask the advisor to name it.",
+    ambiguous: "List the matches and ask which one.",
+    stale: "Say the rates are no longer current and offer a fresh rate search.",
+    locked: "Say Studio must reopen the quote before this change.",
+    conflict: "Say what blocked the change and the next planning step from the error.",
+    unavailable: "Say the lookup or change could not finish, then follow next_step.",
+    tripId: "Open or create the trip first, then retry with that trip_id.",
+    clientId: "Search the client first, then pass client_id from that result.",
+    datesInvalid: "Ask for the real start and end dates. Do not invent dates.",
+    stayDates: "Ask for that stay's check-in and check-out. Do not invent dates.",
+    rooms: "Ask how many rooms this stay needs. Do not invent a room count.",
+    markup: "Ask once for markup percent or sell. Do not add rooms yet.",
+    quoteRoom: "Name the quote room, or pass option_id or rate_ref from the current trip.",
+    wording: "Ask for the quote title, the client note, or both.",
+    quoteLines: "Call quote_list_lines, then retry with an id from that list.",
+    preview: "Add at least one quote room, then open the PDF.",
+    sendStale: "Search rates again before marking the quote sent.",
+    undoNone: "Say there is nothing left to undo on this trip.",
+    shiftDays: "Ask how many days to move the trip, earlier or later.",
+    metricsWindow: "Ask for dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
+    priceCheck: "Name the quoted hotel and room, add the room to the quote, or choose the client's room first.",
+    paste: "Ask for the stay city and dates, or a clearer pasted supplier quote.",
+    hostInvalid: "Name the missing or invalid field and ask for the value from the last tool result.",
+    removeTarget: "Ask which quote room to remove, using option_id or rate_ref when two rooms share a name.",
+  },
 } as const;
+
+export type McpNegativeResult = {
+  ok: false;
+  status: "need_input" | "not_found" | "ambiguous" | "stale" | "locked" | "conflict" | "unavailable";
+  error: string;
+  next_step: string;
+};
+
+/** Door failures stay MCP errors. Advisor-recoverable misses return tool JSON. */
+export function mcpIsHardFailure(status: number): boolean {
+  return status === 401 || status === 403 || status === 429 || status >= 500;
+}
+
+function mcpNegativeStatus(
+  code: string,
+  httpStatus: number,
+): McpNegativeResult["status"] {
+  if (code.includes("ambiguous")) return "ambiguous";
+  if (
+    code.includes("not_found") ||
+    code === "trips.undo_none" ||
+    code === "rates.price_check_room_not_found"
+  ) {
+    return "not_found";
+  }
+  if (
+    code.includes("locked") ||
+    code.includes("quote_accepted") ||
+    code === "trips.pricing_locked"
+  ) {
+    return "locked";
+  }
+  if (code.includes("stale") || code.includes("expired") || code === "trips.rates_stale") {
+    return "stale";
+  }
+  if (httpStatus === 404) return "not_found";
+  if (httpStatus === 409) return "conflict";
+  if (httpStatus === 400) return "need_input";
+  return "unavailable";
+}
+
+function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]): string {
+  if (code === "mcp.trip_id_required") return mcpMessages.negative.tripId;
+  if (code === "mcp.client_id_required") return mcpMessages.negative.clientId;
+  if (code === "mcp.metrics_window_invalid" || code === "mcp.invalid_request") {
+    return code === "mcp.metrics_window_invalid"
+      ? mcpMessages.negative.metricsWindow
+      : mcpMessages.negative.hostInvalid;
+  }
+  if (code === "trips.dates_invalid" || code === "trips.dates_required") {
+    return mcpMessages.negative.datesInvalid;
+  }
+  if (code === "trips.shift_days_invalid") return mcpMessages.negative.shiftDays;
+  if (code === "trips.quote_wording_required") return mcpMessages.negative.wording;
+  if (code === "trips.quote_remove_target_required") return mcpMessages.negative.removeTarget;
+  if (code === "trips.quote_edit_target_required") return mcpMessages.negative.quoteLines;
+  if (code === "trips.stay_dates_required") return mcpMessages.negative.stayDates;
+  if (code === "trips.pricing_locked" || code === "trips.quote_accepted") {
+    return mcpMessages.negative.locked;
+  }
+  if (code === "trips.rates_stale") return mcpMessages.negative.sendStale;
+  if (code === "trips.undo_none") return mcpMessages.negative.undoNone;
+  if (code === "trips.options_not_ready" || code === "trips.quote_file_missing") {
+    return mcpMessages.negative.preview;
+  }
+  if (code === "trips.options_line_missing" || code === "trips.options_line_protected") {
+    return mcpMessages.negative.quoteLines;
+  }
+  if (code === "rates.price_check_room_not_found" || code === "rates.price_check_ambiguous") {
+    return mcpMessages.negative.priceCheck;
+  }
+  if (code.startsWith("trips.quote_")) return mcpMessages.negative.quoteRoom;
+  if (status === "need_input") return mcpMessages.negative.needInput;
+  if (status === "not_found") return mcpMessages.negative.notFound;
+  if (status === "ambiguous") return mcpMessages.negative.ambiguous;
+  if (status === "stale") return mcpMessages.negative.stale;
+  if (status === "locked") return mcpMessages.negative.locked;
+  if (status === "conflict") return mcpMessages.negative.conflict;
+  return mcpMessages.negative.unavailable;
+}
+
+/** Recoverable connector miss. Claude reads this JSON and follows next_step. */
+export function mcpNegativeResult(input: {
+  code: string;
+  userMessage: string;
+  status: number;
+}): McpNegativeResult {
+  const status = mcpNegativeStatus(input.code, input.status);
+  return {
+    ok: false,
+    status,
+    error: input.userMessage.trim() || mcpMessages.error.invalidRequest,
+    next_step: mcpNegativeNextStep(input.code, status),
+  };
+}

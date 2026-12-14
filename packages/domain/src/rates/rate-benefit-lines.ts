@@ -48,7 +48,7 @@ function stayYears(checkIn: string, checkOut: string): Set<number> {
   return years;
 }
 
-function lineAppliesToStay(
+export function lineAppliesToStay(
   line: string,
   checkIn: string,
   checkOut: string,

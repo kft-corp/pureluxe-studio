@@ -1,10 +1,14 @@
 import { getCurrencyName, rateMessages } from "@pureluxe/shared";
 
 import { normRoomKey } from "../rate-helpers/room-match";
+import {
+  filterLinesForConfirmedMeal,
+  lineAppliesToStay,
+} from "../rates/rate-benefit-lines";
+import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "../trip/trip-detail";
 
 import { boardClientLabel, toClientLine } from "./client-wording";
-import { clientOptionChips } from "./option-chips";
-import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "../trip/trip-detail";
+import { clientBedLabel, clientOptionChips } from "./option-chips";
 
 const MONTHS = [
   "January",
@@ -119,15 +123,23 @@ export type OptionsQuoteDocument = {
  * Every priced room on a stay is listed. After a reopened quote, the client's earlier
  * choice sits next to the new options, so it comes first.
  */
+function quoteRoomOrder(left: TripRateSnapshot, right: TripRateSnapshot): number {
+  if (left.selected !== right.selected) return left.selected ? -1 : 1;
+  const leftRank = left.option_rank ?? Number.MAX_SAFE_INTEGER;
+  const rightRank = right.option_rank ?? Number.MAX_SAFE_INTEGER;
+  if (leftRank !== rightRank) return leftRank - rightRank;
+  return 0;
+}
+
 export function roomsForOptionsQuote(detail: TripDetail): TripRateSnapshot[] {
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
   const rooms: TripRateSnapshot[] = [];
   for (const stay of stays) {
-    const onStay = detail.rates.candidates.filter((row) => row.leg_id === stay.leg_id);
-    rooms.push(
-      ...onStay.filter((row) => row.selected),
-      ...onStay.filter((row) => !row.selected),
-    );
+    const onStay = detail.rates.candidates
+      .filter((row) => row.leg_id === stay.leg_id)
+      .slice()
+      .sort(quoteRoomOrder);
+    rooms.push(...onStay);
   }
   return rooms;
 }
@@ -348,11 +360,64 @@ function comboMealDetail(segments: OptionsQuoteRoomSegment[]): string | null {
   return boards.join(" / ");
 }
 
+function rawText(raw: Record<string, unknown> | null, key: string): string {
+  const value = raw?.[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function containsText(haystack: string, needle: string): boolean {
+  if (!needle) return true;
+  return haystack.toLowerCase().includes(needle.toLowerCase());
+}
+
+/** Client room title: keep bed and view when the stored room name omitted them. */
+function clientRoomName(row: TripRateSnapshot, fallback: string): string {
+  const raw = row.extracted_raw;
+  const type = rawText(raw, "room_type") || rawText(raw, "room_name") || fallback || "Room";
+  const bed = rawText(raw, "bed_type");
+  const view = rawText(raw, "room_view");
+  const parts = [type];
+  if (bed) {
+    const bedLabel = clientBedLabel(bed);
+    const twinAlready = /\btwin\b/i.test(type) && /\btwin\b/i.test(bedLabel);
+    if (!twinAlready && !containsText(type, bedLabel) && !containsText(type, bed)) {
+      parts.push(bedLabel);
+    }
+  }
+  if (view && !containsText(parts.join(" "), view)) parts.push(view);
+  return parts.join(", ");
+}
+
+function formatClientDay(iso: string): string | null {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day || month < 1 || month > 12) return null;
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+function clientCancelForStay(
+  policy: string | null,
+  season: string | null,
+  raw: Record<string, unknown> | null,
+): string | null {
+  const rule = clientRule(policy, season);
+  const deadline = rawText(raw, "cancel_deadline");
+  const day = deadline ? formatClientDay(deadline) : null;
+  const source = `${rule ?? ""} ${policy ?? ""}`;
+  const nonRefundable = /\bnon[-\s]?refundable\b/i.test(source);
+  const free =
+    !nonRefundable &&
+    /free cancel|fully refundable|refundable|cancel(?:lation)? free/i.test(source);
+  if (free && day && !/\buntil\b/i.test(rule ?? "")) {
+    return `Free cancellation until ${day}.`;
+  }
+  return rule;
+}
+
 function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRoom {
   const currency = row.currency?.trim() || null;
   const raw = row.subtitle?.trim() || row.title.trim();
   const parts = raw.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean);
-  const roomName = parts[0] || "Room";
+  const roomName = clientRoomName(row, parts[0] || "Room");
   const rest = parts.slice(1);
   const boardParts = rest
     .filter((part) => !isCancelTagPart(part))
@@ -363,7 +428,7 @@ function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRo
   // Joined cancel/payment on a combo is misleading when rooms differ — segments own it.
   const cancellation = segments
     ? null
-    : clientRule(row.cancellation_policy, season);
+    : clientCancelForStay(row.cancellation_policy, season, row.extracted_raw);
   const payment = segments ? null : clientRule(row.payment_policy, season);
   const comboCancelAgree =
     segments != null &&
@@ -403,14 +468,14 @@ function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRo
     name: roomName,
     chips,
     detail: segments ? comboMealDetail(segments) : boardParts.length > 0 ? boardParts.join(", ") : null,
-    price: row.sell_amount == null ? "To be confirmed" : formatAmount(row.sell_amount),
+    price: row.sell_amount == null ? "To be confirmed" : formatAmount(row.sell_amount, currency),
     currency,
     sleeps: segments ? null : sleepsLabel(row.max_adults, row.max_children),
     party: optionPartyLabel(row, stay),
     segments,
     inclusions: clientInclusions([
       ...row.inclusions,
-      ...inclusionLinesFromRaw(row.extracted_raw),
+      ...inclusionLinesFromRaw(row.extracted_raw, stay),
     ]),
     cancellation,
     payment,
@@ -532,29 +597,60 @@ function clientInclusions(items: string[]): string[] {
   ];
 }
 
-/** Confirmed upgrade / internet lines that belong under Included, not only Good to know. */
-function inclusionLinesFromRaw(raw: Record<string, unknown> | null): string[] {
-  if (!raw) return [];
+function uniqueSpokenLines(lines: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of lines) {
+    const text = line.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
+  }
+  return out;
+}
+
+function spokenBenefitLines(
+  raw: Record<string, unknown>,
+  stay: TripStaySnapshot,
+): string[] {
   const benefits = Array.isArray(raw.benefits)
     ? raw.benefits.filter((item): item is string => typeof item === "string")
     : [];
+  const checkIn = stay.check_in?.trim() ?? "";
+  const checkOut = stay.check_out?.trim() ?? "";
+  const board =
+    rawText(raw, "meal_plan_description") ||
+    rawText(raw, "board") ||
+    null;
+  const lines = benefits
+    .flatMap((line) => line.split(/\s+-\s*/))
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .filter((line) =>
+      checkIn && checkOut ? lineAppliesToStay(line, checkIn, checkOut) : true,
+    );
+  return uniqueSpokenLines(filterLinesForConfirmedMeal(lines, board)).slice(0, 8);
+}
+
+/** Partner extras plus confirmed internet / upgrade lines for Included. */
+function inclusionLinesFromRaw(
+  raw: Record<string, unknown> | null,
+  stay: TripStaySnapshot,
+): string[] {
+  if (!raw) return [];
   const description =
     typeof raw.room_description === "string" ? raw.room_description : "";
   const plan =
     typeof raw.rate_plan_description === "string" ? raw.rate_plan_description : "";
-  const fromBenefits = benefits
-    .flatMap((line) => line.split(/\s+-\s*/))
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
   const fromDescriptions = [description, plan]
     .flatMap((line) => line.split(/\s+-\s*/))
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && line.length <= 90);
-  return [...fromBenefits, ...fromDescriptions]
-    .filter((line) =>
-      /\b(internet|wifi|wi-?\s*fi|upgrade)\b/i.test(line),
-    )
+    .filter((line) => line.length > 0 && line.length <= 90)
+    .filter((line) => /\b(internet|wifi|wi-?\s*fi|upgrade)\b/i.test(line))
     .filter((line) => !/\b(credit|voucher|allowance|breakfast)\b/i.test(line));
+  return uniqueSpokenLines([...spokenBenefitLines(raw, stay), ...fromDescriptions]);
 }
 
 function guestLine(detail: TripDetail): string {
@@ -688,9 +784,12 @@ function nightCount(checkIn: string | null, checkOut: string | null): string {
   return nights === 1 ? "1 night" : `${nights} nights`;
 }
 
-function formatAmount(amount: number): string {
+function formatAmount(amount: number, currency: string | null): string {
+  const code = currency?.trim().toUpperCase() ?? "";
+  const wholeUnits = code === "JPY" || code === "KRW" || code === "VND";
+  const value = wholeUnits ? Math.round(amount) : amount;
   return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
+    minimumFractionDigits: wholeUnits || Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: wholeUnits ? 0 : 2,
+  }).format(value);
 }

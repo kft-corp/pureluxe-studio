@@ -66,6 +66,9 @@ export async function withTripChange(
   ]);
   if (done) return { ok: true, summary: String(done.summary ?? ""), undo: false, unchanged: true };
 
+  // Capture quote rooms before the change. Date shifts and stay edits delete
+  // priced rooms, so a later read would store an empty Undo copy.
+  const undoBeforeSnapshot = await tripUndoSnapshotOf(before);
   const { summary, undoable, after, undoBefore, undoAfter, add_status } = await change(before);
   if (!after) {
     return {
@@ -83,7 +86,7 @@ export async function withTripChange(
     tool: context.tool,
     args: context.args,
     summary,
-    before: undoable ? (undoBefore ?? (await tripUndoSnapshotOf(before))) : null,
+    before: undoable ? (undoBefore ?? undoBeforeSnapshot) : null,
     after: undoable ? (undoAfter ?? (await tripUndoSnapshotOf(after))) : null,
     idempotencyKey: context.idempotencyKey,
   });

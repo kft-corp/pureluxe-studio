@@ -175,6 +175,17 @@ function matchRoomQuote(
   );
 }
 
+function roomMatches(row: TripRateSnapshot, room: string): boolean {
+  const title = row.subtitle?.trim() || row.title;
+  const rowRoom = norm(title);
+  const needleRoom = norm(room);
+  return (
+    roomTitleScore(title, room) > 0 ||
+    rowRoom === needleRoom ||
+    (Boolean(rowRoom) && Boolean(needleRoom) && (rowRoom.includes(needleRoom) || needleRoom.includes(rowRoom)))
+  );
+}
+
 function resolveTargets(
   detail: TripDetail,
   input: { lineItemId?: string | null; hotel?: string | null; room?: string | null },
@@ -191,24 +202,29 @@ function resolveTargets(
       sameHotelRoom(row, hotel, room),
     );
     if (matched.length > 0) return disambiguateRecheckRows(matched, room);
-    const needleRoom = norm(room);
-    const byRoom = detail.rates.candidates.filter((row) => {
-      const title = row.subtitle?.trim() || row.title;
-      const rowRoom = norm(title);
-      return (
-        roomTitleScore(title, room) > 0 ||
-        rowRoom === needleRoom ||
-        rowRoom.includes(needleRoom) ||
-        needleRoom.includes(rowRoom)
-      );
+    const byRoom = detail.rates.candidates.filter((row) => roomMatches(row, room));
+    return disambiguateRecheckRows(byRoom, room);
+  }
+
+  if (hotel) {
+    return detail.rates.candidates.filter((row) => {
+      const name = row.property_name?.trim() ?? "";
+      const title = row.title?.trim() ?? "";
+      return (name !== "" && hotelNameMatch(name, hotel)) || (title !== "" && hotelNameMatch(title, hotel));
     });
+  }
+
+  if (room) {
+    const byRoom = detail.rates.candidates.filter((row) => roomMatches(row, room));
     return disambiguateRecheckRows(byRoom, room);
   }
 
   const selected = detail.rates.candidates.filter((row) => row.selected);
   if (selected.length > 0) return selected;
   if (detail.rates.selected) return [detail.rates.selected];
-  return [];
+  // Options-quote rooms stay unselected until the client chooses. Recheck those
+  // quoted rooms when the advisor asks for a price recheck with no room named.
+  return detail.rates.candidates;
 }
 
 function headerFor(row: TripRateSnapshot): {

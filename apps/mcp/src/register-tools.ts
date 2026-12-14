@@ -25,7 +25,9 @@ import {
 import {
   AppError,
   mcpConnectorMetricsInputSchema,
+  mcpIsHardFailure,
   mcpMessages,
+  mcpNegativeResult,
   mcpPingInputSchema,
   toAppError,
   type ToolCallMode,
@@ -63,6 +65,30 @@ function toolError(message: string): {
     isError: true,
     content: [{ type: "text", text: JSON.stringify({ error: message }) }],
   };
+}
+
+/**
+ * Recoverable miss as MCP tool error JSON. isError skips strict output schemas
+ * (ping / metrics require ok: true) while Claude still reads ok/status/error/next_step.
+ */
+function toolNegative(result: unknown): {
+  isError: true;
+  content: [{ type: "text"; text: string }];
+} {
+  return {
+    isError: true,
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+}
+
+function recoverableToolResult(result: unknown): ReturnType<typeof mcpNegativeResult> | null {
+  const row = asRecord(result);
+  if (typeof row.error !== "string" || !row.error.trim() || row.ok === true) return null;
+  return mcpNegativeResult({
+    code: typeof row.code === "string" && row.code.trim() ? row.code : "mcp.invalid_request",
+    userMessage: row.error,
+    status: 400,
+  });
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -395,13 +421,25 @@ export function registerTeamMcpTools(
       },
       async (input) => {
         try {
-          return toolText(await runTeamMcpTool(spec.name, context, input));
+          const result = await runTeamMcpTool(spec.name, context, input);
+          const negative = recoverableToolResult(result);
+          if (negative) return toolNegative(negative);
+          return toolText(result);
         } catch (cause) {
           const error = cause instanceof AppError ? cause : toAppError(cause);
           if (error.status >= 500) {
             console.error(
               `@pureluxe/mcp tool ${spec.name} failed:`,
               error.cause ?? cause,
+            );
+          }
+          if (!mcpIsHardFailure(error.status)) {
+            return toolNegative(
+              mcpNegativeResult({
+                code: error.code,
+                userMessage: error.userMessage,
+                status: error.status,
+              }),
             );
           }
           return toolError(error.userMessage);

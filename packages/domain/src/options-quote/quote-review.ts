@@ -31,6 +31,13 @@ export type TeamQuoteReview = {
   client_pdf_notes: string[];
 };
 
+function clientSellAmount(amount: number | null, currency: string | null): number | null {
+  if (amount == null || !Number.isFinite(amount)) return amount;
+  const code = currency?.trim().toUpperCase() ?? "";
+  if (code === "JPY" || code === "KRW" || code === "VND") return Math.round(amount);
+  return amount;
+}
+
 function textHas(haystack: string, needle: string | null | undefined): boolean {
   const value = needle?.trim().toLowerCase();
   if (!value) return true;
@@ -116,7 +123,7 @@ export async function buildTeamQuoteReview(
     hotel: row.property_name,
     room: row.title,
     meal: row.subtitle,
-    sell_amount: row.sell_amount,
+    sell_amount: clientSellAmount(row.sell_amount, row.currency),
     currency: row.currency,
     rate_source_label: mcpRateSourceLabel(row.rate_source_code),
     cancellation: row.cancellation_policy,

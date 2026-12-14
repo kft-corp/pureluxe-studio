@@ -37,18 +37,14 @@ const quoteOption = z
     /** 1-based stay order. Use when leg_id is not known. */
     stay_index: z.number().int().min(1).max(20).optional(),
   })
-  .strict()
-  .refine(
-    (row) => row.markup_percent != null || row.client_price != null,
-    "Each option needs a markup_percent or client_price.",
-  );
+  .strict();
 
 export const quoteAddOptionsTool = defineAgentTool({
   name: "quote_add_options",
   description: [
     "Add or update any number of rooms from any number of hotels on the options quote in one call, each with a markup percent or a client price.",
     "Use when the advisor names rooms and prices or markups together, e.g. \"Beach Villa at 30% and Water Villa at 25%, for all 3 hotels\", \"add the first two suggested rooms\", or \"make the Kihavah water villa 10% instead\".",
-    "Pass absolute client prices exactly as stated — never multiply by the trip's room count or by nights, and never treat a figure as per-room unless the advisor said so. Pass percentage markups as markup_percent (0 is valid — sell equals cost). Every option needs markup_percent or client_price — ask if neither is given.",
+    "Pass absolute client prices exactly as stated — never multiply by the trip's room count or by nights, and never treat a figure as per-room unless the advisor said so. Pass percentage markups as markup_percent (0 is valid — sell equals cost). If the advisor has not given markup or sell, ask once and do not call this tool yet. If this tool is called with neither, it returns add_status=need_markup.",
     "When adding two rooms with the same name (e.g. Twin non-refundable and Twin free cancel), or when adding many / all rooms from a search, pass each room's rate_ref from the rates_search table so each maps to the right offer; without rate_ref, include cancel wording in room (\"Twin non-refundable\" / \"Twin free cancel\").",
     "Call once with every room in this message; do not call again for the same ask. Prefer rate_ref from trip facts Open rate offers / rates table whenever adding from the last shop.",
     "On a multi-stay trip, pass each option's leg_id from trip facts (or stay_index). Two stays in the same city need the stay id so rooms do not attach to the other stay. Keep using that stay id after a stay is renamed or re-dated.",
@@ -156,12 +152,7 @@ const quoteRemoveTarget = z
     rate_ref: z.string().uuid().optional(),
     option_rank: z.number().int().min(1).max(20).optional(),
   })
-  .strict()
-  .refine(
-    (row) =>
-      Boolean(row.option_id || row.rate_ref || (row.hotel && row.room)),
-    "Pass option_id, rate_ref, or hotel+room.",
-  );
+  .strict();
 
 function toRemoveTarget(row: z.infer<typeof quoteRemoveTarget>) {
   return {
@@ -195,14 +186,7 @@ export const quoteRemoveOptionTool = defineAgentTool({
       options: z.array(quoteRemoveTarget).min(1).max(20).optional(),
       clear_all: z.boolean().optional().describe("true to remove every room on the options quote."),
     })
-    .strict()
-    .refine(
-      (row) =>
-        row.clear_all === true ||
-        (row.options != null && row.options.length > 0) ||
-        Boolean(row.option_id || row.rate_ref || (row.hotel && row.room)),
-      "Pass clear_all, options, option_id, rate_ref, or hotel+room.",
-    ),
+    .strict(),
   risk: "undo",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "delete",
@@ -237,8 +221,7 @@ export const quoteSetWordingTool = defineAgentTool({
       title: z.string().trim().min(1).max(200).optional(),
       notes: z.string().trim().min(1).max(4000).optional(),
     })
-    .strict()
-    .refine((row) => row.title != null || row.notes != null, "Pass title and/or notes."),
+    .strict(),
   risk: "undo",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "write",
@@ -294,14 +277,7 @@ export const quoteEditLinesTool = defineAgentTool({
       find: z.string().trim().min(2).max(200).optional(),
       replace: z.string().trim().min(1).max(500).optional(),
     })
-    .strict()
-    .refine(
-      (row) =>
-        (row.lines != null && row.lines.length > 0) ||
-        (row.delete_ids != null && row.delete_ids.length > 0) ||
-        (row.find != null && row.replace != null),
-      "Pass lines with id and text, delete_ids, or find and replace.",
-    ),
+    .strict(),
   risk: "undo",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "write",

@@ -46,6 +46,14 @@ export async function shiftTripDates(
 ): Promise<TripDetail> {
   const trip = await requireEditableTrip(tripId, actor.memberId);
 
+  if (!Number.isInteger(days) || days === 0) {
+    throw new AppError({
+      userMessage: tripMessages.error.shiftDaysInvalid,
+      code: "trips.shift_days_invalid",
+      status: 400,
+    });
+  }
+
   if (trip.pricing_locked_at) {
     throw new AppError({
       userMessage: tripMessages.error.pricingLocked,

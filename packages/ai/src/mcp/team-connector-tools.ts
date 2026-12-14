@@ -125,16 +125,19 @@ function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
     .strict();
 }
 
+const NEGATIVE_RESULT =
+  "If this call cannot complete, the JSON has ok false, status, error, and next_step, including when the host marks the call as a tool error. Restate error in plain English and follow next_step. Do not say try again unless next_step says the search timed out or live rates are unavailable.";
+
 function mcpDescription(name: string, description: string): string {
   const text = teamMcpToolDescription(name, description);
   const mode = tripIdMode(name);
   if (mode === "required") {
-    return `${text} Pass trip_id from trip_create, trip_open, or history_search_trips. Returns the full tool JSON.`;
+    return `${text} Pass trip_id from trip_create, trip_open, or history_search_trips. Returns the full tool JSON. ${NEGATIVE_RESULT}`;
   }
   if (mode === "optional") {
-    return `${text} Pass trip_id when a trip is already created or opened so party and dates can be reused. Returns the full tool JSON.`;
+    return `${text} Pass trip_id when a trip is already created or opened so party and dates can be reused. Returns the full tool JSON. ${NEGATIVE_RESULT}`;
   }
-  return `${text} Returns the full tool JSON.`;
+  return `${text} Returns the full tool JSON. ${NEGATIVE_RESULT}`;
 }
 
 function agentToolSpec(name: string): McpToolSpec {
@@ -160,7 +163,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "ping",
     title: "Ping",
     description:
-      "Check that the PureLuxe team connector is reachable. Use this first after connecting, then call list_my_access and follow the advisor skill in that result. Returns a short ready message. Does not read or change trips.",
+      "Check that the PureLuxe team connector is reachable. Use this first after connecting, then call list_my_access and follow the advisor skill in that result. Returns a short ready message. Does not read or change trips. If status is degraded or error, say which service failed. Live rates stay unchecked when Sabre is down.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,
@@ -182,7 +185,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "connector_metrics",
     title: "Connector metrics",
     description:
-      "Read baseline connector numbers for a date window: tool calls, trips created, share planned on the connector, quotes opened, and average time and tool calls to the first quote PDF. Optional from and to are YYYY-MM-DD. Default window is the last 7 days, max 90. Use this to read adoption and speed. Does not change trips. First-week figures can be noisy.",
+      "Read baseline connector numbers for a date window: tool calls, trips created, share planned on the connector, quotes opened, and average time and tool calls to the first quote PDF. Optional from and to are YYYY-MM-DD. Default window is the last 7 days, max 90. Use this to read adoption and speed. Does not change trips. First-week figures can be noisy. If the window is invalid, ask for YYYY-MM-DD dates with from on or before to and 90 days or fewer.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,

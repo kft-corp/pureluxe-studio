@@ -1,10 +1,11 @@
 import { findClientHealth } from "@pureluxe/db";
 import { mcpMessages } from "@pureluxe/shared";
 
-import { expandClientWording, toClientLine } from "./client-wording";
+import type { TripDetail } from "../trip/trip-detail";
+
+import { expandClientWording } from "./client-wording";
 import type { OptionsQuoteDocument } from "./options-quote-document";
 import { quoteLineBlocked } from "./options-quote-lines";
-import type { TripDetail } from "../trip/trip-detail";
 
 export type QuotePdfHealthNote = {
   diets: string[];
@@ -69,14 +70,6 @@ function shareableMobility(health: QuotePdfHealthNote[]): string[] {
   ];
 }
 
-function clientFact(text: string | null | undefined): string {
-  const raw = text?.trim() ?? "";
-  if (!raw) return "";
-  const next = toClientLine(raw);
-  if (!next || quoteLineBlocked(next)) return "";
-  return next;
-}
-
 function sentence(text: string): string {
   const clean = text.trim();
   if (!clean) return "";
@@ -115,21 +108,29 @@ export function firstQuoteNote(
       ? mcpMessages.quotePdf.intro(document.dates.trim())
       : mcpMessages.quotePdf.introGeneric,
   );
-  for (const stay of document.stays) {
-    const city = stay.city.trim();
-    for (const hotel of stay.hotels) {
-      const hotelName = hotel.name.trim();
-      if (!hotelName) continue;
-      for (const room of hotel.rooms) {
-        const roomName = room.name.trim();
-        if (!roomName) continue;
-        parts.push(sentence(mcpMessages.quotePdf.stayLine(city, hotelName, roomName)));
-        const meal = clientFact(room.detail);
-        if (meal) parts.push(sentence(mcpMessages.quotePdf.mealLine(meal)));
-        const cancel = clientFact(room.terms ?? room.cancellation);
-        if (cancel) parts.push(sentence(mcpMessages.quotePdf.cancelLine(cancel)));
-      }
-    }
+  const pricedHotels = [
+    ...new Set(
+      document.stays.flatMap((stay) =>
+        stay.hotels
+          .filter((hotel) => hotel.rooms.some((room) => room.name.trim() !== "Pricing to follow"))
+          .map((hotel) => hotel.name.trim())
+          .filter(Boolean),
+      ),
+    ),
+  ];
+  if (pricedHotels.length > 0) {
+    parts.push(sentence(mcpMessages.quotePdf.hotelLine(pricedHotels.join(", "))));
+  }
+  const pendingCities = document.stays
+    .filter((stay) =>
+      stay.hotels.every((hotel) =>
+        hotel.rooms.every((room) => room.name.trim() === "Pricing to follow"),
+      ),
+    )
+    .map((stay) => stay.city.trim())
+    .filter(Boolean);
+  if (pendingCities.length > 0) {
+    parts.push(sentence(mcpMessages.quotePdf.pendingLine(pendingCities.join(", "))));
   }
   const diets = shareableDiets(health);
   if (diets.length > 0) {

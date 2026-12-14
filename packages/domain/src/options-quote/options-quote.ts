@@ -102,7 +102,10 @@ async function fillHotelPolicies(document: OptionsQuoteDocument, detail: TripDet
         }
         // Open / Public GDS: no contract pack — use Sabre shop raw on the saved rate.
         if (factsAreEmpty(found)) {
-          found = gdsClientQuoteFactsFromRaw(snapshot?.extracted_raw ?? null);
+          found = gdsClientQuoteFactsFromRaw(snapshot?.extracted_raw ?? null, {
+            checkIn: stay.checkIn,
+            checkOut: stay.checkOut,
+          });
         }
         loaded.push(found);
       }

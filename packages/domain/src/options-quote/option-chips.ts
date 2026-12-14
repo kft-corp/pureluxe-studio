@@ -88,7 +88,7 @@ function occupancyChip(
 }
 
 /** Client bed label. Do not slice supplier bed text onto the PDF. */
-function clientBedLabel(bed: string): string {
+export function clientBedLabel(bed: string): string {
   const text = bed.replace(/\s+/g, " ").trim();
   const mixed = /\b(?:or|and)\b|\//i.test(text);
   if (!mixed) {

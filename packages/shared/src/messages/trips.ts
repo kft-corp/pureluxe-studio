@@ -32,6 +32,12 @@ export const tripMessages = {
     clientRequired: "Choose a client before setting the stay.",
     hotelRequired: "Choose a hotel (or enter a hotel name) for the stay.",
     dateRange: "Check-out must be after check-in.",
+    shiftDaysInvalid: "Move the trip by at least one day.",
+    quoteWordingRequired: "Pass a quote title, a client note, or both.",
+    quoteRemoveTargetRequired:
+      "Pass option_id, rate_ref, or hotel and room to remove a quote option.",
+    quoteEditTargetRequired:
+      "Pass lines with id and text, delete_ids, or find and replace.",
     tripDatesRequired: "Set the full trip dates before adding a stay.",
     shiftConfirmedBooking:
       "A stay on this trip has a confirmed hotel booking. Amend it in Bookings first, then shift the trip.",

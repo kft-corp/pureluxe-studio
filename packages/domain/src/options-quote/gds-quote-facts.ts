@@ -1,3 +1,8 @@
+import {
+  filterLinesForConfirmedMeal,
+  lineAppliesToStay,
+} from "../rates/rate-benefit-lines";
+
 import type { ClientQuoteFacts } from "../stays/hotel-contract-facts";
 
 type AmenityFlag = { label: string; complimentary: boolean | null };
@@ -72,8 +77,23 @@ function amenityTopic(label: string): string | null {
  * Used when there is no contracted Rate Layer policy pack.
  * Emits the same buckets as contracted Rate Layer facts.
  */
+function uniqueSpokenLines(lines: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of lines) {
+    const text = line.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
+  }
+  return out;
+}
+
 export function gdsClientQuoteFactsFromRaw(
   raw: Record<string, unknown> | null | undefined,
+  stayWindow?: { checkIn?: string | null; checkOut?: string | null },
 ): ClientQuoteFacts {
   const empty: ClientQuoteFacts = {
     arrival: [],
@@ -113,6 +133,28 @@ export function gdsClientQuoteFactsFromRaw(
     benefits.push(ensureSentence(`Amenities: ${roomAmenityLabels.join(", ")}`));
   }
 
+  const checkIn = stayWindow?.checkIn?.trim() ?? "";
+  const checkOut = stayWindow?.checkOut?.trim() ?? "";
+  const board =
+    (typeof raw.meal_plan_description === "string" && raw.meal_plan_description.trim()) ||
+    (typeof raw.board === "string" && raw.board.trim()) ||
+    null;
+  const spokenBenefits = uniqueSpokenLines(
+    filterLinesForConfirmedMeal(
+      stringList(raw, "benefits")
+        .flatMap((line) => line.split(/\s+-\s*/))
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .filter((line) =>
+          checkIn && checkOut ? lineAppliesToStay(line, checkIn, checkOut) : true,
+        ),
+      board,
+    ),
+  ).slice(0, 8);
+  for (const line of spokenBenefits) {
+    benefits.push(ensureSentence(line));
+  }
+
   // Hotel amenities: complimentary first so may-be-chargeable can skip the same topic.
   const hotelFlags = amenityFlags(raw, "hotel_amenity_details").slice(0, 10);
   for (const flag of hotelFlags) {
@@ -142,7 +184,7 @@ export function gdsClientQuoteFactsFromRaw(
     arrival: [],
     transfers: [],
     stay: [...new Set(stay)],
-    benefits: [...new Set(benefits)].slice(0, 8),
+    benefits: [...new Set(benefits)].slice(0, 14),
     charges: [...new Set(charges)].slice(0, 8),
   };
 }

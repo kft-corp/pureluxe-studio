@@ -212,7 +212,7 @@ export const tripShiftDatesTool = defineAgentTool({
   ].join(" "),
   schema: z
     .object({
-      days: z.number().int().min(-90).max(90).refine((days) => days !== 0, "Move by at least one day."),
+      days: z.number().int().min(-90).max(90),
     })
     .strict(),
   risk: "undo",

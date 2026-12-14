@@ -57,7 +57,7 @@ export const ratesPriceCheckTool = defineAgentTool({
     "Live GDS (Public / Special): calls the live price check and compares cost on file vs today.",
     "Contracted: returns skipped — tell the advisor no live recheck is needed; cost stays as on file.",
     "Pasted quote: returns skipped — advise confirming with the supplier if the quote is old.",
-    "Pass hotel + room when the advisor names them; omit both to recheck every currently selected client room.",
+    "Pass hotel + room when the advisor names them. Pass hotel or room alone to recheck every matching quoted room. Omit both to recheck every selected client room, or every quoted room when none is selected yet.",
     "Do NOT use rates_search for a pure today's-price ask on an already-chosen room — this tool is the source of truth.",
     "Reply in short prose from the note field. If status is changed, tell them to tap Use today's cost (or update cost). If requires_reshop / rate gone: tell them to search rates again for that hotel. Never invent prices. Never mention supplier brand names.",
   ].join(" "),
