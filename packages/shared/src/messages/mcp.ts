@@ -32,6 +32,8 @@ export const mcpMessages = {
       "Pass client_id from client_search.",
     metricsWindowInvalid:
       "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
+    startRequired:
+      "Call ping with check_services true, then list_my_access, before any other connector tool.",
   },
   quoteReview: {
     missingTitle: "The quote has no title yet.",
@@ -90,6 +92,8 @@ export const mcpMessages = {
     paste: "Ask for the stay city and dates, or a clearer pasted supplier quote.",
     hostInvalid: "Name the missing or invalid field and ask for the value from the last tool result.",
     removeTarget: "Ask which quote room to remove, using option_id or rate_ref when two rooms share a name.",
+    startRequired:
+      "Call ping with check_services true, then list_my_access, then retry this tool.",
   },
 } as const;
 
@@ -136,6 +140,7 @@ function mcpNegativeStatus(
 function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]): string {
   if (code === "mcp.trip_id_required") return mcpMessages.negative.tripId;
   if (code === "mcp.client_id_required") return mcpMessages.negative.clientId;
+  if (code === "mcp.start_required") return mcpMessages.negative.startRequired;
   if (code === "mcp.metrics_window_invalid" || code === "mcp.invalid_request") {
     return code === "mcp.metrics_window_invalid"
       ? mcpMessages.negative.metricsWindow

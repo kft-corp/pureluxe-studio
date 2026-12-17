@@ -7,6 +7,7 @@ import { resolveConnectorActor } from "../auth";
 import { sendJson } from "../http/json";
 import { readRequestId } from "../http/request-id";
 import { resourceMetadataUrl } from "../oauth";
+import { isMcpInitializeRequest, resetStartGate } from "../policy/start-gate";
 import { createTeamMcpServer } from "./create-server";
 
 function unauthorized(res: Response): void {
@@ -46,8 +47,14 @@ export async function handleMcpRequest(
     return;
   }
 
+  if (!actor.actorId) {
+    unauthorized(res);
+    return;
+  }
+
   const requestId = readRequestId(req);
   const parsedBody = req.method === "POST" ? req.body : undefined;
+  if (isMcpInitializeRequest(parsedBody)) resetStartGate(actor.actorId);
 
   const server = createTeamMcpServer({ actor, requestId });
   const transport = new StreamableHTTPServerTransport({

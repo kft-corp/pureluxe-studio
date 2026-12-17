@@ -35,6 +35,7 @@ import {
 
 import { writeToolCallAudit } from "./audit";
 import { decideTeamMcpTool, listAllowedTeamMcpTools } from "./policy";
+import { assertStartGate, markStartGateTool } from "./policy/start-gate";
 import { assertAdvisorRateLimit } from "./quota";
 import { createTeamMcpHandlers } from "./tools/create-handlers";
 
@@ -300,7 +301,8 @@ async function runTeamMcpTool(
   context: McpCallContext,
   raw: unknown,
 ): Promise<unknown> {
-  if (!context.actor.actorId) {
+  const actorId = context.actor.actorId;
+  if (!actorId) {
     throw new AppError({
       userMessage: mcpMessages.error.unauthorized,
       code: "mcp.unauthorized",
@@ -313,7 +315,7 @@ async function runTeamMcpTool(
   let audited = false;
 
   try {
-    assertAdvisorRateLimit(context.actor.actorId);
+    assertAdvisorRateLimit(actorId);
 
     const decision = decideTeamMcpTool(context.actor, toolName);
     if (!decision.ok) {
@@ -335,6 +337,7 @@ async function runTeamMcpTool(
     }
 
     mode = decision.spec.mode;
+    assertStartGate(actorId, toolName);
     let result: unknown;
     if (toolName === "ping") {
       const parsed = mcpPingInputSchema.safeParse(raw ?? {});
@@ -348,7 +351,7 @@ async function runTeamMcpTool(
       }
       result = await pingTeamConnectorWithServices(parsed.data);
     } else if (toolName === "list_my_access") {
-      const { member } = await loadMcpTeamMemberById(context.actor.actorId);
+      const { member } = await loadMcpTeamMemberById(actorId);
       result = listMyConnectorAccess({
         member,
         tools: listAllowedTeamMcpTools(context.actor).map((tool) => tool.name),
@@ -370,6 +373,13 @@ async function runTeamMcpTool(
       const ran = await runAgentTool(toolName, decision.spec, context, raw);
       result = ran.result;
       tripId = ran.tripId;
+    }
+
+    if (
+      (toolName === "ping" || toolName === "list_my_access") &&
+      asRecord(result).ok === true
+    ) {
+      markStartGateTool(actorId, toolName);
     }
 
     await writeToolCallAudit({
