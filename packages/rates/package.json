@@ -13,10 +13,12 @@
   },
   "dependencies": {
     "@pureluxe/db": "workspace:*",
-    "@pureluxe/shared": "workspace:*"
+    "@pureluxe/shared": "workspace:*",
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5",
     "vitest": "^4.1.12"
   }

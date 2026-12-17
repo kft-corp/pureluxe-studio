@@ -14,6 +14,12 @@
  */
 
 export { ratesError, ratesNotWiredError } from "./errors";
+export {
+  detectProgrammeRateMisses,
+  reportProgrammeRateMisses,
+  type ProgrammeOutreachOutcome,
+  type ProgrammeRateMiss,
+} from "./outreach";
 export { checkSabreHealth, type SabreHealthStatus } from "./suppliers/sabre";
 
 export {

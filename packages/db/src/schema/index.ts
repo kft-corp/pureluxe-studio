@@ -79,6 +79,12 @@ export type {
   RateSourceCode,
   RateSourcesSetting,
 } from "./rate-layer";
+export type {
+  RateProgrammeMiss,
+  RateProgrammeOutreach,
+  RateProgrammeOutreachSetting,
+  RateProgrammeOutreachStatus,
+} from "./rate-programme-outreach";
 export { KB_HOTEL_GUIDE_SCORE_FACTOR_KEYS } from "./atlas-kb";
 export type {
   KbActivityDetails,
