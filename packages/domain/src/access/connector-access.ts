@@ -11,22 +11,24 @@ import {
 
 export { readTeamConnectorMetrics } from "./connector-metrics";
 
-/** Harmless health tool for a signed-in team MCP member. */
-export function pingTeamConnector(): McpPingResult {
-  return mcpPingResultSchema.parse({
-    ok: true,
-    service: "mcp",
-    door: "team_mcp",
-    status: "ready",
-    message: mcpMessages.success.pong,
-  });
-}
-
-async function checkDatabaseHealth(): Promise<{
+type DatabaseHealth = {
   ok: boolean;
   latency_ms: number;
   message: string;
-}> {
+};
+
+type PingScope = "both" | "database" | "sabre";
+
+function pingScope(input?: McpPingInput): PingScope {
+  if (input?.check_services === true) return "both";
+  const databaseOnly = input?.database_only === true;
+  const sabreOnly = input?.sabre_only === true;
+  if (databaseOnly && !sabreOnly) return "database";
+  if (sabreOnly && !databaseOnly) return "sabre";
+  return "both";
+}
+
+async function checkDatabaseHealth(): Promise<DatabaseHealth> {
   const startedAt = Date.now();
   try {
     const supabase = getServiceClient();
@@ -38,33 +40,60 @@ async function checkDatabaseHealth(): Promise<{
       return {
         ok: false,
         latency_ms: Date.now() - startedAt,
-        message: "Studio database check failed.",
+        message: mcpMessages.success.pingDatabaseError,
       };
     }
     return {
       ok: true,
       latency_ms: Date.now() - startedAt,
-      message: "Studio database is ready.",
+      message: mcpMessages.success.pingDatabaseReady,
     };
   } catch {
     return {
       ok: false,
       latency_ms: Date.now() - startedAt,
-      message: "Studio database is unreachable.",
+      message: mcpMessages.success.pingDatabaseUnreachable,
     };
   }
 }
 
 /**
  * Health check for the team MCP connector.
- * Default: instant liveness reply.
- * With `check_services` or `check_sabre`: runs live Studio DB + Sabre GDS probes in parallel.
+ * Default: live Studio DB + Sabre GDS probes in parallel.
+ * `database_only` or `sabre_only` checks that one service.
+ * `check_services` means both. A ping with no flags also checks both.
  */
 export async function pingTeamConnectorWithServices(
   input?: McpPingInput,
 ): Promise<McpPingResult> {
-  if (!input?.check_services && !input?.check_sabre) {
-    return pingTeamConnector();
+  const scope = pingScope(input);
+
+  if (scope === "database") {
+    const database = await checkDatabaseHealth();
+    return mcpPingResultSchema.parse({
+      ok: true,
+      service: "mcp",
+      door: "team_mcp",
+      status: database.ok ? "working" : "error",
+      message: database.ok
+        ? mcpMessages.success.pingDatabaseReady
+        : mcpMessages.success.pingDatabaseError,
+      services: { database },
+    });
+  }
+
+  if (scope === "sabre") {
+    const sabre = await checkSabreHealth();
+    return mcpPingResultSchema.parse({
+      ok: true,
+      service: "mcp",
+      door: "team_mcp",
+      status: sabre.ok ? "working" : "degraded",
+      message: sabre.ok
+        ? mcpMessages.success.pingSabreReady
+        : sabre.message,
+      services: { sabre },
+    });
   }
 
   const [database, sabre] = await Promise.all([
@@ -72,18 +101,18 @@ export async function pingTeamConnectorWithServices(
     checkSabreHealth(),
   ]);
 
-  const status: "ready" | "degraded" | "error" = !database.ok
+  const status: "working" | "degraded" | "error" = !database.ok
     ? "error"
     : !sabre.ok
       ? "degraded"
-      : "ready";
+      : "working";
 
   const message =
-    status === "ready"
-      ? "Connector, Studio database, and Sabre GDS are ready."
+    status === "working"
+      ? mcpMessages.success.pingReady
       : status === "degraded"
-        ? "Studio database is ready, but Sabre GDS is currently unavailable."
-        : "Studio database check failed.";
+        ? mcpMessages.success.pingDegraded
+        : mcpMessages.success.pingDatabaseError;
 
   return mcpPingResultSchema.parse({
     ok: true,

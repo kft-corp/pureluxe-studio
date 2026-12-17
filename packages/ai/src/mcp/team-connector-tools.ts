@@ -163,7 +163,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "ping",
     title: "Ping",
     description:
-      "Check that the PureLuxe team connector is reachable. Use this first after connecting, then call list_my_access and follow the advisor skill in that result. Returns a short ready message. Does not read or change trips. If status is degraded or error, say which service failed. Live rates stay unchecked when Sabre is down.",
+      "Check PureLuxe connector health. On a new chat, call this first with check_services true, then call list_my_access, before any other connector tool. Do not pass an empty object. That checks Studio database and Sabre GDS together. Pass database_only true only when they ask for database status alone. Pass sabre_only true only when they ask for Sabre status alone. Sabre health always calls Sabre auth and refreshes the token. Does not read or change trips. Reply to the advisor in plain English. If status is working, say PureLuxe is working and the checked services are working. If status is degraded, say Studio is working and live rates are unavailable, so current availability cannot be checked right now. If status is error, say Studio is unavailable. A timeout is a timeout, never sold out. When Sabre is down, say current availability cannot be checked right now.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,
@@ -174,7 +174,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "list_my_access",
     title: "List my access",
     description:
-      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. Call this after ping and follow the skill for the rest of the chat. Connector tools return full JSON; read it, then brief the advisor in spoken travel English, with a markdown table when comparing hotels or rates. Table the first 5 hotels on a long shortlist. Keep every hotel, room, distinct rate, price, cancel, and payment. Does not read client or trip records.",
+      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. On a new chat, call this second, right after ping, even if ping is degraded, error, or timed out. Then follow the skill in this result for the rest of the chat. Reply to the advisor in plain English. You may say once that they are signed in. Do not paste the skill text or tool list unless they ask. Does not read client or trip records.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,

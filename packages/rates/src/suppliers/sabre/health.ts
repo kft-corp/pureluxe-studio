@@ -1,3 +1,5 @@
+import { mcpMessages } from "@pureluxe/shared";
+
 import { getAccessToken } from "./client";
 import { getConfig } from "./config";
 
@@ -9,8 +11,8 @@ export type SabreHealthStatus = {
 };
 
 /**
- * Live Sabre readiness probe: verifies config is present and OAuth token
- * acquisition succeeds. Never exposes credentials, tokens, or internal URLs.
+ * Live Sabre health probe: always calls Sabre auth and refreshes the cached
+ * token. Never exposes credentials, tokens, or internal URLs.
  */
 export async function checkSabreHealth(): Promise<SabreHealthStatus> {
   const config = getConfig();
@@ -19,18 +21,18 @@ export async function checkSabreHealth(): Promise<SabreHealthStatus> {
       ok: false,
       configured: false,
       latency_ms: 0,
-      message: "Sabre is not configured.",
+      message: mcpMessages.success.pingSabreNotConfigured,
     };
   }
 
   const startedAt = Date.now();
   try {
-    await getAccessToken(config);
+    await getAccessToken(config, { forceRefresh: true });
     return {
       ok: true,
       configured: true,
       latency_ms: Date.now() - startedAt,
-      message: "Sabre live connection is ready.",
+      message: mcpMessages.success.pingSabreReady,
     };
   } catch (err) {
     const raw = err instanceof Error ? err.message : "";
@@ -40,8 +42,8 @@ export async function checkSabreHealth(): Promise<SabreHealthStatus> {
       configured: true,
       latency_ms: Date.now() - startedAt,
       message: isTimeout
-        ? "Sabre authentication timed out."
-        : "Sabre authentication failed.",
+        ? mcpMessages.success.pingSabreTimeout
+        : mcpMessages.success.pingSabreFailed,
     };
   }
 }

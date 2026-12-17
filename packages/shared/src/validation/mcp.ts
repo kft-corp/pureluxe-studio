@@ -9,13 +9,19 @@ export const mcpPingInputSchema = z
       .boolean()
       .optional()
       .describe(
-        "When true, runs live health checks for Studio database and Sabre GDS.",
+        "Always pass true for start of chat, connector health, or when no named service is asked. Runs live health checks for Studio database and Sabre GDS.",
       ),
-    check_sabre: z
+    database_only: z
       .boolean()
       .optional()
       .describe(
-        "Alias for check_services — verifies live Sabre GDS connectivity.",
+        "When true, check only the Studio database. Omit this on a normal ping.",
+      ),
+    sabre_only: z
+      .boolean()
+      .optional()
+      .describe(
+        "When true, check only Sabre GDS. Omit this on a normal ping.",
       ),
   })
   .strict();
@@ -41,12 +47,12 @@ export const mcpPingResultSchema = z
     ok: z.literal(true),
     service: z.literal("mcp"),
     door: z.literal("team_mcp"),
-    status: z.enum(["ready", "degraded", "error"]).optional(),
+    status: z.enum(["working", "degraded", "error"]).optional(),
     message: z.string().min(1),
     services: z
       .object({
-        database: mcpServiceHealthSchema,
-        sabre: mcpServiceHealthSchema,
+        database: mcpServiceHealthSchema.optional(),
+        sabre: mcpServiceHealthSchema.optional(),
       })
       .strict()
       .optional(),

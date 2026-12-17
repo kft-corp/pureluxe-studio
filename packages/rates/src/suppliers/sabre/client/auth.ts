@@ -33,19 +33,29 @@ type TokenResponse = {
 
 /**
  * Cached Sabre access token. Refreshes before expiry.
+ * `forceRefresh` skips the cache and calls Sabre auth, then stores the new token.
  * Throws on auth failure — never invents a token.
  */
-export async function getAccessToken(config?: SabreConfig): Promise<string> {
+export async function getAccessToken(
+  config?: SabreConfig,
+  options?: { forceRefresh?: boolean },
+): Promise<string> {
   const resolved = config ?? getConfig();
   if (!resolved) {
     throw new Error("Sabre is not configured");
   }
 
-  const now = Date.now();
-  if (cached && cached.refreshAtMs > now) {
-    return cached.accessToken;
+  const forceRefresh = options?.forceRefresh === true;
+
+  for (;;) {
+    const now = Date.now();
+    if (!forceRefresh && cached && cached.refreshAtMs > now) {
+      return cached.accessToken;
+    }
+    if (!inflight) break;
+    if (!forceRefresh) return inflight;
+    await inflight.catch(() => undefined);
   }
-  if (inflight) return inflight;
 
   inflight = (async () => {
     const controller = new AbortController();

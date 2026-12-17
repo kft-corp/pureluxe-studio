@@ -1,7 +1,15 @@
 /** MCP connector copy — safe to show advisors or return in tool results. */
 export const mcpMessages = {
   success: {
-    pong: "PureLuxe connector is ready.",
+    pingReady: "Connector, Studio database, and Sabre GDS are working.",
+    pingDegraded: "Studio database is working, but Sabre GDS is currently unavailable.",
+    pingDatabaseError: "Studio database check failed.",
+    pingDatabaseReady: "Studio database is working.",
+    pingDatabaseUnreachable: "Studio database is unreachable.",
+    pingSabreReady: "Sabre live connection is working.",
+    pingSabreNotConfigured: "Sabre is not configured.",
+    pingSabreTimeout: "Sabre authentication timed out.",
+    pingSabreFailed: "Sabre authentication failed.",
     signedIn: "You are signed in to the PureLuxe connector.",
     metricsReady:
       "Baseline connector numbers for this window. First-week figures can be noisy.",
