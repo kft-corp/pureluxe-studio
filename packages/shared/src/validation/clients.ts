@@ -316,15 +316,58 @@ export const listClientsQuerySchema = z
 
 export type ListClientsQuery = z.infer<typeof listClientsQuerySchema>;
 
-/** Autocomplete — keep payload tiny for mid-call / Trip Builder. */
-export const searchClientsQuerySchema = z.object({
-  q: z
-    .string()
-    .trim()
-    .min(1, { message: "Type a name, email, or phone to search" })
-    .max(200, { message: "Search is too long" }),
-  limit: z.coerce.number().int().min(1).max(10).optional().default(10),
-});
+/** Autocomplete / desk find — name crumb or structured filters. */
+export const searchClientsQuerySchema = z
+  .object({
+    q: z
+      .string()
+      .trim()
+      .max(200, { message: "Search is too long" })
+      .optional()
+      .default(""),
+    limit: z.coerce.number().int().min(1).max(10).optional().default(10),
+    tier: z.enum(["regular", "vip", "vvip"]).optional(),
+    householdId: z.string().uuid().optional(),
+    householdName: z
+      .string()
+      .trim()
+      .min(1, { message: "Enter a household name" })
+      .max(120, { message: "Household name is too long" })
+      .optional(),
+    owner: z.enum(["mine"]).optional(),
+    city: z
+      .string()
+      .trim()
+      .min(1, { message: "Enter a city" })
+      .max(120, { message: "City is too long" })
+      .optional(),
+    company: z
+      .string()
+      .trim()
+      .min(1, { message: "Enter a company" })
+      .max(160, { message: "Company is too long" })
+      .optional(),
+    nationality: z
+      .string()
+      .trim()
+      .transform((value) => value.toUpperCase())
+      .refine((value) => isValidCountryCode(value), {
+        message: "Choose a valid nationality country code",
+      })
+      .optional(),
+  })
+  .refine(
+    (value) =>
+      value.q.length >= 1 ||
+      Boolean(value.householdName) ||
+      Boolean(value.city) ||
+      Boolean(value.company),
+    {
+      message:
+        "Type a name, email, phone, city, company, or household name to search",
+      path: ["q"],
+    },
+  );
 
 export type SearchClientsQuery = z.infer<typeof searchClientsQuerySchema>;
 

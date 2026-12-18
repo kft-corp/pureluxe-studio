@@ -211,6 +211,13 @@ export const ratesSearchTool = defineAgentTool({
         .describe(
           "Filter to refundable rates only (defaults to true in compact mode, false in full mode).",
         ),
+      client_id: z
+        .string()
+        .uuid()
+        .optional()
+        .describe(
+          "Sticky client from client_get when no trip is open. Keep until they switch or clear the client. Room fit for that client; shop is not saved for quoting. Omit for a general shop.",
+        ),
     })
     .strict(),
   risk: "read",
@@ -319,6 +326,7 @@ export const ratesSearchTool = defineAgentTool({
       includeNegotiated: input.include_negotiated,
       compact: input.compact,
       refundableOnly: input.refundable_only,
+      clientId: input.client_id,
     });
   },
 });

@@ -57,6 +57,13 @@ export const placeGetNotesTool = defineDeskTool({
         .max(120)
         .optional()
         .describe("A city or country from the trip when the question doesn't name one."),
+      client_id: z
+        .string()
+        .uuid()
+        .optional()
+        .describe(
+          "Sticky client from client_get when no trip is open. Keep until they switch or clear the client. Ranks notes for that client. Omit for a general destination brief.",
+        ),
     })
     .strict(),
   risk: "read",
@@ -70,5 +77,6 @@ export const placeGetNotesTool = defineDeskTool({
       applyIn: input.apply_in,
       earlier: input.earlier,
       cityHint: input.city_hint,
+      clientId: input.client_id,
     }),
 });

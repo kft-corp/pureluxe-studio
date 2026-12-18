@@ -44,6 +44,22 @@ import {
 } from "@pureluxe/rates";
 
 import { requireActiveClient } from "../clients/require-active-client";
+import {
+  ageOnArrivalFromDob,
+  birthdayDuringStay,
+  buildPlanningPackSignals,
+  loadHouseholdTravellers,
+  mapImportantDatesForStay,
+  mapPlanningDocuments,
+  mapPlanningPreferences,
+  meaningfulMobilityNotes,
+  resolvePlanningDob,
+  type PlanningImportantDate,
+  type PlanningDocument,
+  type PlanningHealth,
+  type PlanningPreference,
+  type PlanningTraveller,
+} from "./planning-pack";
 import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
 import { answerAtlasStay } from "../stays/atlas-stay";
 
@@ -65,6 +81,9 @@ export type TeamClientSearchHit = {
   tier: { slug: string; label: string };
   review_status: string;
   household_id: string | null;
+  company: string | null;
+  city_of_residence: string | null;
+  agency_client_code: string | null;
 };
 
 export type TeamClientListRow = {
@@ -90,6 +109,10 @@ export type TeamClientBrief = {
   company: string | null;
   review_status: string;
   client_since: string | null;
+  /** Full YYYY-MM-DD when known. Team door only. */
+  date_of_birth: string | null;
+  /** Server-computed from DOB against stay arrival or today. */
+  age_on_arrival: number | null;
   tier: { slug: string; label: string };
   relationship_owner: { id: string; name: string } | null;
   counts: {
@@ -117,25 +140,29 @@ export type TeamClientBrief = {
       is_primary: boolean;
     }>;
   } | null;
-  preferences: Array<{
-    category: string;
-    label: string;
-    sentiment: string;
-    is_confirmed: boolean;
-  }>;
-  health: {
-    dietary_restrictions: string[];
-    mobility_notes: string | null;
-    has_emergency_contact: boolean;
-  } | null;
-  documents: Array<{
-    document_type: string;
-    status: string;
-    expiry_date: string | null;
-    issuing_country: string | null;
-  }>;
+  /** Lead preferences with planning type (hotel / room / food / flight / other). */
+  preferences: PlanningPreference[];
+  health: PlanningHealth | null;
+  /** Document type / status / expiry / country only — never document numbers. */
+  documents: PlanningDocument[];
   guest_notes: string | null;
+  /**
+   * Advisor-only staff notes for team chat planning.
+   * Never print on a client quote or PDF.
+   */
+  internal_notes: string | null;
+  birthday_during_stay: boolean;
+  birthday_on: string | null;
+  /** Anniversaries and other labelled dates; during_stay uses check_in / check_out. */
+  important_dates: PlanningImportantDate[];
+  /** Server Heads-up lines for the advisor chat. */
+  heads_up: string[];
+  /** Soft gaps before quoting. */
+  missing_for_planning: string[];
+  planning_ready_note: string | null;
   last_booking_date: string | null;
+  /** Other household travellers with a short planning brief each. */
+  travellers: PlanningTraveller[];
   note: string | null;
 };
 
@@ -262,12 +289,28 @@ async function requireActiveBooking(bookingId: string): Promise<Booking> {
 
 /** Client autocomplete for team doors. */
 export async function searchTeamClients(input: {
-  query: string;
+  query?: string;
   limit?: number;
+  tier?: "regular" | "vip" | "vvip";
+  householdId?: string;
+  householdName?: string;
+  owner?: "mine";
+  actorMemberId?: string | null;
+  city?: string;
+  company?: string;
+  nationality?: string;
 }): Promise<{ clients: TeamClientSearchHit[] }> {
   const clients = await searchClients({
     q: input.query,
     limit: input.limit ?? CLIENT_MATCHES,
+    tier: input.tier,
+    householdId: input.householdId,
+    householdName: input.householdName,
+    owner: input.owner,
+    actorMemberId: input.actorMemberId,
+    city: input.city,
+    company: input.company,
+    nationality: input.nationality,
   });
   return {
     clients: clients.map((client) => ({
@@ -278,6 +321,9 @@ export async function searchTeamClients(input: {
       tier: { slug: client.tier.slug, label: client.tier.label },
       review_status: client.review_status,
       household_id: client.family_id,
+      company: client.company,
+      city_of_residence: client.city_of_residence,
+      agency_client_code: client.agency_client_code,
     })),
   };
 }
@@ -326,11 +372,25 @@ export async function listTeamClients(
   };
 }
 
-/** Lean client profile. Passport numbers and emergency contacts stay out. */
+/**
+ * Full team planning pack for client_get.
+ * Includes DOB, ages, medication, share_with_hotels, internal staff notes, and
+ * household travellers. Passport / visa numbers, emergency contact details, and
+ * payment data stay out. Internal notes are for team chat planning only — never
+ * for a client quote or PDF.
+ */
 export async function getTeamClientBrief(
   clientId: string,
+  options?: {
+    onDate?: string | null;
+    checkIn?: string | null;
+    checkOut?: string | null;
+  },
 ): Promise<TeamClientBrief> {
   const client = await requireActiveClient(clientId);
+  const checkIn = options?.checkIn?.trim() || options?.onDate?.trim() || null;
+  const checkOut = options?.checkOut?.trim() || null;
+  const onDate = checkIn || journeyToday();
   const [
     owner,
     tierRow,
@@ -354,6 +414,47 @@ export async function getTeamClientBrief(
   ]);
 
   const familyMembers = family?.members ?? [];
+  const dateOfBirth = resolvePlanningDob(client.date_of_birth, documents);
+  const mappedPrefs = mapPlanningPreferences(preferences);
+  const mappedDocs = mapPlanningDocuments(documents);
+  const travellers = await loadHouseholdTravellers({
+    leadClientId: clientId,
+    members: familyMembers,
+    onDate,
+    checkIn,
+    checkOut,
+  });
+  const birthday = birthdayDuringStay(dateOfBirth, checkIn ?? onDate, checkOut);
+  const ageOnArrival = ageOnArrivalFromDob(dateOfBirth, onDate);
+  const importantDates = mapImportantDatesForStay(
+    client.important_dates,
+    checkIn,
+    checkOut,
+  );
+  const dietary = healthProfile?.dietary_restrictions ?? [];
+  const mobility = healthProfile
+    ? meaningfulMobilityNotes(healthProfile.mobility_notes)
+    : null;
+  const medication = healthProfile?.medication_notes?.trim() || null;
+  const shareWithHotels = Boolean(healthProfile?.share_with_hotels);
+  const signals = buildPlanningPackSignals({
+    leadName: client.display_name,
+    leadDob: dateOfBirth,
+    leadAge: ageOnArrival,
+    preferences: mappedPrefs,
+    dietary,
+    mobility,
+    medication,
+    shareWithHotels,
+    documents: mappedDocs,
+    travellers,
+    onDate,
+    checkIn,
+    checkOut,
+    birthdayDuringStay: birthday.during,
+    birthdayOn: birthday.birthdayOn,
+    importantDates,
+  });
 
   return {
     id: client.id,
@@ -368,6 +469,8 @@ export async function getTeamClientBrief(
     company: client.company,
     review_status: client.review_status,
     client_since: client.client_since,
+    date_of_birth: dateOfBirth,
+    age_on_arrival: ageOnArrival,
     tier: {
       slug: tierRow?.slug ?? "regular",
       label: tierRow?.label ?? "Standard",
@@ -400,31 +503,31 @@ export async function getTeamClientBrief(
           })),
         }
       : null,
-    preferences: preferences.map((pref) => ({
-      category: pref.category,
-      label: pref.label,
-      sentiment: pref.sentiment,
-      is_confirmed: pref.is_confirmed,
-    })),
+    preferences: mappedPrefs,
     health: healthProfile
       ? {
-          dietary_restrictions: healthProfile.dietary_restrictions,
-          mobility_notes: healthProfile.mobility_notes,
+          dietary_restrictions: dietary,
+          mobility_notes: mobility,
+          medication_notes: medication,
+          share_with_hotels: shareWithHotels,
           has_emergency_contact: Boolean(
             healthProfile.emergency_contact_name ||
               healthProfile.emergency_contact_phone,
           ),
         }
       : null,
-    documents: documents.map((doc) => ({
-      document_type: doc.document_type,
-      status: doc.status,
-      expiry_date: doc.expiry_date,
-      issuing_country: doc.issuing_country,
-    })),
+    documents: mappedDocs,
     guest_notes: client.guest_notes,
+    internal_notes: client.internal_notes?.trim() || null,
+    birthday_during_stay: birthday.during,
+    birthday_on: birthday.birthdayOn,
+    important_dates: importantDates,
+    heads_up: signals.heads_up,
+    missing_for_planning: signals.missing_for_planning,
+    planning_ready_note: signals.planning_ready_note,
     last_booking_date: activity.last_booking_date,
-    note: "For the trips or bookings themselves (hotels, dates, prices, status), call history_search_trips or history_search_bookings with this client_id.",
+    travellers,
+    note: "For the trips or bookings themselves (hotels, dates, prices, status), call history_search_trips or history_search_bookings with this client_id. Later hotel / place / rates tools return a short fit slice only — do not expect the full planning pack again. internal_notes are advisor-only for trip planning in chat — never put them on a client quote or PDF. Use heads_up and planning_ready_note for advisor chat; never put them on a client PDF. important_dates with during_stay true (anniversary, etc.) are for amenity planning — not for the client PDF unless the advisor asks.",
   };
 }
 

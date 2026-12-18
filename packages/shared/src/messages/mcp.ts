@@ -30,6 +30,8 @@ export const mcpMessages = {
       "Pass trip_id from trip_create, trip_open, or history_search_trips.",
     clientIdRequired:
       "Pass client_id from client_search.",
+    clientTripMismatch:
+      "That client_id does not match the lead client on this trip. Pass the trip lead, or omit client_id.",
     metricsWindowInvalid:
       "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
     startRequired:

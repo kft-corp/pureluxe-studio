@@ -7,6 +7,7 @@ import {
   addQuoteOptions,
   clearQuoteSection,
   editQuoteLines,
+  getTeamClientBrief,
   getTripDetail,
   getTripReadiness,
   listOpenRateOffers,
@@ -19,7 +20,6 @@ import {
   removeQuoteOption,
   removeTripStay,
   rewriteQuoteSection,
-  searchRatesForHotels,
   selectQuoteFinal,
   sendQuote,
   setQuoteClientPrices,
@@ -35,12 +35,15 @@ import {
   type TripDetail,
 } from "@pureluxe/domain";
 
-import { getClientProfile } from "@/lib/clients";
-
 import { loadChatHistory } from "@/lib/trip-builder/chat/chat-history";
 
 import { createDeskTools, type DeskActor } from "./create-desk-tools";
-import { toClientBrief } from "./to-client-brief";
+import {
+  findHotelsWithClientFit,
+  getHotelWithClientFit,
+  getPlaceNotesWithClientFit,
+  searchRatesWithClientFit,
+} from "./research-with-client";
 import { toTripFacts } from "./to-trip-facts";
 
 type Options = DeskActor & { tripId: string };
@@ -188,27 +191,8 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
     };
   }
 
-  async function prefHintsFromLead(
-    detail: TripDetail | null | undefined,
-  ): Promise<string[] | undefined> {
-    const clientId = detail?.trip?.primary_client_id?.trim();
-    if (!clientId) return undefined;
-    try {
-      const profile = await getClientProfile(clientId);
-      const hints: string[] = [];
-      for (const pref of profile.client.preferences ?? []) {
-        const label = pref.label?.trim();
-        if (!label) continue;
-        hints.push(pref.sentiment === "avoid" ? `avoid:${label}` : label);
-      }
-      for (const diet of profile.client.health_profile?.dietary_restrictions ?? []) {
-        const line = diet?.trim();
-        if (line) hints.push(line);
-      }
-      return hints.length > 0 ? hints : undefined;
-    } catch {
-      return undefined;
-    }
+  function tripLeadId(detail: TripDetail | null | undefined): string | null {
+    return detail?.trip?.primary_client_id?.trim() || detail?.client?.id?.trim() || null;
   }
 
   return {
@@ -225,35 +209,63 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
       const stay =
         detail?.stays?.find((row) => row.check_in) ?? detail?.stay ?? null;
       const party = partyFromDetail(detail);
-      return desk.getPlaceNotes({
-        ...input,
-        earlier: earlier ?? undefined,
-        cityHint: cityHint ?? undefined,
-        travelFrom: stay?.check_in ?? undefined,
-        travelTo: stay?.check_out ?? undefined,
-        adults: party.adults,
-        children: party.children,
-      });
+      return getPlaceNotesWithClientFit(
+        {
+          ...input,
+          earlier: earlier ?? undefined,
+          cityHint: cityHint ?? undefined,
+          travelFrom: stay?.check_in ?? undefined,
+          travelTo: stay?.check_out ?? undefined,
+          adults: party.adults,
+          children: party.children,
+          clientId: input.clientId,
+        },
+        {
+          tripLeadClientId: tripLeadId(detail),
+          party: {
+            adults: party.adults ?? 2,
+            children: party.children ?? 0,
+          },
+        },
+      );
     },
 
     async findHotels(input) {
       const detail = await loadTripDetailForTools();
       const party = partyFromDetail(detail);
-      const prefHints = await prefHintsFromLead(detail);
-      const ask =
-        [input.destination, input.name, input.similarTo, input.priceBandLike]
-          .filter(Boolean)
-          .join(" ") || undefined;
       const stayDates = stayDatesForPlace(detail, input.destination ?? null);
-      return desk.findHotels({
-        ...input,
-        adults: party.adults,
-        children: party.children,
-        ask: input.ask ?? ask,
-        prefHints: input.prefHints ?? prefHints,
-        checkIn: input.checkIn ?? stayDates?.checkIn ?? null,
-        checkOut: input.checkOut ?? stayDates?.checkOut ?? null,
-      });
+      return findHotelsWithClientFit(
+        {
+          ...input,
+          adults: party.adults,
+          children: party.children,
+          checkIn: input.checkIn ?? stayDates?.checkIn ?? null,
+          checkOut: input.checkOut ?? stayDates?.checkOut ?? null,
+          clientId: input.clientId,
+          includeExperiences: input.includeExperiences ?? false,
+        },
+        {
+          tripLeadClientId: tripLeadId(detail),
+          party: {
+            adults: party.adults ?? 2,
+            children: party.children ?? 0,
+          },
+        },
+      );
+    },
+
+    async getHotel(input) {
+      const detail = await loadTripDetailForTools();
+      const stayDates = stayDatesForPlace(detail, null);
+      return getHotelWithClientFit(
+        {
+          name: input.name,
+          checkIn: input.checkIn ?? stayDates?.checkIn,
+          checkOut: input.checkOut ?? stayDates?.checkOut,
+          clientId: input.clientId,
+        },
+        { tripLeadClientId: tripLeadId(detail) },
+      );
     },
 
     async getTrip() {
@@ -268,8 +280,9 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
       return toTripFacts(detail, readiness, childAges, openRateOffers);
     },
 
-    async getClient({ clientId }) {
-      const id = clientId ?? (latest ?? (await getTripDetail(options.tripId, actor))).client?.id;
+    async getClient({ clientId, onDate, checkIn, checkOut }) {
+      const detail = latest ?? (await getTripDetail(options.tripId, actor));
+      const id = clientId ?? detail.client?.id;
       if (!id) {
         throw new AppError({
           userMessage: "No client on this trip yet. Pass client_id from client_search.",
@@ -277,13 +290,27 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           status: 400,
         });
       }
-      return toClientBrief(await getClientProfile(id));
+      const stayCheckIn = detail.stays
+        .map((stay) => stay.check_in)
+        .filter((day): day is string => Boolean(day))
+        .sort()[0];
+      const stayCheckOut = detail.stays
+        .map((stay) => stay.check_out)
+        .filter((day): day is string => Boolean(day))
+        .sort()
+        .at(-1);
+      return getTeamClientBrief(id, {
+        onDate: checkIn ?? onDate ?? stayCheckIn ?? detail.trip.starts_on,
+        checkIn: checkIn ?? onDate ?? stayCheckIn ?? detail.trip.starts_on,
+        checkOut: checkOut ?? stayCheckOut ?? detail.trip.ends_on,
+      });
     },
 
     getRateSnapshot: () => readRateSnapshot(options.tripId),
 
-    searchRates: (input) =>
-      searchRatesForHotels(
+    async searchRates(input) {
+      const detail = await loadTripDetailForTools();
+      return searchRatesWithClientFit(
         {
           tripId: options.tripId,
           destination: input.destination,
@@ -302,9 +329,12 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           includeNegotiated: input.includeNegotiated,
           compact: input.compact,
           refundableOnly: input.refundableOnly,
+          clientId: input.clientId,
         },
         actor,
-      ),
+        { tripLeadClientId: tripLeadId(detail) },
+      );
+    },
 
     priceCheckRate: (input) =>
       recheckChosenRate(

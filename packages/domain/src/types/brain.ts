@@ -64,6 +64,8 @@ export type RatesSearchInput = {
   includeNegotiated?: boolean;
   compact?: boolean;
   refundableOnly?: boolean;
+  /** Research mode: load planning pack without a trip. */
+  clientId?: string;
 };
 
 export type QuoteOptionRequest = {

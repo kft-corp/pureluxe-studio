@@ -9,7 +9,11 @@ import { clientId, leadChoice, looseDate, stayInput, toStayRequest } from "./tri
 
 const tripCreateInput = z
   .object({
-    client_id: clientId.optional().describe("Lead, or any member of the household. Omit when the advisor named no client."),
+    client_id: clientId
+      .optional()
+      .describe(
+        "Lead, or any member of the household. Pass sticky client_id from client_get when already selected. Omit when no client is named or they cleared the client.",
+      ),
     lead: leadChoice,
     with_household: z
       .boolean()

@@ -1,0 +1,339 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+    "name": "PureLuxe MCP — Stage 1",
+    "description": "Stage 1 — Client named, planning pack.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery` (name/email/phone/company/city/code) and, after search, `clientId`\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nThe tool JSON is in `result.structuredContent`.\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. Stage 1 client tools (`client_search` → `client_get`, or `client_list`)\n\nThe server blocks client tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 1 tools:**\n- `client_search` — find candidates by name / contact / company / city / desk code; optional owner, tier, household, nationality\n- `client_get` — full team planning pack (DOB, ages, medication, share_with_hotels, internal_notes, travellers[]). No passport numbers, emergency contacts, or payment\n- `client_list` — directory counts / filters (not the planning pack)\n\n**What to check on `client_get`:**\n- `date_of_birth`, `age_on_arrival`\n- `health.medication_notes`, `health.share_with_hotels`\n- `internal_notes` (advisor-only; not for PDF)\n- `preferences[].type`\n- `travellers[]` for household\n- documents have type/status/expiry/country only — no document numbers",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{mcpToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3010"
+    },
+    {
+      "key": "mcpToken",
+      "value": ""
+    },
+    {
+      "key": "mcpProtocolVersion",
+      "value": "2025-03-26"
+    },
+    {
+      "key": "clientQuery",
+      "value": "Mehta"
+    },
+    {
+      "key": "clientId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0 — Connect (required first)",
+      "description": "Run these two before any Stage 1 client tool. Same order as Claude on a new chat.",
+      "item": [
+        {
+          "name": "ping",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"ping\",\n    \"arguments\": {\n      \"check_services\": true\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Tool: `ping`\n\nEdit `params.arguments`:\n- `{ \"check_services\": true }` → Studio + Sabre\n- `{ \"database_only\": true }` → Studio only\n- `{ \"sabre_only\": true }` → Sabre only\n\nDo not send `{}` for a both-service ping.\n\nRead `result.structuredContent`."
+          },
+          "response": []
+        },
+        {
+          "name": "list_my_access",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Tool: `list_my_access`\n\nArguments: `{}`.\n\nCheck `result.structuredContent.skill_version` (expect advisor skill with planning-pack rules).\nMust run after `ping` before Stage 1 tools."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1 — Client named, planning pack",
+      "description": "Stage 1 tools. Typical path: client_search → copy id into clientId → client_get. client_list is optional (directory counts).",
+      "item": [
+        {
+          "name": "client_search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_search\",\n    \"arguments\": {\n      \"query\": \"{{clientQuery}}\",\n      \"limit\": 8\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Tool: `client_search`\n\nEdit `params.arguments`:\n- `query` — name, email, phone, WhatsApp, company, city, or desk client code (var `clientQuery`)\n- or omit `query` and pass `city` / `company` / `household_name` alone\n- `limit` — optional, 1–10 (default 8)\n- optional `tier`: regular | vip | vvip\n- optional `owner`: mine\n- optional `city`, `company`, `nationality` (ISO, e.g. IN)\n- optional `household_id` or `household_name`\n\nNo `trip_id`.\n\nResponse: `clients[]` with `id`, name, email, phone, tier, `household_id`, company, city_of_residence, agency_client_code.\nCopy a match `id` into environment / collection var `clientId`, then call `client_get`.\n\nNegative: empty `clients[]` = no Studio match (try another crumb or drop a filter). Do not invent an id."
+          },
+          "response": []
+        },
+        {
+          "name": "client_get",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_get\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"2027-03-10\",\n      \"check_out\": \"2027-03-20\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Tool: `client_get` — **main Stage 1 check**\n\nEdit `params.arguments`:\n- `client_id` — UUID from `client_search`\n- optional `check_in` / `check_out` / `on_date` — ages + birthday_during_stay before a trip\n\nExpect in `result.structuredContent`:\n- `date_of_birth`, `age_on_arrival`, `birthday_during_stay`, `birthday_on`\n- `important_dates[]` with `during_stay` / `falls_on` when check_in/check_out set (anniversary, etc.)\n- `heads_up[]`, `missing_for_planning[]`, `planning_ready_note`\n- `health.medication_notes`, `share_with_hotels`, `internal_notes`\n- `travellers[]`\n\nMust NOT include: passport numbers, emergency contacts, payment.\n\nNegative: bad/inactive `client_id` → not_found; re-run `client_search`, do not reuse the id."
+          },
+          "response": []
+        },
+        {
+          "name": "client_list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 5,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_list\",\n    \"arguments\": {\n      \"tier\": \"vip\",\n      \"sort\": \"newest\",\n      \"limit\": 10\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Tool: `client_list`\n\nOptional Stage 1 tool — directory counts, not the planning pack.\n\nEdit `params.arguments` (all optional):\n- `tier`: `regular` | `vip` | `vvip`\n- `review_status`: `pending` | `approved`\n- `added_from` / `added_to`: YYYY-MM-DD\n- `owner`: `mine` | `unassigned`\n- `missing_contact`: true\n- `in_household`: true\n- `sort`: `newest` | `name`\n- `limit`: 1–20\n\nNo `trip_id`.\n\nResponse: `total` + `clients[]` (id, name, tier, …). Use `client_get` for the full pack."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2 — Research without trip (client_id)",
+      "description": "Stage 2 research: pass client_id, create no trip. Run after client_get. Studio trip list must stay unchanged.",
+      "item": [
+        {
+          "name": "hotel_find (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"Tokyo\",\n      \"client_id\": \"{{clientId}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Research `hotel_find` with `client_id` only (no trip_id).\nExpect `client_selected: true` and `client_fit` on hotels. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_get (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 9,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"name\": \"Aman Tokyo\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"2027-03-10\",\n      \"check_out\": \"2027-03-14\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Research `hotel_get` with `client_id`.\nExpect `client_selected: true` and `client_fit` on hotels (stay rules / markets vs prefs)."
+          },
+          "response": []
+        },
+        {
+          "name": "place_get_notes (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"place_get_notes\",\n    \"arguments\": {\n      \"query\": \"when to visit Tokyo and where to stay\",\n      \"destination\": \"Tokyo\",\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Research `place_get_notes` with `client_id`. Expect `client_selected: true`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcpProtocolVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"Tokyo\",\n      \"hotels\": [\"Aman Tokyo\"],\n      \"check_in\": \"2027-03-10\",\n      \"check_out\": \"2027-03-14\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp"]
+            },
+            "description": "Research `rates_search` with `client_id` and no trip_id.\nExpect client fit on rooms; shop must NOT be saved for quoting."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

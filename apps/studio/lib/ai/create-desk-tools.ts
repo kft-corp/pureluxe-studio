@@ -12,15 +12,15 @@ import {
   answerAtlasStay,
   findHotels,
   loadHotelStayFacts,
+  searchTeamClients,
   type AtlasHotelChoice,
 } from "@pureluxe/domain";
 
 import { getBookingDetail, listBookingDirectory } from "@/lib/bookings";
-import { listClientDirectory, searchClients } from "@/lib/clients";
+import { listClientDirectory } from "@/lib/clients";
 import { listJourneyDirectory } from "@/lib/trips";
 
 import { toClientListRow } from "./to-client-list-row";
-import { toClientSearchHit } from "./to-client-search-hit";
 import {
   toBookingBrief,
   toBookingHistoryRow,
@@ -58,9 +58,19 @@ function requireAccess(actor: DeskActor, permission: string, area: string) {
  */
 export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getClient"> {
   return {
-    async searchClients({ query, limit }) {
-      const result = await searchClients({ q: query, limit: limit ?? CLIENT_MATCHES });
-      return { clients: result.clients.map(toClientSearchHit) };
+    async searchClients(input) {
+      return searchTeamClients({
+        query: input.query,
+        limit: input.limit ?? CLIENT_MATCHES,
+        tier: input.tier,
+        householdId: input.householdId,
+        householdName: input.householdName,
+        owner: input.owner,
+        actorMemberId: actor.memberId,
+        city: input.city,
+        company: input.company,
+        nationality: input.nationality,
+      });
     },
 
     async listClients({ tier, reviewStatus, addedFrom, addedTo, owner, missingContact, inHousehold, sort, limit }) {
@@ -156,6 +166,7 @@ export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getC
       return toBookingBrief(await getBookingDetail(bookingId), journeyToday());
     },
 
+    /** Prefer home/trip overrides with client fit; this path stays general. */
     async getHotel({ name, checkIn, checkOut }) {
       type HotelRow = { id: string; name: string; city: string | null; country: string | null };
       let properties: HotelRow[] = [];

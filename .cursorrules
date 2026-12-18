@@ -14,7 +14,7 @@
 
 ## 3. Communication
 - Be direct. No long preambles or restating unchanged code.
-- After edits: short confirmation (what changed + any risk I should test). No essays.
+- After coding (implementation / multi-file changes): explain in the **post-coding explanation** format from `.cursor/rules/post-coding-explanation.mdc` — Goal, numbered Where/Why sections, Flow, Not changed / risk. Plain language so the change is easy to understand. Skip the long format only for tiny one-line fixes.
 
 ## 4. Code quality without tests
 - Prefer typed, narrow functions; handle null/empty/error paths in production code.

@@ -86,7 +86,12 @@ export type PlaceNotes = {
     lead_time: string | null;
     veg_jain: string | null;
     why: string | null;
+    client_fit?: string;
+    recommended_for_client?: boolean;
   }>;
+  client_selected?: boolean;
+  client_name?: string | null;
+  client_note?: string | null;
 };
 
 /**
@@ -112,6 +117,8 @@ export type DeskAgentHandlers = DeskToolHandlers & {
     adults?: number;
     /** Children + infants on the open trip. */
     children?: number;
+    /** Research mode: plan for this client without a trip. */
+    clientId?: string;
   }) => Promise<PlaceNotes>;
 };
 

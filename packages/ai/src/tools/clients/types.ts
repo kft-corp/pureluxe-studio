@@ -8,10 +8,56 @@ export type ClientSearchHit = {
   review_status: string;
   /** The same id means the same household. Null: not in a household. */
   household_id: string | null;
+  company: string | null;
+  city_of_residence: string | null;
+  agency_client_code: string | null;
+};
+
+/** Preference type for planning / hotel-fit filters. */
+export type ClientPreferenceType = "hotel" | "room" | "food" | "flight" | "other";
+
+/** One household traveller on the team planning pack. */
+export type ClientPlanningTraveller = {
+  client_id: string;
+  name: string;
+  role: string;
+  party_role: "adult" | "child" | "infant";
+  is_primary: boolean;
+  date_of_birth: string | null;
+  age_on_arrival: number | null;
+  tier: { slug: string; label: string };
+  language: string | null;
+  nationality: string | null;
+  residence: string | null;
+  preferences: Array<{
+    category: string;
+    label: string;
+    sentiment: string;
+    type: ClientPreferenceType;
+    is_confirmed: boolean;
+  }>;
+  dietary_restrictions: string[];
+  mobility_notes: string | null;
+  medication_notes: string | null;
+  share_with_hotels: boolean;
+  documents: Array<{
+    document_type: string;
+    status: string;
+    expiry_date: string | null;
+    issuing_country: string | null;
+  }>;
+  guest_notes: string | null;
+  /** Advisor-only. Team chat planning — never client quote / PDF. */
+  internal_notes: string | null;
+  birthday_during_stay: boolean;
+  birthday_on: string | null;
 };
 
 /**
- * Lean client profile for get_client.
+ * Team planning pack for client_get.
+ * Includes DOB, ages, medication, share_with_hotels, internal staff notes, and
+ * household travellers. Passport numbers, emergency contact details, and payment
+ * data stay out. Internal notes are for trip planning in chat only — never PDF.
  * Use `counts.*` for “how many …” answers.
  */
 export type ClientBrief = {
@@ -27,6 +73,8 @@ export type ClientBrief = {
   company: string | null;
   review_status: string;
   client_since: string | null;
+  date_of_birth: string | null;
+  age_on_arrival: number | null;
   tier: { slug: string; label: string };
   relationship_owner: { id: string; name: string } | null;
   counts: {
@@ -58,11 +106,14 @@ export type ClientBrief = {
     category: string;
     label: string;
     sentiment: string;
+    type: ClientPreferenceType;
     is_confirmed: boolean;
   }>;
   health: {
     dietary_restrictions: string[];
     mobility_notes: string | null;
+    medication_notes: string | null;
+    share_with_hotels: boolean;
     has_emergency_contact: boolean;
   } | null;
   documents: Array<{
@@ -72,8 +123,28 @@ export type ClientBrief = {
     issuing_country: string | null;
   }>;
   guest_notes: string | null;
+  /**
+   * Advisor-only staff notes for team chat planning.
+   * Never print on a client quote or PDF.
+   */
+  internal_notes: string | null;
+  birthday_during_stay: boolean;
+  birthday_on: string | null;
+  /** Anniversaries and other labelled dates; during_stay uses check_in / check_out. */
+  important_dates: Array<{
+    label: string;
+    date: string;
+    recurring: boolean;
+    during_stay: boolean;
+    falls_on: string | null;
+  }>;
+  heads_up: string[];
+  missing_for_planning: string[];
+  planning_ready_note: string | null;
   /** Start date of the latest live booking. Null when there is none. */
   last_booking_date: string | null;
+  /** Other household travellers with a short planning brief each. */
+  travellers: ClientPlanningTraveller[];
   note: string | null;
 };
 
@@ -112,10 +183,22 @@ export type ClientListRow = {
  */
 export type ClientToolHandlers = {
   searchClients: (input: {
-    query: string;
+    query?: string;
     limit?: number;
+    tier?: "regular" | "vip" | "vvip";
+    householdId?: string;
+    householdName?: string;
+    owner?: "mine";
+    city?: string;
+    company?: string;
+    nationality?: string;
   }) => Promise<{ clients: ClientSearchHit[] }>;
-  getClient: (input: { clientId?: string }) => Promise<ClientBrief>;
+  getClient: (input: {
+    clientId?: string;
+    onDate?: string;
+    checkIn?: string;
+    checkOut?: string;
+  }) => Promise<ClientBrief>;
   /** `total` counts every client matching the filters; `clients` is the first page. */
   listClients: (input: ClientListInput) => Promise<{ clients: ClientListRow[]; total: number }>;
 };

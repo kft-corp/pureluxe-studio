@@ -53,6 +53,9 @@ function toSearchHit(client: SeedClient): ClientSearchHit {
     tier: { slug: client.tier.toLowerCase(), label: client.tier },
     review_status: client.reviewStatus ?? "approved",
     household_id: householdId(client),
+    company: null,
+    city_of_residence: null,
+    agency_client_code: null,
   };
 }
 
@@ -95,6 +98,8 @@ function toClientBrief(client: SeedClient, seed: ScenarioSeed): ClientBrief {
     company: null,
     review_status: "approved",
     client_since: null,
+    date_of_birth: null,
+    age_on_arrival: null,
     tier: { slug: client.tier.toLowerCase(), label: client.tier },
     relationship_owner: { id: seed.advisor.memberId, name: seed.advisor.name },
     counts: {
@@ -121,11 +126,23 @@ function toClientBrief(client: SeedClient, seed: ScenarioSeed): ClientBrief {
             members: [{ display_name: client.displayName, role: "self", is_primary: primary }, ...members],
           }
         : null,
-    preferences: preferences.map((row) => ({ ...row, is_confirmed: true })),
+    preferences: preferences.map((row) => ({
+      ...row,
+      type: "other" as const,
+      is_confirmed: true,
+    })),
     health: null,
     documents: [],
     guest_notes: null,
+    internal_notes: null,
+    birthday_during_stay: false,
+    birthday_on: null,
+    important_dates: [],
+    heads_up: [],
+    missing_for_planning: [],
+    planning_ready_note: null,
     last_booking_date: null,
+    travellers: [],
     note: null,
   };
 }
@@ -217,9 +234,10 @@ function toTripRow(trip: SeedTrip, seed: ScenarioSeed): TripHistoryRow {
 function createSeedDeskHandlers(seed: ScenarioSeed, today: string): Omit<DeskAgentHandlers, "getClient"> {
   return {
     async searchClients({ query, limit }) {
-      const terms = words(query);
+      const terms = words(query ?? "");
       const clients = seed.clients
         .filter((client) => {
+          if (terms.length === 0) return false;
           const haystack = `${client.displayName} ${client.email}`.toLowerCase();
           return terms.some((term) => haystack.includes(term));
         })

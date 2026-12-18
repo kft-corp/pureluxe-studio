@@ -125,6 +125,8 @@ export {
   type ClientBrief,
   type ClientListInput,
   type ClientListRow,
+  type ClientPlanningTraveller,
+  type ClientPreferenceType,
   type ClientSearchHit,
   type ClientToolHandlers,
   type DeskToolHandlers,

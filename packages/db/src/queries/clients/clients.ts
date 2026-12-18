@@ -8,6 +8,7 @@ import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
 import type { Client, ClientTierSummary } from "../../schema";
 import { escapeIlike } from "../../utils/ilike";
+import { searchFamilies } from "./client-profile";
 import { findClientTierBySlug } from "./client-tiers";
 
 const CLIENT_COLUMNS =
@@ -69,13 +70,26 @@ export type UpdateClientRecord = UpdateClientInput & {
   updated_by_id: string;
 };
 
+/** Advisor crumb search — name, contact, company, city, desk code (not full street). */
 function contactSearchFilter(q: string): string {
   const pattern = `%${escapeIlike(q)}%`.replaceAll('"', '\\"');
   return [
     `display_name.ilike."${pattern}"`,
+    `first_name.ilike."${pattern}"`,
+    `last_name.ilike."${pattern}"`,
+    `legal_name.ilike."${pattern}"`,
     `email.ilike."${pattern}"`,
     `phone.ilike."${pattern}"`,
+    `whatsapp.ilike."${pattern}"`,
+    `company.ilike."${pattern}"`,
+    `city_of_residence.ilike."${pattern}"`,
+    `address_city.ilike."${pattern}"`,
+    `agency_client_code.ilike."${pattern}"`,
   ].join(",");
+}
+
+function ilikePattern(value: string): string {
+  return `%${escapeIlike(value)}%`;
 }
 
 function parseTierEmbed(value: unknown): ClientTierSummary {
@@ -349,28 +363,107 @@ export async function listClients(
 
 /** Autocomplete — max 10 for Trip Builder / mid-call. */
 export async function searchClients(input: {
-  q: string;
+  /** Free-text crumb; optional when city / company / householdName is set. */
+  q?: string;
   limit: number;
+  /** Optional tier slug filter (regular | vip | vvip). */
+  tier?: "regular" | "vip" | "vvip";
+  /** Optional household id — only members of that family. */
+  householdId?: string;
+  /** Resolve households by name, then restrict to those members. */
+  householdName?: string;
+  /** Only the advisor's owned clients. */
+  owner?: "mine";
+  /** Required when owner is mine. */
+  actorMemberId?: string | null;
+  /** Residence / address city fragment. */
+  city?: string;
+  /** Company name fragment. */
+  company?: string;
+  /** ISO 3166-1 alpha-2 nationality. */
+  nationality?: string;
 }): Promise<
   Array<
     Pick<
       Client,
-      "id" | "display_name" | "email" | "phone" | "tier_id" | "review_status"
+      | "id"
+      | "display_name"
+      | "email"
+      | "phone"
+      | "tier_id"
+      | "review_status"
+      | "company"
+      | "city_of_residence"
+      | "agency_client_code"
     > & { tier: ClientTierSummary; family_id: string | null }
   >
 > {
   const supabase = getServiceClient();
+  const tierRow = input.tier ? await findClientTierBySlug(input.tier) : null;
+  const q = input.q?.trim() ?? "";
+  // Never return an unfiltered client directory from autocomplete.
+  if (
+    !q &&
+    !input.householdId &&
+    !input.householdName?.trim() &&
+    !input.city?.trim() &&
+    !input.company?.trim()
+  ) {
+    return [];
+  }
+
+  let householdIds: string[] | null = null;
+  if (input.householdId) {
+    householdIds = [input.householdId];
+  } else if (input.householdName?.trim()) {
+    const families = await searchFamilies(input.householdName.trim());
+    if (families.length === 0) {
+      return [];
+    }
+    householdIds = families.map((family) => family.family_id);
+  }
+
+  const needsFamilyInner = householdIds != null && householdIds.length > 0;
+
+  let query = supabase
+    .from("clients")
+    .select(
+      `id, display_name, email, phone, tier_id, review_status, company, city_of_residence, agency_client_code, ${TIER_EMBED}, family_members${
+        needsFamilyInner ? "!inner" : ""
+      }(family_id)`,
+    )
+    .eq("active", true);
+
+  if (q) {
+    query = query.or(contactSearchFilter(q));
+  }
+
+  if (tierRow?.id) {
+    query = query.eq("tier_id", tierRow.id);
+  }
+  if (householdIds?.length === 1) {
+    query = query.eq("family_members.family_id", householdIds[0]!);
+  } else if (householdIds && householdIds.length > 1) {
+    query = query.in("family_members.family_id", householdIds);
+  }
+  if (input.owner === "mine" && input.actorMemberId) {
+    query = query.eq("relationship_owner_id", input.actorMemberId);
+  }
+  if (input.city?.trim()) {
+    const city = ilikePattern(input.city.trim()).replaceAll('"', '\\"');
+    query = query.or(
+      `city_of_residence.ilike."${city}",address_city.ilike."${city}"`,
+    );
+  }
+  if (input.company?.trim()) {
+    query = query.ilike("company", ilikePattern(input.company.trim()));
+  }
+  if (input.nationality?.trim()) {
+    query = query.eq("nationality", input.nationality.trim().toUpperCase());
+  }
 
   const { data, error } = await runSupabaseQuery(() =>
-    supabase
-      .from("clients")
-      .select(
-        `id, display_name, email, phone, tier_id, review_status, ${TIER_EMBED}, family_members(family_id)`,
-      )
-      .eq("active", true)
-      .or(contactSearchFilter(input.q))
-      .order("display_name", { ascending: true })
-      .limit(input.limit),
+    query.order("display_name", { ascending: true }).limit(input.limit),
   );
 
   if (error) {
@@ -392,6 +485,9 @@ export async function searchClients(input: {
       tier_id: (row.tier_id as string) || tier.id,
       tier,
       review_status: row.review_status as Client["review_status"],
+      company: (row.company as string | null) ?? null,
+      city_of_residence: (row.city_of_residence as string | null) ?? null,
+      agency_client_code: (row.agency_client_code as string | null) ?? null,
       family_id: familyId,
     };
   });

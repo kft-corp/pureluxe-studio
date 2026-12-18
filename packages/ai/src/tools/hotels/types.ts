@@ -11,6 +11,8 @@ export type HotelBrief = {
    * Null when nothing is on file.
    */
   facts: string | null;
+  /** Client-fit line when hotel_get was called with client_id / trip lead. */
+  client_fit?: string;
 };
 
 export type HotelPriceTier = "Tier 1" | "Tier 2" | "Tier 3";
@@ -121,7 +123,14 @@ export type HotelToolHandlers = {
     name: string;
     checkIn?: string;
     checkOut?: string;
-  }) => Promise<{ hotels: HotelBrief[] }>;
+    /** Research mode: plan stay-rule fit for this client without a trip. */
+    clientId?: string;
+  }) => Promise<{
+    hotels: HotelBrief[];
+    client_selected?: boolean;
+    client_name?: string | null;
+    client_note?: string | null;
+  }>;
   findHotels: (input: {
     name?: string;
     destination?: string;
@@ -145,5 +154,7 @@ export type HotelToolHandlers = {
     checkIn?: string | null;
     /** @deprecated Ignored — open-GDS Hotel Search needs no stay dates. */
     checkOut?: string | null;
+    /** Research mode: plan for this client without a trip. */
+    clientId?: string;
   }) => Promise<HotelFindResult>;
 };

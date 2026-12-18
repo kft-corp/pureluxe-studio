@@ -1,12 +1,18 @@
 import type { HomeAgentHandlers } from "@pureluxe/ai";
 import { AppError } from "@pureluxe/shared";
 
-import { createTripFromChat, requireAssignedTrip } from "@pureluxe/domain";
-
-import { getClientProfile } from "@/lib/clients";
+import {
+  createTripFromChat,
+  getTeamClientBrief,
+  requireAssignedTrip,
+} from "@pureluxe/domain";
 
 import { createDeskTools, type DeskActor } from "./create-desk-tools";
-import { toClientBrief } from "./to-client-brief";
+import {
+  findHotelsWithClientFit,
+  getHotelWithClientFit,
+  getPlaceNotesWithClientFit,
+} from "./research-with-client";
 
 type Options = DeskActor & {
   /** The advisor's send key: one message creates at most one trip, even when retried. */
@@ -16,11 +22,12 @@ type Options = DeskActor & {
 /** Handlers for the home chat (no trip open): lookups, creating a trip, opening one. */
 export function createHomeAgentTools(options: Options): HomeAgentHandlers {
   const actor = { memberId: options.memberId };
+  const desk = createDeskTools(options);
 
   return {
-    ...createDeskTools(options),
+    ...desk,
 
-    async getClient({ clientId }) {
+    async getClient({ clientId, onDate, checkIn, checkOut }) {
       if (!clientId) {
         throw new AppError({
           userMessage: "No trip is open, so pass client_id from client_search.",
@@ -28,8 +35,34 @@ export function createHomeAgentTools(options: Options): HomeAgentHandlers {
           status: 400,
         });
       }
-      return toClientBrief(await getClientProfile(clientId));
+      return getTeamClientBrief(clientId, {
+        onDate: checkIn ?? onDate,
+        checkIn: checkIn ?? onDate,
+        checkOut,
+      });
     },
+
+    /** Research parity with MCP: client_id curates hotels without creating a trip. */
+    findHotels: (input) =>
+      findHotelsWithClientFit({
+        ...input,
+        clientId: input.clientId,
+        includeExperiences: input.includeExperiences ?? false,
+      }),
+
+    getPlaceNotes: (input) =>
+      getPlaceNotesWithClientFit({
+        ...input,
+        clientId: input.clientId,
+      }),
+
+    getHotel: (input) =>
+      getHotelWithClientFit({
+        name: input.name,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+        clientId: input.clientId,
+      }),
 
     createTrip: (input) =>
       createTripFromChat({ actor, idempotencyKey: `trip_create:${options.clientRequestId}` }, input),

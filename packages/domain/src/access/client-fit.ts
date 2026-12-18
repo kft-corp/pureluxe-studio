@@ -1,5 +1,9 @@
 import type { HotelPriceTier } from "@pureluxe/db";
 
+import {
+  isHotelFitPreference,
+  meaningfulMobilityNotes,
+} from "./planning-pack";
 import type { TeamClientBrief } from "./team-desk";
 
 export type ClientFitHint = {
@@ -54,6 +58,7 @@ export function prefHintsFromClientBrief(brief: TeamClientBrief | null): string[
   if (!brief) return [];
   const hints: string[] = [];
   for (const pref of brief.preferences) {
+    if (!isHotelFitPreference(pref.category)) continue;
     const label = clean(pref.label);
     if (!label) continue;
     hints.push(pref.sentiment === "avoid" ? `avoid:${label}` : label);
@@ -62,7 +67,7 @@ export function prefHintsFromClientBrief(brief: TeamClientBrief | null): string[
     const line = clean(diet);
     if (line) hints.push(line);
   }
-  const mobility = clean(brief.health?.mobility_notes);
+  const mobility = meaningfulMobilityNotes(brief.health?.mobility_notes);
   if (mobility) hints.push(mobility);
   return hints;
 }
@@ -71,6 +76,8 @@ export function clientFitHintsFromBrief(brief: TeamClientBrief | null): ClientFi
   if (!brief) return [];
   const hints: ClientFitHint[] = [];
   for (const pref of brief.preferences) {
+    // Flight seat / airline prefs stay off hotel fit (C6).
+    if (!isHotelFitPreference(pref.category)) continue;
     const label = clean(pref.label);
     if (!label) continue;
     const sentiment =
@@ -83,7 +90,8 @@ export function clientFitHintsFromBrief(brief: TeamClientBrief | null): ClientFi
     const line = clean(diet);
     if (line) hints.push({ label: line, sentiment: "diet" });
   }
-  const mobility = clean(brief.health?.mobility_notes);
+  // Mobility is never labelled as diet. “No” / none is not a mobility need.
+  const mobility = meaningfulMobilityNotes(brief.health?.mobility_notes);
   if (mobility) hints.push({ label: mobility, sentiment: "mobility" });
   return hints;
 }
@@ -167,6 +175,12 @@ export function clientFitForHotel(
     choose_if?: string | null;
     style_tags?: string[];
     partner?: string | null;
+    /** hotel_get stay brief / facts block. */
+    facts?: string | null;
+    markets?: string[] | null;
+    stay_rules?: string[] | null;
+    benefits?: string[] | null;
+    transfers?: string[] | null;
   },
   brief: TeamClientBrief | null,
 ): string {
@@ -179,7 +193,12 @@ export function clientFitForHotel(
     hotel.why,
     hotel.choose_if,
     hotel.partner,
+    hotel.facts,
     ...(hotel.style_tags ?? []),
+    ...(hotel.markets ?? []),
+    ...(hotel.stay_rules ?? []),
+    ...(hotel.benefits ?? []),
+    ...(hotel.transfers ?? []),
   ]
     .filter(Boolean)
     .join(" ");
@@ -188,6 +207,43 @@ export function clientFitForHotel(
     context.hints,
     `${context.client_name} has no matching hotel preference on this record.`,
   );
+}
+
+/**
+ * Room-fit hints: hotel prefs plus party occupancy and accessibility cues
+ * so rates_search can flag connecting / family / accessible rooms.
+ */
+export function roomFitHintsFromBrief(brief: TeamClientBrief | null): ClientFitHint[] {
+  const hints = clientFitHintsFromBrief(brief);
+  if (!brief) return hints;
+
+  const children = brief.travellers.filter(
+    (row) => row.party_role === "child" || row.party_role === "infant",
+  );
+  if (children.length > 0) {
+    for (const label of ["family", "connecting", "interconnecting", "suite", "twin"]) {
+      if (!hints.some((hint) => hint.label.toLowerCase() === label)) {
+        hints.push({ label, sentiment: "prefer" });
+      }
+    }
+  }
+
+  if (meaningfulMobilityNotes(brief.health?.mobility_notes)) {
+    for (const label of [
+      "accessible",
+      "wheelchair",
+      "elevator",
+      "lift",
+      "ground floor",
+      "step-free",
+    ]) {
+      if (!hints.some((hint) => hint.label.toLowerCase() === label)) {
+        hints.push({ label, sentiment: "mobility" });
+      }
+    }
+  }
+
+  return hints;
 }
 
 export type ExperienceRankHints = {
@@ -214,7 +270,7 @@ export function experienceRankFromClient(
       party.adults === 2 &&
       /\bhoneymoon\b|\bcouples?\b|\bromantic\b/i.test(blob),
     preferVeg: /\bvegetarian\b|\bvegan\b|\bjain\b|\bveg\b/i.test(blob),
-    preferMobility: Boolean(clean(brief?.health?.mobility_notes)),
+    preferMobility: Boolean(meaningfulMobilityNotes(brief?.health?.mobility_notes)),
     prefHints: hints,
   };
 }
@@ -274,6 +330,8 @@ export function clientFitForRoom(
     room_description?: string | null;
     room_amenities?: string[] | null;
     inclusions?: string[] | null;
+    occupancy?: string | null;
+    max_occupancy?: number | string | null;
   },
   brief: TeamClientBrief | null,
 ): { client_fit: string; recommended_for_client: boolean } {
@@ -284,6 +342,7 @@ export function clientFitForRoom(
       recommended_for_client: false,
     };
   }
+  const hints = roomFitHintsFromBrief(brief);
   const text = [
     room.room_name,
     room.room,
@@ -292,19 +351,48 @@ export function clientFitForRoom(
     room.view,
     room.bed,
     room.room_description,
+    room.occupancy,
+    room.max_occupancy != null ? String(room.max_occupancy) : null,
     ...(room.room_amenities ?? []),
     ...(room.inclusions ?? []),
   ]
     .filter(Boolean)
     .join(" ");
-  const client_fit = fitLine(
+  let client_fit = fitLine(
     text,
-    context.hints,
+    hints,
     `${context.client_name} has no matching room preference on this rate.`,
   );
+
+  if (!brief) {
+    return { client_fit, recommended_for_client: false };
+  }
+
+  // travellers[] excludes the lead — count the lead as one person on the pack.
+  const children = brief.travellers.filter(
+    (row) => row.party_role === "child" || row.party_role === "infant",
+  ).length;
+  const partySize = 1 + brief.travellers.length;
+  const occupancyHint =
+    typeof room.max_occupancy === "number"
+      ? room.max_occupancy
+      : Number.parseInt(String(room.max_occupancy ?? ""), 10);
+  if (
+    Number.isFinite(occupancyHint) &&
+    partySize > 0 &&
+    occupancyHint > 0 &&
+    occupancyHint < partySize
+  ) {
+    const watch = `occupancy ${occupancyHint} may be tight for party of ${partySize}`;
+    client_fit = client_fit.includes("Watch:")
+      ? `${client_fit}, ${watch}`
+      : `${client_fit}. Watch: ${watch}`;
+  }
+
   const recommended_for_client =
-    context.hints.length > 0 &&
+    hints.length > 0 &&
     client_fit.startsWith("Fits:") &&
-    !client_fit.includes("Watch:");
+    !client_fit.includes("Watch:") &&
+    !client_fit.includes("Cannot confirm:");
   return { client_fit, recommended_for_client };
 }
