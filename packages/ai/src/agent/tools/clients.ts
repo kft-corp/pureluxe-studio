@@ -49,8 +49,7 @@ export const clientSearchTool = defineDeskTool({
     "Pass query alone, or city / company / household_name without a name when that is all they gave.",
     "Do not use for the lead client already on the trip (use client_get with no id).",
     "Returns candidates: name, email, phone, tier, review status, household_id, company, city_of_residence, agency_client_code.",
-    "Empty clients[] means no Studio match: say so, ask for another crumb, never invent, never call client_get.",
-    "If empty after owner/tier/city/company/nationality/household filters, offer one retry without the narrowest filter.",
+    "Present by match count: 0 = no Studio match, ask for another crumb, never invent, never client_get (offer one looser retry if filters may be too tight); 1 = client_get that person; 2 or 2+ = markdown table(s) Name | Contact | Tier (+ Client code when present), group 2+ by household_id as Household 1 / 2 without inventing a family name, ask which one before client_get.",
     "When several different people match, a button for each appears under your reply.",
   ].join(" "),
   schema: z
