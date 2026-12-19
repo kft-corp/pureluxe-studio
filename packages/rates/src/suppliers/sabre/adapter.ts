@@ -1,7 +1,11 @@
 import { listActiveSupplierCodesForProperty } from "@pureluxe/db";
 import { rateMessages } from "@pureluxe/shared";
 
-import type { AdapterContext, AdapterResult } from "../../adapters/types";
+import type {
+  AdapterContext,
+  AdapterResult,
+  SabreShopDiagnostic,
+} from "../../adapters/types";
 import type { RawRateInput } from "../../results";
 import type { RateSourceCode } from "../../types";
 import {
@@ -148,7 +152,11 @@ async function enrichWithDetails(options: {
   stay: StayParty;
   availQuotes: RawRateInput[];
   ratePlanCodes?: string[];
-}): Promise<{ quotes: RawRateInput[]; response: unknown | null }> {
+}): Promise<{
+  quotes: RawRateInput[];
+  response: unknown | null;
+  failed: boolean;
+}> {
   const {
     ctx,
     source,
@@ -182,12 +190,13 @@ async function enrichWithDetails(options: {
         propertyId,
         hotelCode,
       });
-      return { quotes: availQuotes, response: detailsResponse };
+      return { quotes: availQuotes, response: detailsResponse, failed: false };
     }
 
     return {
       quotes: mergeAvailAndDetailsQuotes(availQuotes, detailsQuotes),
       response: detailsResponse,
+      failed: false,
     };
   } catch (err) {
     sabreLog.error("details enrichment failed — keeping avail", {
@@ -198,7 +207,7 @@ async function enrichWithDetails(options: {
       message: err instanceof Error ? err.message : String(err),
       status: err instanceof SabreHttpError ? err.status : undefined,
     });
-    return { quotes: availQuotes, response: null };
+    return { quotes: availQuotes, response: null, failed: true };
   }
 }
 
@@ -206,6 +215,8 @@ type ShopOnceResult = {
   quotes: RawRateInput[];
   responses: unknown[];
   appResult: ReturnType<typeof readApplicationResults>;
+  /** GetHotelDetails threw (we cannot trust an empty answer). */
+  detailsFailed: boolean;
 };
 
 /** One uniform-pax Sabre Avail (+ Details) shop. */
@@ -219,6 +230,7 @@ async function shopSabreOnce(options: {
 }): Promise<ShopOnceResult> {
   const { ctx, source, hotelCode, propertyId, stay, ratePlanCodes } = options;
   const responses: unknown[] = [];
+  let detailsFailed = false;
 
   const availResponse = await searchHotelRatesByCode({
     hotelCodes: [hotelCode],
@@ -253,6 +265,7 @@ async function shopSabreOnce(options: {
       ratePlanCodes: source === "gds_negotiated" ? ratePlanCodes : undefined,
     });
     quotes = enriched.quotes;
+    detailsFailed = detailsFailed || enriched.failed;
     if (enriched.response) responses.push(enriched.response);
     if (source === "gds_negotiated") {
       quotes = filterNegotiatedQuotes(quotes, ratePlanCodes);
@@ -296,13 +309,64 @@ async function shopSabreOnce(options: {
       ratePlanCodes: source === "gds_negotiated" ? ratePlanCodes : undefined,
     });
     quotes = enriched.quotes;
+    detailsFailed = detailsFailed || enriched.failed;
     if (enriched.response) responses.push(enriched.response);
     if (source === "gds_negotiated") {
       quotes = filterNegotiatedQuotes(quotes, ratePlanCodes);
     }
   }
 
-  return { quotes, responses, appResult };
+  return { quotes, responses, appResult, detailsFailed };
+}
+
+function upperPlanCode(quote: RawRateInput): string | null {
+  const plan = quote.raw?.rate_plan_code;
+  return typeof plan === "string" && plan.trim()
+    ? plan.trim().toUpperCase()
+    : null;
+}
+
+/** Facts for programme outreach — built from quotes before the shortlist. */
+function buildShopDiagnostic(input: {
+  hotelCode: string;
+  source: GdsSource;
+  ratePlanCodes: string[];
+  shopped: ShopOnceResult | null;
+  multiShop?: boolean;
+  failed?: boolean;
+}): SabreShopDiagnostic {
+  const quotes = input.shopped?.quotes ?? [];
+  const codes = quotes
+    .map(upperPlanCode)
+    .filter((code): code is string => Boolean(code));
+  const unlabelled = quotes.length - codes.length;
+
+  let outcome: SabreShopDiagnostic["outcome"];
+  if (input.failed || !input.shopped) {
+    outcome = "error";
+  } else if (quotes.length > 0) {
+    outcome = "rates";
+  } else if (
+    input.shopped.detailsFailed ||
+    input.shopped.appResult?.severity === "error" ||
+    isBadHotelCodeResult(input.shopped.appResult)
+  ) {
+    outcome = "error";
+  } else {
+    outcome = "no_rates";
+  }
+
+  return {
+    hotel_code: input.hotelCode,
+    outcome,
+    requested_plan_codes:
+      input.source === "gds_negotiated"
+        ? input.ratePlanCodes.map((code) => code.trim().toUpperCase())
+        : [],
+    returned_plan_codes: [...new Set(codes)],
+    unlabelled_quotes: unlabelled,
+    multi_shop: input.multiShop ?? false,
+  };
 }
 
 function stayForOccupancyGroup(
@@ -481,6 +545,14 @@ export async function searchSabre(
           ctx.negotiated_rate_codes,
         ),
         message: message || undefined,
+        sabre: buildShopDiagnostic({
+          hotelCode,
+          source,
+          ratePlanCodes,
+          shopped: null,
+          multiShop: true,
+          failed: true,
+        }),
       };
     }
 
@@ -493,6 +565,13 @@ export async function searchSabre(
       ratePlanCodes,
     });
 
+    const diagnostic = buildShopDiagnostic({
+      hotelCode,
+      source,
+      ratePlanCodes,
+      shopped,
+    });
+
     let quotes = shopped.quotes;
     if (quotes.length === 0) {
       sabreLog.warn("no rates after avail/details", {
@@ -502,10 +581,10 @@ export async function searchSabre(
         ratePlanCodes:
           source === "gds_negotiated" ? ratePlanCodes : undefined,
       });
-      return emptyResult(
-        source,
-        sabreEmptyTeamMessage(source, shopped.appResult),
-      );
+      return {
+        ...emptyResult(source, sabreEmptyTeamMessage(source, shopped.appResult)),
+        sabre: diagnostic,
+      };
     }
 
     quotes = stampProgrammeLabels(
@@ -525,6 +604,7 @@ export async function searchSabre(
       status: "ok",
       quotes,
       message: message || undefined,
+      sabre: diagnostic,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -554,13 +634,22 @@ export async function searchSabre(
       message,
       status: err instanceof SabreHttpError ? err.status : undefined,
     });
-    return emptyResult(
-      source,
-      sabreErrorTeamMessage(kind, source, {
-        badHotelCode:
-          kind === "http_4xx" &&
-          /hotel.?code|invalid.?hotel/i.test(message),
+    return {
+      ...emptyResult(
+        source,
+        sabreErrorTeamMessage(kind, source, {
+          badHotelCode:
+            kind === "http_4xx" &&
+            /hotel.?code|invalid.?hotel/i.test(message),
+        }),
+      ),
+      sabre: buildShopDiagnostic({
+        hotelCode,
+        source,
+        ratePlanCodes,
+        shopped: null,
+        failed: true,
       }),
-    );
+    };
   }
 }

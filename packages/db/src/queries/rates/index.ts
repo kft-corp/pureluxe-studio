@@ -74,6 +74,21 @@ export {
 } from "./destination-routing";
 export { listActiveNegotiatedRateCodes } from "./negotiated-rate-codes";
 export {
+  claimRateProgrammeOutreach,
+  DEFAULT_RATE_PROGRAMME_OUTREACH,
+  getRateProgrammeOutreachSetting,
+  insertRateProgrammeMiss,
+  insertRateProgrammeOutreach,
+  linkRateProgrammeMissToOutreach,
+  loadProgrammeOutreachHotel,
+  markRateProgrammeOutreachSent,
+  parseRateProgrammeOutreachSetting,
+  releaseRateProgrammeOutreach,
+  type InsertRateProgrammeMissInput,
+  type InsertRateProgrammeOutreachInput,
+  type ProgrammeOutreachHotel,
+} from "./rate-programme-outreach";
+export {
   findActivePropertyById,
   findPropertyById,
   findActivePropertyWithSupplierCodes,

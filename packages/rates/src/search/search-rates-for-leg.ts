@@ -7,6 +7,7 @@ import { rateMessages } from "@pureluxe/shared";
 
 import { runAdapterPlan } from "../adapters";
 import { checkOfflineAvailability } from "../offline";
+import { reportProgrammeRateMisses } from "../outreach";
 import { matchRatePrograms } from "./match-rate-programs";
 import {
   buildAdapterPlan,
@@ -25,6 +26,23 @@ import type {
   SearchRatesRequest,
   SearchRatesResult,
 } from "../types";
+
+/** Max time a search waits on programme-rate outreach (it keeps running after). */
+const OUTREACH_WAIT_MS = 8_000;
+
+async function waitAtMost(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function isOfflineSource(code: string): boolean {
   return code === "offline_manual" || code === "offline_contracted";
@@ -183,6 +201,18 @@ export async function searchRatesForLeg(
     wholesalers,
     negotiated_rate_codes,
   });
+
+  // Partner-programme rate misses (e.g. Serandipians not loaded for our PCC):
+  // log + auto-email the hotel. Bounded so a slow DB or SMTP never holds the
+  // search; errors are swallowed inside.
+  await waitAtMost(
+    reportProgrammeRateMisses({
+      request,
+      results: ran.results,
+      negotiated_rate_codes: activeNegotiatedCodes,
+    }),
+    OUTREACH_WAIT_MS,
+  );
 
   const routing: RateRoutingMeta = {
     layer: resolved.layer,
