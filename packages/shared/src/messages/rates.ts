@@ -133,6 +133,10 @@ export const rateMessages = {
       "This hotel isn't offering live rates for that stay (restricted or closed). Try different dates, another hotel, or paste a supplier quote.",
     roomCountRequired:
       "How many rooms for this stay (e.g. 1 or 2)? Set rooms before searching rates — same as dates and party. Do not assume or invent a room count.",
+    roomCountThenStay:
+      "After they answer, pass rooms on rates_search and trip_set_stays with that rooms value so the summary sidebar shows it.",
+    roomCountThenSearch:
+      "After they answer, pass rooms on rates_search. Do not create a trip or call trip_set_stays just to shop.",
     /** Used when party has kids / 4+ guests — suggest 2 without inventing. */
     roomCountSuggestFamily:
       "Families often need 2 rooms for live rates (many hotels only sleep about 3 in one room).",
@@ -196,6 +200,8 @@ export const rateMessages = {
       "That room split doesn't match the party. Each room needs at least one adult, and adults/children across rooms must add up to the trip party.",
     roomAdultsPerRoom:
       "Each room needs at least one adult. Adjust rooms or party, then search rates again.",
+    childAgesRequired:
+      "Ask for each child's age before searching family rates. Do not invent ages.",
     roomOccupancyNotDivisible:
       "This party doesn't divide evenly across those rooms. Confirm who sleeps in each room (e.g. 2 adults + child in one room and 1 adult in the other), change the room count, or paste a hotel quote — do not invent a split.",
     sabreMultiOccupancyPartial:
@@ -287,6 +293,8 @@ export const rateMessages = {
       "Preferred hotels from the destination guide — none have rates loaded yet. Suggest names now; ask for a paste quote early for this stay (don't wait until send), or pick a hotel I can price.",
     mixed:
       "Shoppable hotels first; guide hotels fill the rest. Only call rates for shoppable picks, or paste a quote for the others.",
+    shoppableOnly:
+      "These hotels can be priced now with rates_search.",
   },
 } as const;
 

@@ -101,8 +101,8 @@ export const ratesSearchTool = defineAgentTool({
   name: "rates_search",
   description: [
     "Search rates for one or more hotels in a destination for given dates and party. A saved stay hotel is NOT required — never ask the advisor to save a stay or confirm before searching.",
-    "HARD GATE: only call when check-in, check-out, rooms, and adult count are known from the trip facts or this message. Prefer the stay that matches destination (multi-city: Maldives hotels → Maldives stay dates, not the full trip window); else pass check_in/check_out from that stay or the advisor message; party from travellers. If any of those are missing, do NOT call this tool and do NOT invent dates, party, or rooms — ask once in plain text. Child count may be 0.",
-    "ROOMS: required before every rates_search when stay.rooms is unset — ask once and suggest (e.g. family of four: \"1 or 2 for Tokyo? Families often need 2 for live rates\"), then trip_set_stays with rooms and pass rooms here (Studio saves rooms on the stay for the summary sidebar). Never invent or default a room count. Prefer stay.rooms from trip facts when set. Rooms are optional at trip create.",
+    "HARD GATE: only call when check-in, check-out, rooms, and adult count are known from the trip facts or this message. Prefer the stay that matches destination (multi-city: Maldives hotels → Maldives stay dates, not the full trip window); else pass check_in/check_out from that stay or the advisor message; party from travellers. If any of those are missing, do NOT call this tool and do NOT invent dates, party, or rooms — ask once in plain text. Child count may be 0. If children are travelling, ask each child's age once when missing, then pass child_ages. Do not invent ages.",
+    "ROOMS: required before every rates_search when stay.rooms is unset — ask once and suggest (e.g. family of four: \"1 or 2 for Tokyo? Families often need 2 for live rates\"). If a trip is open, then trip_set_stays with rooms and pass rooms here. If no trip is open, pass rooms on this call only — do not create a trip or call trip_set_stays just to shop. Never invent or default a room count. Prefer stay.rooms from trip facts when set. Rooms are optional at trip create.",
     "MULTI-ROOM SPLITS: when rooms > 1 and the party divides evenly, call this tool — Studio applies a matching split. When it does not (e.g. 3A+1C in 2 rooms), ask who sleeps in each room, then pass room_occupancies (matching or mixed both OK) — Studio prices mixed layouts as separate rooms and combines totals. Never invent a split. Each room ≥1 adult.",
     "Use when the advisor names hotels for prices, asks for rates / cheapest / compare costs, or says \"need rates\" / \"suggest and get rates\". Pass hotels in one call (max 5); they run in parallel. Never ask \"Search rates?\".",
     "Do not use after hotel_find when the advisor only asked to suggest or find hotels — wait until they ask for rates in plain text.",
@@ -138,7 +138,7 @@ export const ratesSearchTool = defineAgentTool({
         .max(10)
         .optional()
         .describe(
-          "Rooms from advisor or stay.rooms. Required when unset on trip facts — never invent or default. After the advisor answers, pass this and trip_set_stays with the same value.",
+          "Rooms from advisor or stay.rooms. Required when unset — never invent or default. If a trip is open, after they answer pass this and trip_set_stays. If no trip is open, pass rooms on this call only.",
         ),
       adults: z
         .number()

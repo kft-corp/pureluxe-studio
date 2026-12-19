@@ -3,17 +3,20 @@ import { searchActivePropertiesByName, searchPropertiesRanked } from "@pureluxe/
 import {
   AppError,
   hasPermission,
+  hotelMessages,
   journeyToday,
   listBookingsQuerySchema,
   listClientsQuerySchema,
   listJourneysQuerySchema,
+  type PlaceNoteTopic,
 } from "@pureluxe/shared";
 import {
-  answerAtlasStay,
+  experienceRankFromClient,
   findHotels,
+  getTeamHotelFacts,
+  getTeamPlaceNotes,
   loadHotelStayFacts,
   searchTeamClients,
-  type AtlasHotelChoice,
 } from "@pureluxe/domain";
 
 import { getBookingDetail, listBookingDirectory } from "@/lib/bookings";
@@ -35,12 +38,6 @@ export type DeskActor = {
 const DEFAULT_LIMIT = 10;
 const CLIENT_MATCHES = 8;
 const HOTEL_MATCHES = 3;
-
-const CONTRACTED: Record<AtlasHotelChoice["contractStatus"], boolean | null> = {
-  contracted: true,
-  not_yet_contracted: false,
-  unknown: null,
-};
 
 function requireAccess(actor: DeskActor, permission: string, area: string) {
   if (hasPermission(actor.permissions, permission)) return;
@@ -93,41 +90,43 @@ export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getC
     },
 
     async getPlaceNotes({
-      query,
+      topic,
       cityHint,
       destination,
+      hotelName,
       applyIn,
-      earlier,
+      scope,
       travelFrom,
       travelTo,
       adults,
       children,
+      full,
+      ask,
     }) {
-      const atlas = await answerAtlasStay({
-        question: query,
-        cityHint: cityHint ?? null,
-        destination: destination ?? null,
-        applyIn: applyIn ?? null,
-        earlier: earlier ?? null,
-        travelFrom: travelFrom ?? null,
-        travelTo: travelTo ?? null,
-        adults: adults ?? null,
-        children: children ?? null,
+      const rank = experienceRankFromClient(
+        null,
+        { adults, children },
+        ask ?? "",
+      );
+      return getTeamPlaceNotes({
+        topic: topic as PlaceNoteTopic,
+        cityHint,
+        destination,
+        hotelName,
+        applyIn,
+        scope,
+        travelFrom,
+        travelTo,
+        adults,
+        children,
+        full: full === true,
+        ask,
+        preferFamily: rank.preferFamily,
+        preferCouples: rank.preferCouples,
+        preferVeg: rank.preferVeg,
+        preferMobility: rank.preferMobility,
+        prefHints: rank.prefHints.length > 0 ? rank.prefHints : undefined,
       });
-      const placeTitle =
-        atlas.place.city?.trim() ||
-        atlas.place.country?.trim() ||
-        null;
-      return {
-        matched: atlas.matched,
-        title: placeTitle,
-        notes: atlas.matched ? atlas.answer : null,
-        hotels: atlas.hotels.map((hotel) => ({
-          name: hotel.name,
-          city: hotel.city,
-          contracted: CONTRACTED[hotel.contractStatus],
-        })),
-      };
     },
 
     async searchTrips({ clientId, query, stage, mine, limit }) {
@@ -167,11 +166,32 @@ export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getC
     },
 
     /** Prefer home/trip overrides with client fit; this path stays general. */
-    async getHotel({ name, checkIn, checkOut }) {
+    async getHotel({ name, propertyId, entityId, destination, checkIn, checkOut }) {
+      if (propertyId || entityId) {
+        return getTeamHotelFacts({
+          name,
+          propertyId,
+          entityId,
+          destination,
+          checkIn,
+          checkOut,
+        });
+      }
+      const lookupName = name?.trim() ?? "";
+      if (lookupName.length < 2) {
+        return {
+          hotels: [],
+          did_you_mean: [],
+          note: hotelMessages.note.hotelGetNeedLookup,
+        };
+      }
       type HotelRow = { id: string; name: string; city: string | null; country: string | null };
       let properties: HotelRow[] = [];
       try {
-        const ranked = await searchPropertiesRanked({ query: name, limit: HOTEL_MATCHES });
+        const ranked = await searchPropertiesRanked({
+          query: lookupName,
+          limit: HOTEL_MATCHES,
+        });
         properties = ranked.map((hit) => ({
           id: hit.id,
           name: hit.name,
@@ -179,7 +199,7 @@ export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getC
           country: hit.country,
         }));
       } catch {
-        properties = await searchActivePropertiesByName(name, HOTEL_MATCHES);
+        properties = await searchActivePropertiesByName(lookupName, HOTEL_MATCHES);
       }
       const hotels = await Promise.all(
         properties.map(async (property) => {
@@ -193,6 +213,7 @@ export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getC
             name: property.name,
             city: property.city ?? null,
             country: property.country ?? null,
+            property_id: property.id,
             contracted: (facts?.contractCount ?? 0) > 0,
             facts: facts?.chatBrief ?? null,
           };

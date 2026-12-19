@@ -59,6 +59,9 @@ export function createHomeAgentTools(options: Options): HomeAgentHandlers {
     getHotel: (input) =>
       getHotelWithClientFit({
         name: input.name,
+        propertyId: input.propertyId,
+        entityId: input.entityId,
+        destination: input.destination,
         checkIn: input.checkIn,
         checkOut: input.checkOut,
         clientId: input.clientId,

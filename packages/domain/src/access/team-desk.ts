@@ -17,31 +17,32 @@ import {
   listClientRelationships,
   listClients,
   listJourneys,
-  findActiveKbEntityByPropertyId,
-  findKbHotelStayInfo,
+  findActiveKbEntityById,
+  findActivePropertyById,
   listActiveSabreCodesForPropertyIds,
   searchActivePropertiesByName,
-  listKbExperiencesForPlaceSuggest,
   searchClients,
   searchPropertiesRanked,
   type Booking,
   type JourneyCard,
-  type KbExperienceSuggestHit,
 } from "@pureluxe/db";
 import {
   AppError,
   bookingMessages,
+  hotelMessages,
   journeyToday,
   listBookingsQuerySchema,
   listClientsQuerySchema,
   listJourneysQuerySchema,
+  type PlaceNoteScope,
+  type PlaceNoteTopic,
 } from "@pureluxe/shared";
 import {
-  defaultDiscoverStayDates,
-  extractHotelAdvisorFacts,
-  isSabreConfigured,
-  searchHotelDetailsByCode,
-} from "@pureluxe/rates";
+  loadHotelGetStartingPrice,
+  loadHotelGetStoredContent,
+  loadSabreHotelContent,
+  mergeHotelGetLines,
+} from "./hotel-get-detail";
 
 import { requireActiveClient } from "../clients/require-active-client";
 import {
@@ -61,11 +62,15 @@ import {
   type PlanningTraveller,
 } from "./planning-pack";
 import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
-import { answerAtlasStay } from "../stays/atlas-stay";
+import {
+  loadStructuredPlaceNotes,
+  type PlaceExperience,
+  type StructuredPlaceNotes,
+} from "../stays/place-notes";
 
 const CLIENT_MATCHES = 8;
 const HOTEL_MATCHES = 3;
-/** Live Sabre details for missing hotel_get times. Cap keeps a fuzzy name match from opening many shops. */
+/** Live Sabre content for non-contracted hotel_get. Cap keeps a fuzzy name match from opening many shops. */
 const LIVE_HOTEL_TIME_LOOKUPS = 3;
 const PROFILE_LIMITS = {
   preferences: 100,
@@ -666,6 +671,8 @@ type TeamHotelFactsResult = {
     name: string;
     city: string | null;
     country: string | null;
+    property_id?: string | null;
+    entity_id?: string | null;
     contracted: boolean;
     facts: string | null;
     check_in_time?: string | null;
@@ -681,108 +688,244 @@ type TeamHotelFactsResult = {
     extras?: string[];
     contract_terms?: string[];
     blackouts?: string[];
+    address?: string | null;
+    phone?: string | null;
+    area?: string | null;
+    brand?: string | null;
+    about?: string | null;
+    amenities?: string[];
+    dining_notes?: string | null;
+    wellness_notes?: string | null;
+    rating?: string | null;
+    starting_price?: number | null;
+    starting_currency?: string | null;
+    starting_price_note?: string | null;
   }>;
+  did_you_mean: string[];
+  note: string | null;
 };
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+const HOTEL_GET_LINKED_SCORE = 0.7;
+const HOTEL_GET_UNSURE_SCORE = 0.35;
+const HOTEL_GET_SCORE_GAP = 0.15;
+const INTERNAL_HOTEL_FACT =
+  /\b(?:sabre cert smoke|property_supplier_codes|auto-discovered via sabre|named live lookup found no sabre|contracted seasons optional)\b/i;
+const STAY_FACT_LISTS = [
+  "payment",
+  "cancellation",
+  "offers",
+  "required_charges",
+  "stay_rules",
+  "transfers",
+  "markets",
+  "benefits",
+  "extras",
+  "contract_terms",
+  "blackouts",
+] as const;
+
+type HotelGetMatch = {
+  id: string;
+  name: string;
+  city: string | null;
+  country: string | null;
+  destination?: string | null;
+  score?: number;
+  aliases?: string[];
+};
+
+function foldHotelGetName(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function stayDatesForHotelTimes(
-  checkIn?: string,
-  checkOut?: string,
-): { checkIn: string; checkOut: string } {
-  const start = checkIn?.trim() ?? "";
-  const end = checkOut?.trim() ?? "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end) && end > start) {
-    return { checkIn: start, checkOut: end };
+function exactHotelGetHit(query: string, hit: HotelGetMatch): boolean {
+  const needle = foldHotelGetName(query);
+  if (!needle) return false;
+  if (foldHotelGetName(hit.name) === needle) return true;
+  return (hit.aliases ?? []).some((alias) => foldHotelGetName(alias) === needle);
+}
+
+function placeMatchesHotelGet(
+  hit: HotelGetMatch,
+  destination: string | null,
+): boolean {
+  if (!destination) return true;
+  const needle = destination.trim().toLowerCase();
+  if (!needle) return true;
+  return [hit.city, hit.country, hit.destination].some(
+    (value) => (value ?? "").trim().toLowerCase() === needle,
+  );
+}
+
+/** Keep one clear hotel. Several close names become did-you-mean. */
+function pickHotelGetMatches(
+  query: string,
+  hits: HotelGetMatch[],
+): { hits: HotelGetMatch[]; didYouMean: string[] } {
+  if (hits.length === 0) return { hits: [], didYouMean: [] };
+
+  const exact = hits.filter((hit) => exactHotelGetHit(query, hit));
+  if (exact.length === 1) return { hits: exact, didYouMean: [] };
+  if (exact.length > 1) {
+    return { hits: [], didYouMean: exact.map((hit) => hit.name) };
   }
-  return defaultDiscoverStayDates();
+
+  const ranked = [...hits].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const top = ranked[0]!;
+  const second = ranked[1];
+  const topScore = top.score ?? 0;
+  const clearWinner =
+    topScore >= HOTEL_GET_LINKED_SCORE &&
+    (!second ||
+      topScore - (second.score ?? 0) >= HOTEL_GET_SCORE_GAP ||
+      topScore >= 0.95);
+  if (clearWinner) return { hits: [top], didYouMean: [] };
+
+  const close = ranked.filter(
+    (hit) => (hit.score ?? HOTEL_GET_UNSURE_SCORE) >= HOTEL_GET_UNSURE_SCORE,
+  );
+  if (close.length === 1 && (close[0]?.score ?? 0) > 0) {
+    return { hits: close, didYouMean: [] };
+  }
+  if (close.length > 1) {
+    return { hits: [], didYouMean: close.map((hit) => hit.name) };
+  }
+  if (hits.length === 1) return { hits, didYouMean: [] };
+  return { hits: [], didYouMean: hits.map((hit) => hit.name) };
 }
 
-function textTime(value: string | null | undefined): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
+/** Drop ops / smoke booking notes from advisor-facing hotel facts. */
+function publicHotelFacts(brief: string | null | undefined): string | null {
+  const text = brief?.trim() || null;
+  if (!text) return null;
+  const kept = text.split(/\r?\n/).filter((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return true;
+    return !INTERNAL_HOTEL_FACT.test(trimmed);
+  });
+  const joined = kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const withoutHeadings = joined.replace(/^\*\*[^*]+\*\*$/gm, "").trim();
+  return withoutHeadings ? joined : null;
 }
 
-async function atlasStayTimes(propertyId: string): Promise<{
-  checkIn: string | null;
-  checkOut: string | null;
-}> {
-  try {
-    const entity = await findActiveKbEntityByPropertyId(propertyId);
-    if (!entity) return { checkIn: null, checkOut: null };
-    const stay = await findKbHotelStayInfo(entity.id);
+function stayRulesMissing(hotel: TeamHotelFactsResult["hotels"][number]): boolean {
+  return STAY_FACT_LISTS.every((key) => (hotel[key] ?? []).length === 0);
+}
+
+async function resolveHotelGetById(input: {
+  propertyId?: string | null;
+  entityId?: string | null;
+}): Promise<HotelGetMatch | null> {
+  const propertyId = input.propertyId?.trim() || null;
+  const entityId = input.entityId?.trim() || null;
+  if (propertyId) {
+    const property = await findActivePropertyById(propertyId);
+    if (!property) return null;
     return {
-      checkIn: textTime(stay?.check_in_time),
-      checkOut: textTime(stay?.check_out_time),
+      id: property.id,
+      name: property.name,
+      city: property.city,
+      country: property.country,
+      destination: property.destination,
     };
-  } catch {
-    return { checkIn: null, checkOut: null };
   }
-}
-
-async function sabreStayTimes(input: {
-  hotelCode: string;
-  checkIn?: string;
-  checkOut?: string;
-}): Promise<{ checkIn: string | null; checkOut: string | null }> {
-  if (!isSabreConfigured()) return { checkIn: null, checkOut: null };
-  try {
-    const stay = stayDatesForHotelTimes(input.checkIn, input.checkOut);
-    const response = await searchHotelDetailsByCode({
-      hotelCode: input.hotelCode,
-      checkIn: stay.checkIn,
-      checkOut: stay.checkOut,
-      adults: 2,
-      children: 0,
-      rooms: 1,
-    });
-    const root = asRecord(response);
-    const rs = asRecord(root?.GetHotelDetailsRS) ?? root;
-    const details = asRecord(rs?.HotelDetailsInfo) ?? rs;
-    const facts = extractHotelAdvisorFacts(
-      asRecord(details?.HotelInfo),
-      asRecord(details?.HotelDescriptiveInfo),
-    );
-    return {
-      checkIn: textTime(facts.check_in_time),
-      checkOut: textTime(facts.check_out_time),
-    };
-  } catch {
-    return { checkIn: null, checkOut: null };
-  }
+  if (!entityId) return null;
+  const entity = await findActiveKbEntityById(entityId);
+  if (!entity || entity.entity_type !== "hotel" || !entity.property_id) return null;
+  const property = await findActivePropertyById(entity.property_id);
+  if (!property) return null;
+  return {
+    id: property.id,
+    name: property.name,
+    city: property.city,
+    country: property.country,
+    destination: property.destination,
+  };
 }
 
 async function loadTeamHotelFacts(input: {
-  name: string;
+  name?: string | null;
+  propertyId?: string | null;
+  entityId?: string | null;
+  destination?: string | null;
   checkIn?: string;
   checkOut?: string;
   full?: boolean;
 }): Promise<TeamHotelFactsResult> {
-  const matchLimit = input.full ? 10 : HOTEL_MATCHES;
-  let properties: Array<{
-    id: string;
-    name: string;
-    city: string | null;
-    country: string | null;
-  }> = [];
-  try {
-    const ranked = await searchPropertiesRanked({
-      query: input.name,
-      limit: matchLimit,
-    });
-    properties = ranked.map((hit) => ({
-      id: hit.id,
-      name: hit.name,
-      city: hit.city,
-      country: hit.country,
-    }));
-  } catch {
-    properties = await searchActivePropertiesByName(input.name, matchLimit);
+  const propertyId = input.propertyId?.trim() || null;
+  const entityId = input.entityId?.trim() || null;
+  const name = input.name?.trim() || "";
+  let pickedHits: HotelGetMatch[] = [];
+
+  if (propertyId || entityId) {
+    const byId = await resolveHotelGetById({ propertyId, entityId });
+    if (!byId) {
+      return {
+        hotels: [],
+        did_you_mean: [],
+        note: hotelMessages.note.hotelGetIdNotFound,
+      };
+    }
+    pickedHits = [byId];
+  } else {
+    if (name.length < 2) {
+      return {
+        hotels: [],
+        did_you_mean: [],
+        note: hotelMessages.note.hotelGetNeedLookup,
+      };
+    }
+    const matchLimit = input.full ? 10 : HOTEL_MATCHES;
+    const destination = input.destination?.trim() || null;
+    let ranked: HotelGetMatch[] = [];
+    try {
+      const hits = await searchPropertiesRanked({
+        query: name,
+        destination,
+        limit: matchLimit,
+      });
+      ranked = hits.map((hit) => ({
+        id: hit.id,
+        name: hit.name,
+        city: hit.city,
+        country: hit.country,
+        destination: hit.destination,
+        score: hit.score,
+        aliases: hit.aliases,
+      }));
+    } catch {
+      const fallback = await searchActivePropertiesByName(name, matchLimit);
+      ranked = fallback
+        .map((hit) => ({
+          id: hit.id,
+          name: hit.name,
+          city: hit.city,
+          country: hit.country,
+          destination: hit.destination,
+        }))
+        .filter((hit) => placeMatchesHotelGet(hit, destination));
+    }
+
+    const picked = pickHotelGetMatches(name, ranked);
+    if (picked.hits.length === 0) {
+      return {
+        hotels: [],
+        did_you_mean: picked.didYouMean,
+        note:
+          picked.didYouMean.length > 0
+            ? hotelMessages.note.hotelGetDidYouMean
+            : hotelMessages.note.hotelGetNotFound,
+      };
+    }
+    pickedHits = picked.hits;
   }
 
+  const properties = pickedHits;
   let sabreCodes = new Map<string, string>();
   if (input.full) {
     try {
@@ -802,68 +945,111 @@ async function loadTeamHotelFacts(input: {
         checkOut: input.checkOut ?? null,
         contractId: null,
       });
+      const contracted = (facts?.contractCount ?? 0) > 0;
       const row = {
         name: property.name,
         city: property.city ?? null,
         country: property.country ?? null,
-        contracted: (facts?.contractCount ?? 0) > 0,
-        facts: facts?.chatBrief ?? null,
+        property_id: property.id,
+        contracted,
+        facts: publicHotelFacts(facts?.chatBrief),
       };
       if (!input.full) return row;
-      let checkInTime = facts?.checkInTime ?? null;
-      let checkOutTime = facts?.checkOutTime ?? null;
-      if (!checkInTime || !checkOutTime) {
-        const atlas = await atlasStayTimes(property.id);
-        checkInTime = checkInTime ?? atlas.checkIn;
-        checkOutTime = checkOutTime ?? atlas.checkOut;
-      }
-      if (
-        (!checkInTime || !checkOutTime) &&
-        index < LIVE_HOTEL_TIME_LOOKUPS
-      ) {
+
+      const stored = await loadHotelGetStoredContent(property.id);
+      const starting = await loadHotelGetStartingPrice(
+        property.id,
+        stored.currency,
+      );
+      let checkInTime = facts?.checkInTime ?? stored.checkIn;
+      let checkOutTime = facts?.checkOutTime ?? stored.checkOut;
+      let address = stored.address;
+      let phone = stored.phone;
+      let brand = stored.brand;
+      let amenities = stored.amenities;
+      let cancellation = facts?.cancellationLines ?? [];
+      let payment = facts?.paymentLines ?? [];
+      let rating: string | null = null;
+
+      // Contracted hotels keep stored rates and policies. Do not mix Sabre.
+      if (!contracted && index < LIVE_HOTEL_TIME_LOOKUPS) {
         const hotelCode = sabreCodes.get(property.id)?.trim() ?? "";
         if (hotelCode) {
-          const live = await sabreStayTimes({
+          const live = await loadSabreHotelContent({
             hotelCode,
             checkIn: input.checkIn,
             checkOut: input.checkOut,
           });
-          checkInTime = checkInTime ?? live.checkIn;
-          checkOutTime = checkOutTime ?? live.checkOut;
+          if (live) {
+            checkInTime = checkInTime ?? live.checkIn;
+            checkOutTime = checkOutTime ?? live.checkOut;
+            address = address ?? live.address;
+            phone = phone ?? live.phone;
+            brand = brand ?? live.brand;
+            amenities = mergeHotelGetLines(amenities, live.amenities);
+            if (cancellation.length === 0) cancellation = live.cancellation;
+            if (payment.length === 0) payment = live.payment;
+            rating = live.rating;
+          }
         }
       }
+
       return {
         ...row,
         check_in_time: checkInTime,
         check_out_time: checkOutTime,
-        payment: facts?.paymentLines ?? [],
-        cancellation: facts?.cancellationLines ?? [],
+        payment,
+        cancellation,
         offers: facts?.offers ?? [],
         required_charges: facts?.requiredCharges ?? [],
-        stay_rules: facts?.stayRules ?? [],
+        stay_rules: mergeHotelGetLines(facts?.stayRules, stored.stayRules),
         transfers: facts?.transferLines ?? [],
         markets: facts?.marketLines ?? [],
         benefits: facts?.benefitLines ?? [],
         extras: facts?.extraLines ?? [],
         contract_terms: facts?.contractTerms ?? [],
         blackouts: facts?.blackoutLines ?? [],
+        address,
+        phone,
+        entity_id: stored.entity_id,
+        area: stored.area,
+        brand,
+        about: stored.about,
+        amenities,
+        dining_notes: stored.dining_notes,
+        wellness_notes: stored.wellness_notes,
+        rating,
+        starting_price: starting?.amount ?? null,
+        starting_currency: starting?.currency ?? null,
+        starting_price_note: starting?.note ?? null,
       };
     }),
   );
-  return { hotels };
+  const missingStayRules = input.full === true && hotels.some(stayRulesMissing);
+  return {
+    hotels,
+    did_you_mean: [],
+    note: missingStayRules ? hotelMessages.note.hotelGetStayRulesMissing : null,
+  };
 }
 
 /** Hotel facts for team doors. MCP passes full true for structured facts. */
 export async function getTeamHotelFacts(input: {
-  name: string;
+  name?: string | null;
+  propertyId?: string | null;
+  entityId?: string | null;
+  destination?: string | null;
   checkIn?: string;
   checkOut?: string;
   full?: boolean;
 }): Promise<TeamHotelFactsResult> {
   return readStampedCache({
     key: [
-      "hotel-get",
-      input.name.trim().toLowerCase(),
+      "hotel-get-v4",
+      input.name?.trim().toLowerCase() ?? "",
+      input.propertyId?.trim().toLowerCase() ?? "",
+      input.entityId?.trim().toLowerCase() ?? "",
+      input.destination?.trim().toLowerCase() ?? "",
       input.checkIn?.trim() ?? "",
       input.checkOut?.trim() ?? "",
       input.full === true ? "1" : "0",
@@ -874,72 +1060,25 @@ export async function getTeamHotelFacts(input: {
   });
 }
 
-export type TeamPlaceExperience = {
-  kind: "activity" | "restaurant";
-  name: string;
-  city: string | null;
-  guide_type: string | null;
-  who_it_suits: string | null;
-  lead_time: string | null;
-  veg_jain: string | null;
-  why: string | null;
-};
+export type TeamPlaceExperience = PlaceExperience;
 
-export type TeamPlaceNotes = {
-  matched: boolean;
-  title: string | null;
-  notes: string | null;
-  hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
-  experiences: TeamPlaceExperience[];
-};
-
-function wantsStructuredExperiences(query: string): boolean {
-  return /\b(things to do|what to do|experiences?|activit\w*|restaurants?|where to eat|dining|vegetarian|jain|omakase|food|eat|tea ceremony|sumo|teamlab|book ahead)\b/i.test(
-    query,
-  );
-}
-
-function experienceLimits(
-  query: string,
-  full: boolean,
-): { activityLimit: number; restaurantLimit: number } {
-  const restaurantsOnly =
-    /\brestaurants?|where to eat|dining|omakase|vegetarian|jain\b/i.test(query) &&
-    !/\bthings to do|experiences?|activit\w*\b/i.test(query);
-  const activitiesOnly =
-    /\bthings to do|experiences?|activit\w*\b/i.test(query) &&
-    !/\brestaurants?|where to eat|dining|omakase\b/i.test(query);
-  if (restaurantsOnly) return { activityLimit: 0, restaurantLimit: full ? 6 : 3 };
-  if (activitiesOnly) return { activityLimit: full ? 8 : 4, restaurantLimit: 0 };
-  return { activityLimit: full ? 6 : 3, restaurantLimit: full ? 4 : 2 };
-}
-
-function toTeamPlaceExperience(hit: KbExperienceSuggestHit): TeamPlaceExperience {
-  return {
-    kind: hit.kind,
-    name: hit.name,
-    city: hit.city,
-    guide_type: hit.guide_type,
-    who_it_suits: hit.who_it_suits,
-    lead_time: hit.lead_time,
-    veg_jain: hit.veg_jain,
-    why: hit.why,
-  };
-}
+export type TeamPlaceNotes = StructuredPlaceNotes;
 
 type TeamPlaceNotesInput = {
-  query: string;
-  /** Original advisor ask. Used to choose experience limits without client-hint words. */
-  ask?: string;
+  topic: PlaceNoteTopic;
   cityHint?: string;
   destination?: string;
+  hotelName?: string;
   applyIn?: string;
-  earlier?: string;
+  scope?: PlaceNoteScope;
   travelFrom?: string;
   travelTo?: string;
   adults?: number;
   children?: number;
   full?: boolean;
+  passportCountryCode?: string | null;
+  clientSelected?: boolean;
+  ask?: string | null;
   preferFamily?: boolean;
   preferCouples?: boolean;
   preferVeg?: boolean;
@@ -947,84 +1086,27 @@ type TeamPlaceNotesInput = {
   prefHints?: string[] | null;
 };
 
-async function loadTeamPlaceNotes(input: TeamPlaceNotesInput): Promise<TeamPlaceNotes> {
-  const advisorAsk = input.ask?.trim() || input.query;
-  const question =
-    input.full && !/\b(full|detailed|details|everything|complete)\b/i.test(advisorAsk)
-      ? `${advisorAsk} full detailed`
-      : advisorAsk;
-  const atlas = await answerAtlasStay({
-    question,
-    cityHint: input.cityHint ?? null,
-    destination: input.destination ?? null,
-    applyIn: input.applyIn ?? null,
-    earlier: input.earlier ?? null,
-    travelFrom: input.travelFrom ?? null,
-    travelTo: input.travelTo ?? null,
-    adults: input.adults ?? null,
-    children: input.children ?? null,
-  });
-  const contracted: Record<string, boolean | null> = {
-    contracted: true,
-    not_yet_contracted: false,
-    unknown: null,
-  };
-  const hotels = atlas.hotels.map((hotel) => ({
-    name: hotel.name,
-    city: hotel.city,
-    contracted: contracted[hotel.contractStatus] ?? null,
-  }));
-  let experiences: TeamPlaceExperience[] = [];
-  const place =
-    atlas.place.city?.trim() ||
-    atlas.place.country?.trim() ||
-    input.destination?.trim() ||
-    input.cityHint?.trim() ||
-    null;
-  if (atlas.matched && place && wantsStructuredExperiences(advisorAsk)) {
-    try {
-      const limits = experienceLimits(advisorAsk, input.full === true);
-      const rows = await listKbExperiencesForPlaceSuggest({
-        place,
-        ...limits,
-        preferFamily: input.preferFamily,
-        preferCouples: input.preferCouples,
-        preferVeg: input.preferVeg,
-        preferMobility: input.preferMobility,
-        prefHints: input.prefHints,
-      });
-      experiences = rows.map(toTeamPlaceExperience);
-    } catch {
-      experiences = [];
-    }
-  }
-  return {
-    matched: atlas.matched,
-    title: atlas.place.city?.trim() || atlas.place.country?.trim() || null,
-    notes: atlas.matched ? atlas.answer : null,
-    hotels,
-    experiences,
-  };
-}
-
 /** Place notes for team doors. */
 export async function getTeamPlaceNotes(
   input: TeamPlaceNotesInput,
 ): Promise<TeamPlaceNotes> {
   return readStampedCache({
     key: [
-      "place-notes",
-      input.query.trim().toLowerCase(),
-      input.ask?.trim().toLowerCase() ?? "",
+      "place-notes-v5",
+      input.topic,
       input.cityHint?.trim().toLowerCase() ?? "",
       input.destination?.trim().toLowerCase() ?? "",
+      input.hotelName?.trim().toLowerCase() ?? "",
       input.applyIn?.trim() ?? "",
-      input.earlier?.trim() ?? "",
+      input.scope ?? "",
       input.travelFrom?.trim() ?? "",
       input.travelTo?.trim() ?? "",
       String(input.adults ?? ""),
       String(input.children ?? ""),
       input.full === true ? "1" : "0",
+      input.passportCountryCode?.trim().toUpperCase() ?? "",
+      input.clientSelected === true ? "1" : "0",
+      input.ask?.trim().toLowerCase() ?? "",
       input.preferFamily === true ? "1" : "0",
       input.preferCouples === true ? "1" : "0",
       input.preferVeg === true ? "1" : "0",
@@ -1033,6 +1115,6 @@ export async function getTeamPlaceNotes(
     ].join("|"),
     stamp: readAtlasPlaceStamp,
     maxAgeMs: CACHE_TTL_PLACE_NOTES_MS,
-    load: () => loadTeamPlaceNotes(input),
+    load: () => loadStructuredPlaceNotes(input),
   });
 }

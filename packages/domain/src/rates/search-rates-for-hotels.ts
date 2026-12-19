@@ -160,6 +160,11 @@ export type SearchRatesForHotelsInput = {
   /** Stated child ages; preferred over passport DOBs when set. */
   childAges?: number[];
   /**
+   * Market codes for a no-trip research shop.
+   * Trip shops still load market from the trip lead.
+   */
+  marketCodes?: string[];
+  /**
    * Guests per room when rooms > 1 and children > 0.
    * Required — Trip Builder must not invent a family split.
    */
@@ -1209,7 +1214,7 @@ export async function searchRatesForHotels(
           })
         : Promise.resolve({
             child_ages: input.childAges ?? [],
-            client_market_codes: [] as string[],
+            client_market_codes: input.marketCodes ?? [],
           }),
       tripId ? loadRatePreference(tripId) : Promise.resolve<string | null>(null),
       tripId ? listOpenStayRateSearches(tripId) : Promise.resolve([]),

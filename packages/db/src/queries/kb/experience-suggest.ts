@@ -7,6 +7,7 @@ import { dbQueryError } from "../../errors";
 import type { KbEntity } from "../../schema";
 
 import { findKbActivityDetails, findKbRestaurantDetails } from "./entity-details";
+import { findPreferredKbItineraryForCountry } from "./itineraries";
 import { listActiveKbCountries, listActiveKbCitiesForCountry } from "./places";
 import { listActiveKbEntities } from "./entities";
 
@@ -337,12 +338,16 @@ export async function listKbExperiencesForPlaceSuggest(
   const countryCities = (await listActiveKbCitiesForCountry(country.id)).filter(
     (row) => row.name !== "Unspecified",
   );
-  const spineOrder = ["tokyo", "kyoto", "osaka", "hakone", "niseko"];
+  const itinerary = await findPreferredKbItineraryForCountry(country.id);
+  const routeText = [itinerary?.title, itinerary?.destination_summary, itinerary?.suits]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   const ranked = [...countryCities].sort((a, b) => {
-    const ai = spineOrder.indexOf(norm(a.name));
-    const bi = spineOrder.indexOf(norm(b.name));
-    const aRank = ai === -1 ? 99 : ai;
-    const bRank = bi === -1 ? 99 : bi;
+    const aHit = routeText.indexOf(norm(a.name));
+    const bHit = routeText.indexOf(norm(b.name));
+    const aRank = aHit === -1 ? 99 : aHit;
+    const bRank = bHit === -1 ? 99 : bHit;
     if (aRank !== bRank) return aRank - bRank;
     return a.name.localeCompare(b.name);
   });

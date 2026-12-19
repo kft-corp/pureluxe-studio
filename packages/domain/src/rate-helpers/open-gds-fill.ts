@@ -89,8 +89,27 @@ function placeCandidates(place: string): string[] {
   return out;
 }
 
+const PLACE_RESOLVE_TTL_MS = 10 * 60_000;
+const placeResolveCache = new Map<
+  string,
+  { at: number; value: DiscoverPlace | null }
+>();
+
 /** Resolve destination text → kb_cities geo or preferred airport. */
 export async function resolveDiscoverPlace(
+  place: string,
+): Promise<DiscoverPlace | null> {
+  const cacheKey = place.trim().toLowerCase();
+  const cached = placeResolveCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < PLACE_RESOLVE_TTL_MS) {
+    return cached.value;
+  }
+  const resolved = await resolveDiscoverPlaceLive(place);
+  if (cacheKey) placeResolveCache.set(cacheKey, { at: Date.now(), value: resolved });
+  return resolved;
+}
+
+async function resolveDiscoverPlaceLive(
   place: string,
 ): Promise<DiscoverPlace | null> {
   for (const candidate of placeCandidates(place)) {

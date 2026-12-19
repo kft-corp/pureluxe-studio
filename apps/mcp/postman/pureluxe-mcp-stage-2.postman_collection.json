@@ -1,0 +1,602 @@
+{
+  "info": {
+    "_postman_id": "b7e4c2a1-9d30-4f18-8c55-2a6e91d04b73",
+    "name": "PureLuxe MCP — Stage 2",
+    "description": "Stage 2 — Research without creating a trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`\n5a. After `hotel_find` or named `hotel_get`, copy `property_id` into `hotelPropertyId`\n6. After `history_search_trips`, copy a `trip_id` into `tripId` if you want to inspect a trip\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. `client_search` → `client_get`\n4. `history_search_trips` (note trip ids)\n5. Research tools with `client_id` and **no** `trip_id`\n6. `history_search_trips` again — same trip ids. Studio trip list must stay unchanged.\n7. Optional inspect: `trip_get` with `tripId` from history. Do **not** call `trip_open` just to read.\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 2 tools:**\n- `hotel_find` — optional `client_id`, optional `ask` for stay needs, optional `check_in` / `check_out`. Optional budget: `max_nightly` or `max_stay` plus `budget_currency`. Contracted hotels return a stored contract `starting_price_note`. Non-contracted hotels may return a live lowest nightly. `starting_price_note` is only the from-price, for example `From 1100.20 USD per night.` Do not expect check-in or check-out in that note. This is a from-price, not a room quote.\n- `hotel_get` — optional `client_id` + stay dates. Pass `property_id` from `hotel_find` to load the exact hotel. `entity_id` is the Atlas fallback.\n- `place_get_notes` — pass `destination` and `topic`. Do not pass `query`. Optional `client_id` + stay dates. `when_and_where` returns structured `when` and `where`. `hotels` stays empty. Dates fill `when.stay_season`. A client ranks neighbourhoods and uses that client's nationality on visa.\n- `rates_search` — dates, rooms, adults, optional `child_ages`, optional `client_id`. No trip needed.\n\n**Inspect helper (not a Stage 2 write):** `history_search_trips` is a brief list. `trip_get` loads the full saved trip. `trip_open` is only when you want to work on it.\n\n**Must pass:** C9, R13, retest 16 / 17, Studio trip list unchanged.\n\nDo **not** call `trip_create` on this path. Quote attach waits for Stage 3.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{mcpToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3010" },
+    { "key": "mcpToken", "value": "" },
+    { "key": "mcpProtocolVersion", "value": "2025-03-26" },
+    { "key": "clientQuery", "value": "Mehta" },
+    { "key": "clientId", "value": "" },
+    { "key": "destination", "value": "Tokyo" },
+    { "key": "hotelName", "value": "Aman Tokyo" },
+    { "key": "maxNightly", "value": "80000" },
+    { "key": "maxStay", "value": "320000" },
+    { "key": "budgetCurrency", "value": "JPY" },
+    { "key": "hotelPropertyId", "value": "" },
+    { "key": "unknownHotelPropertyId", "value": "00000000-0000-4000-8000-000000000001" },
+    { "key": "checkIn", "value": "2027-03-10" },
+    { "key": "checkOut", "value": "2027-03-14" },
+    { "key": "unknownClientId", "value": "00000000-0000-4000-8000-000000000000" },
+    { "key": "tripId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 — Connect (required first)",
+      "description": "Run these two before any Stage 2 tool. Same order as Claude on a new chat.",
+      "item": [
+        {
+          "name": "ping",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"ping\",\n    \"arguments\": {\n      \"check_services\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Tool: `ping`\n\nUse `{ \"check_services\": true }` for Studio + Sabre.\nRead `result.structuredContent`."
+          },
+          "response": []
+        },
+        {
+          "name": "list_my_access",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.58`.\nMust run after `ping` before Stage 2 tools."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1 — Client setup",
+      "description": "Get a real client_id and the planning pack. Then note current trips before research.",
+      "item": [
+        {
+          "name": "client_search",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_search\",\n    \"arguments\": {\n      \"query\": \"{{clientQuery}}\",\n      \"limit\": 8\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Copy a match `id` into `clientId`. No `trip_id`."
+          },
+          "response": []
+        },
+        {
+          "name": "client_get",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_get\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Full planning pack for research. Note household adults/children and any child `age_on_arrival`.\nNo passport numbers."
+          },
+          "response": []
+        },
+        {
+          "name": "history_search_trips (before research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 5,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"history_search_trips\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"limit\": 20\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "C9 helper. Note every `trip_id` and the row count before research.\nThis is a brief list, not the full trip. Copy a `trip_id` into `tripId`, then call `trip_get` to inspect. Do not call `trip_open` just to read.\nListing trips must not create a trip."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2 — Research with client_id (no trip)",
+      "description": "Retest 16 / 17 and C9. Pass client_id. Omit trip_id. Do not call trip_create.",
+      "item": [
+        {
+          "name": "hotel_find (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 16. Expect `client_selected: true`, `client_id`, `client_name`, `client_tier`, `party`, and `client_fit` on hotels.\nCreates no trip. No `trip_id` in the result.\nEach Rate Layer hotel should include `property_id`. Copy one `property_id` into `hotelPropertyId` for the id lookup. Live suggestions with no stored hotel may have `property_id: null`.\n`client_fit` is an object: `status`, `fits`, `watch`, `unconfirmed`. Each item has `kind` and `label`. No sentence such as `Cannot confirm: Vegetarian`.\nWhen the client pack or party has stay needs, each hotel has `stay_match`: `percent`, `scored_needs`, `known_needs`, `hard_fail`, `parts`. Each part has `need`, `kind`, `match`, `evidence`. `match` null means stored notes do not evidence that need.\n`why` is hotel-specific: why this hotel was shortlisted, for example `Shortlisted mainly for Vegetarian fit. family stay fit is also strong.` `choose_if` is hotel-specific: who should pick this hotel, for example `Choose if Vegetarian is the priority for this stay.` Do not expect the same `why` or `choose_if` on every hotel when stay_match strengths differ. The same hotel is not listed twice. `style_tags` has no `tier_1`. `partner` has no internal suffix such as quoted to clients or placeholder only.\nReturned `hotels` should be shoppable when any shoppable hotel exists. `also_matched` names matchable hotels that stayed unpriced. If every hotel is shoppable, `note` says they can be priced now. `client_note` is the client curation line only.\nA hotel with no stored code may still return `shoppable: true` and `sabre_hotel_code` when hotel_find found one clear live match. `contracted` stays false unless a Rate Layer contract is on file.\nExpect `starting_price_note` as `From {amount} {currency} per night.` with no check-in or check-out in that note. Contracted hotels use `starting_price_source: contracted`. Non-contracted hotels with a Sabre code may return a live `starting_price` and `starting_price_source: sabre`. No rooms or `rate_ref`."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_get (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"name\": \"{{hotelName}}\",\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect one clear hotel when the name is exact. `did_you_mean` only when the name is unclear. Hotel detail may include address, amenities, stay rules, and stored `starting_price_note`. Expect `property_id` and `entity_id` when linked. Copy `property_id` into `hotelPropertyId`. No rooms. If `contracted` is true, do not expect live Sabre policies. `facts` has no smoke or auto-discover notes. `note` says when stay rules are not on file. Short fit slice + structured `client_fit` (`status`, `fits`, `watch`, `unconfirmed`) on hotels. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_get (named hotel)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 71,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"name\": \"Aman Tokyo\",\n      \"destination\": \"Tokyo\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "General named lookup. Expect one hotel: Aman Tokyo. Do not expect Aman Kyoto, Hilton Tokyo, or other Tokyo names. `client_selected` false. Expect hotel detail fields when stored: address, amenities, stay rules, starting_price_note. Expect `property_id` and `entity_id` when the hotel is linked. No rooms. `facts` null or stay facts only — no `Sabre CERT smoke` or `Auto-discovered via Sabre live search`. If `contracted` is true, policies stay on stored contract facts. If stay arrays are empty, `note` says stored stay rules are not on file. Times may still be present. `starting_price_note` is a stored from-price, not a live quote."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_get (by property_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 72,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"property_id\": \"{{hotelPropertyId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Exact lookup. Copy `property_id` from named `hotel_get` or `hotel_find` into `hotelPropertyId`. Expect one hotel. `name` is not required. `did_you_mean` should be empty. `property_id` on the row should match the id you passed. No name fallback."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_get (unknown property_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 73,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"property_id\": \"{{unknownHotelPropertyId}}\",\n      \"name\": \"Aman Tokyo\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Unknown id must not fall back to the name. Expect empty `hotels`, empty `did_you_mean`, and `note` saying no hotel matched that id. Do not expect Aman Tokyo."
+          },
+          "response": []
+        },
+        {
+          "name": "place_get_notes (research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"place_get_notes\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"topic\": \"when_and_where\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect `client_selected: true`, `shortlist_basis: client`, `stay.dates_passed: true`, `when.summary` and `when.stay_season` for this stay window, named `where.neighbourhoods` with area-specific `why` and `choose_if`, city climate without other-city names, city `getting_there` with this destination airport, empty `hotels`, and empty `experiences`. Empty area `client_fit` is omitted. Diet sits on `where.client_fit` once. No contract labels, scores, brand labels, or demo copy. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (research, adults)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 9,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R13 + retest 17. No `trip_id`. Expect room `client_fit` as `{ status, fits, watch, unconfirmed }` and `recommended_for_client`.\nResearch shop is not saved for quoting: shown `rate_ref` must be null.\nNo `trip_id` on the result."
+          },
+          "response": []
+        },
+        {
+          "name": "history_search_trips (after research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"history_search_trips\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"limit\": 20\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "C9. Same trip ids and count as the before-research call.\nAlso check Studio trip list: no new blank trip.\nTo read one of those trips, copy `trip_id` into `tripId` and call `trip_get`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3 — General (no client, no trip)",
+      "description": "Neither client_id nor trip_id. Results must be destination-general.",
+      "item": [
+        {
+          "name": "hotel_find (general)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 11,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect `client_selected: false`. List is destination-general. Hotels have no `client_fit` and no `stay_match`. Returned `hotels` should be shoppable when any shoppable hotel exists. `also_matched` names matchable hotels that stayed unpriced. Contracted hotels use a stored contract from-price. Non-contracted hotels with a Sabre code may return a live lowest nightly. `starting_price_note` is only the from-price, for example `From 1100.20 USD per night.` Do not expect check-in or check-out in that note. No rooms. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_find (ask, no client)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"ask\": \"family friendly\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "No `client_id`. Pass `ask` with a stay need. Expect `client_selected: false`, `client_note` that the shortlist follows the ask, and `stay_match` on hotels. Hotels have no `client_fit`. When stay_match scored the ask, `why` is why that hotel was shortlisted and `choose_if` is who should pick it. Those two fields should not be the same line. Returned `hotels` should be shoppable when any shoppable hotel exists. `also_matched` names matchable hotels that stayed unpriced. Creates no trip.\nShoppable hotels should carry `sabre_hotel_code` when a stored or live-mapped code exists. A live-mapped hotel stays `contracted: false`."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_find (nightly budget)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 22,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"max_nightly\": {{maxNightly}},\n      \"budget_currency\": \"{{budgetCurrency}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Nightly budget shortlist. Set `maxNightly` and `budgetCurrency` first. Expect hotels whose from-price is in that currency and at or under `max_nightly`. Each kept hotel should have `starting_price_note` and `starting_price_source`. Hotels with no matching-currency from-price stay out of `hotels` and may appear in `from_price_unconfirmed`. Do not expect a currency conversion. No rooms. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_find (stay budget)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 23,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"max_stay\": {{maxStay}},\n      \"budget_currency\": \"{{budgetCurrency}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Stay-total budget. Set `maxStay`, `budgetCurrency`, `checkIn`, and `checkOut`. The tool converts the stay budget to a nightly cap using those nights, then compares nightly from-prices in the same currency. Expect `starting_price_note` on kept hotels as the from-price amount and currency only. No rooms. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "place_get_notes (general)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 12,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"place_get_notes\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"topic\": \"when\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect `client_selected: false`, `shortlist_basis: default`, structured `when`, empty `hotels`, and empty `experiences`."
+          },
+          "response": []
+        },
+        {
+          "name": "place_get_notes (ask, no client)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 24,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"place_get_notes\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"topic\": \"where\",\n      \"ask\": \"family with children, quiet\",\n      \"children\": 2,\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "No client_id. Expect `client_selected: false`, `shortlist_basis: ask`, ranked `where` from the ask, empty `hotels`. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (general, no trip)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 13,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R13. Quick price check with no trip and no client. Creates no trip. Research `rate_ref` must be null."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4 — Research rate gates",
+      "description": "Missing rooms, family ages, snapshot without trip. These asks must not create a trip.",
+      "item": [
+        {
+          "name": "rates_search (missing rooms)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 14,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"adults\": 2,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Omit `rooms`. Expect need_input for room count.\nMiss text must tell you to pass rooms on `rates_search`. It must not tell you to call `trip_set_stays`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (family, missing ages)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 15,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 2,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Family shop with no `child_ages`.\nIf the pack has every child age, expect a shop and `child_ages_source: client_file`.\nIf pack ages are incomplete, expect `ok: false` and ask for each child's age. Ages must not be invented."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (family, stated ages)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 16,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 2,\n      \"adults\": 2,\n      \"children\": 2,\n      \"child_ages\": [8, 5],\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Stated ages win. Expect a shop, room fit for the family party, `rate_ref` null, no trip created.\nEdit ages to match the client if needed. If 2 rooms + children does not divide evenly, add `room_occupancies`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_get_snapshot (no trip — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_get_snapshot\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Research follow-ups must not use this tool. Expect trip_id required.\nAfter a research shop, meal / cancel questions use the last `rates_search` JSON. Do not create a trip for that follow-up."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5 — Negatives",
+      "description": "Bad client id and invalid dates. Must not fall back to a general ranked list as if the client were selected.",
+      "item": [
+        {
+          "name": "hotel_find (unknown client_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{unknownClientId}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Unknown / inactive client. Expect not_found. Re-run `client_search`. Do not reuse this id."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_find (check_out without check_in)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 19,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect a dates miss. Ask for real start and end dates. Do not invent dates."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6 — Inspect trip without opening",
+      "description": "history_search_trips is a brief list. trip_get loads the full saved trip by trip_id. trip_open is only when you want to work on that trip. These reads must not create a trip.",
+      "item": [
+        {
+          "name": "trip_get (from history trip_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 20,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_get\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Paste a `trip_id` from `history_search_trips` into `tripId`.\nDo not call `trip_open` first.\nExpect `ok: true`, `trip` with client, travellers, stays, rates, quote, plus `stage`, `next_step`, `readiness`, `open_rate_offers`."
+          },
+          "response": []
+        },
+        {
+          "name": "trip_open (work on trip)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_open\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Use only when you want to continue / work on the trip.\nExpect the same full saved-trip payload as `trip_get`."
+          },
+          "response": []
+        },
+        {
+          "name": "trip_get (missing trip_id — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 22,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_get\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect trip_id required. `trip_get` still needs a trip_id; it does not need `trip_open` first."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

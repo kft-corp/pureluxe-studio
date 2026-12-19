@@ -122,6 +122,7 @@ export async function findNamedOpenHotel(input: {
       hotels: [],
       experiences: [],
       did_you_mean: [],
+      also_matched: [],
       note: rateMessages.find.namedOpenNeedCity,
     };
   }
@@ -140,6 +141,7 @@ export async function findNamedOpenHotel(input: {
       hotels: [],
       experiences: [],
       did_you_mean: picked.names,
+      also_matched: [],
       note: "Did you mean one of these?",
     };
   }
@@ -157,6 +159,7 @@ export async function findNamedOpenHotel(input: {
         hotels: [hotel],
         experiences: [],
         did_you_mean: [],
+        also_matched: [],
         note: rateMessages.find.namedOpenLive,
       };
     }
@@ -171,6 +174,7 @@ export async function findNamedOpenHotel(input: {
       hotels: [],
       experiences: [],
       did_you_mean: known.map((row) => row.hotelName).slice(0, 5),
+      also_matched: [],
       note: "Did you mean one of these?",
     };
   }
@@ -187,6 +191,7 @@ export async function findNamedOpenHotel(input: {
         hotels: [],
         experiences: [],
         did_you_mean: [],
+        also_matched: [],
         note: rateMessages.error.notOnSabre,
       };
     }
@@ -205,6 +210,7 @@ export async function findNamedOpenHotel(input: {
         hotels: [hotel],
         experiences: [],
         did_you_mean: [],
+        also_matched: [],
         note: rateMessages.find.namedOpenLive,
       };
     }
@@ -227,6 +233,7 @@ export async function findNamedOpenHotel(input: {
     hotels: [hotel],
     experiences: [],
     did_you_mean: [],
+    also_matched: [],
     note: rateMessages.find.namedOpenLive,
   };
 }

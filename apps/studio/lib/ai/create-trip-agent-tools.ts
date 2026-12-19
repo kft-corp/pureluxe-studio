@@ -260,6 +260,9 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
       return getHotelWithClientFit(
         {
           name: input.name,
+          propertyId: input.propertyId,
+          entityId: input.entityId,
+          destination: input.destination,
           checkIn: input.checkIn ?? stayDates?.checkIn,
           checkOut: input.checkOut ?? stayDates?.checkOut,
           clientId: input.clientId,

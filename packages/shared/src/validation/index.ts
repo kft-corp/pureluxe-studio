@@ -428,3 +428,13 @@ export {
   type McpPingInput,
   type McpPingResult,
 } from "./mcp";
+export {
+  PLACE_NOTE_SCOPES,
+  PLACE_NOTE_TOPICS,
+  PLACE_SHORTLIST_BASES,
+  placeNoteScopeSchema,
+  placeNoteTopicSchema,
+  type PlaceNoteScope,
+  type PlaceNoteTopic,
+  type PlaceShortlistBasis,
+} from "./places";

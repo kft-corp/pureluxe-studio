@@ -3,6 +3,8 @@ import type {
   KbHotelGuideScoreFactors,
 } from "@pureluxe/db";
 
+import type { StayMatchResult } from "./hotel-stay-match";
+
 export type FindHotelsInput = {
   name?: string | null;
   destination?: string | null;
@@ -11,6 +13,16 @@ export type FindHotelsInput = {
   similarTo?: string | null;
   /** Hotel name whose price band others should match. */
   priceBandLike?: string | null;
+  /** Upper nightly budget. Compared only when the stored band currency matches. */
+  maxNightly?: number | null;
+  /** Lower nightly budget. */
+  minNightly?: number | null;
+  /** Upper stay-total budget. Needs check-in and check-out. */
+  maxStay?: number | null;
+  /** Lower stay-total budget. Needs check-in and check-out. */
+  minStay?: number | null;
+  /** ISO currency for the budget. Required when any budget bound is set. */
+  budgetCurrency?: string | null;
   limit?: number;
   /** False for silent coverage probes — skip experience bank. Default true. */
   includeExperiences?: boolean;
@@ -23,19 +35,15 @@ export type FindHotelsInput = {
   adults?: number | null;
   /** Children + infants on the open trip. */
   children?: number | null;
+  /** Child / infant ages. Live from-price needs these when children > 0. Never invent ages. */
+  childAges?: number[] | null;
   /** Advisor ask text (or destination/query) for style tilt — romantic, spa, family, … */
   ask?: string | null;
   /** Client preference / diet labels from the lead profile. */
   prefHints?: string[] | null;
-  /**
-   * @deprecated Ignored by open-GDS Hotel Search fill (no stay dates).
-   * Kept for call-site compatibility.
-   */
+  /** Stay check-in. Used for stay budget and live from-price. Open-GDS fill ignores it. */
   checkIn?: string | null;
-  /**
-   * @deprecated Ignored by open-GDS Hotel Search fill (no stay dates).
-   * Kept for call-site compatibility.
-   */
+  /** Stay check-out. Used for stay budget and live from-price. Open-GDS fill ignores it. */
   checkOut?: string | null;
 };
 
@@ -87,6 +95,23 @@ export type FoundHotel = {
   guide_rating: number | null;
   /** Internal guide matrix factors (full-name keys); for why/compare — never clients. */
   guide_score_factors: KbHotelGuideScoreFactors;
+  /** Stored amenities used for stay-need matching. MCP strips this. */
+  amenities?: string[];
+  dining_notes?: string | null;
+  wellness_notes?: string | null;
+  best_for?: string[];
+  not_ideal_for?: string[];
+  /** Stay-need match when client prefs, party, or ask needs are known. */
+  stay_match?: StayMatchResult | null;
+  /**
+   * Nightly from-price for this shortlist. Guide only — not a room quote.
+   * Contracted hotels use stored contract bands. Non-contracted hotels may use a live lowest nightly.
+   */
+  starting_price?: number | null;
+  starting_currency?: string | null;
+  starting_price_note?: string | null;
+  /** contracted = stored contract band. sabre = live lowest nightly. Null when no from-price. */
+  starting_price_source?: "contracted" | "sabre" | null;
 };
 
 export type FoundExperience = {
@@ -106,5 +131,30 @@ export type FindHotelsResult = {
   experiences: FoundExperience[];
   /** Suggested names when the query was unclear. */
   did_you_mean: string[];
+  /**
+   * Matchable hotel names that stayed unpriced after the shoppable shortlist.
+   * Empty when every matchable hotel was shoppable or already listed.
+   */
+  also_matched: string[];
+  /**
+   * Names left out of a budget shortlist because no comparable
+   * from-price was on file. Empty when no budget was asked.
+   */
+  from_price_unconfirmed?: string[];
+  /** Stay, party, and room basis used for from-prices. Null on empty named misses. */
+  starting_price_basis?: HotelFindFromPriceBasis | null;
   note: string | null;
+};
+
+export type HotelFindFromPriceBasis = {
+  check_in: string;
+  check_out: string;
+  nights: number;
+  adults: number;
+  children: number;
+  child_ages: number[];
+  rooms: number;
+  dates_defaulted: boolean;
+  party_defaulted: boolean;
+  child_ages_missing: boolean;
 };

@@ -289,8 +289,12 @@ function createSeedDeskHandlers(seed: ScenarioSeed, today: string): Omit<DeskAge
     },
 
     async getHotel({ name }) {
+      const lookupName = name?.trim() ?? "";
+      if (lookupName.length < 2) {
+        return { hotels: [] };
+      }
       const hotels: HotelBrief[] = seed.hotels
-        .filter((hotel) => hotelMatches(hotel, name))
+        .filter((hotel) => hotelMatches(hotel, lookupName))
         .map((hotel) => ({
           name: hotel.name,
           city: null,
@@ -371,9 +375,11 @@ function createSeedDeskHandlers(seed: ScenarioSeed, today: string): Omit<DeskAge
       };
     },
 
-    async getPlaceNotes({ query, cityHint }): Promise<PlaceNotes> {
-      const text = `${query} ${cityHint ?? ""}`.toLowerCase();
-      const hotel = seed.hotels.find((row) => hotelMatches(row, query));
+    async getPlaceNotes({ topic, destination, hotelName, cityHint }): Promise<PlaceNotes> {
+      const text = `${destination ?? ""} ${hotelName ?? ""} ${cityHint ?? ""} ${topic ?? ""}`.toLowerCase();
+      const hotel = hotelName
+        ? seed.hotels.find((row) => hotelMatches(row, hotelName))
+        : seed.hotels.find((row) => hotelMatches(row, destination ?? ""));
       const place =
         seed.places?.find((row) => text.includes(row.name.toLowerCase())) ??
         seed.places?.find((row) => row.name === hotel?.destination);
@@ -382,9 +388,7 @@ function createSeedDeskHandlers(seed: ScenarioSeed, today: string): Omit<DeskAge
         matched: true,
         title: place.name,
         notes: place.notes,
-        hotels: seed.hotels
-          .filter((row) => row.destination === place.name)
-          .map((row) => ({ name: row.name, city: row.destination, contracted: true })),
+        hotels: [],
       };
     },
   };

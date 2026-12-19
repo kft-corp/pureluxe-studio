@@ -73,9 +73,24 @@ export type PlaceNotes = {
   matched: boolean;
   /** Place or hotel label for the destination card header when known. */
   title?: string | null;
-  /** Plain-language notes. Null when PureLuxe has none for that name. */
+  topic?: string;
+  place?: { city: string | null; country: string | null };
+  stay?: {
+    check_in: string | null;
+    check_out: string | null;
+    nights: number | null;
+    dates_passed: boolean;
+  };
+  shortlist_basis?: "client" | "ask" | "dates" | "default";
+  when?: unknown;
+  where?: unknown;
+  visa?: unknown;
+  itineraries?: unknown[];
+  logistics?: unknown;
+  hotel?: unknown;
+  /** Short talkable brief built from the structured fields. */
   notes: string | null;
-  hotels: Array<{ name: string; city: string; contracted: boolean | null }>;
+  hotels: Array<{ name: string; city: string; contracted?: boolean | null }>;
   /** Structured activities and restaurants when the team connector loads them. */
   experiences?: Array<{
     kind: "activity" | "restaurant";
@@ -86,12 +101,19 @@ export type PlaceNotes = {
     lead_time: string | null;
     veg_jain: string | null;
     why: string | null;
-    client_fit?: string;
+    client_fit?: import("@pureluxe/domain").ClientFitResult;
     recommended_for_client?: boolean;
   }>;
   client_selected?: boolean;
+  client_id?: string | null;
   client_name?: string | null;
+  client_tier?: string | null;
   client_note?: string | null;
+  party?: {
+    adults: number | null;
+    children: number | null;
+    ages: number[];
+  };
 };
 
 /**
@@ -101,24 +123,20 @@ export type PlaceNotes = {
  */
 export type DeskAgentHandlers = DeskToolHandlers & {
   getPlaceNotes: (input: {
-    query: string;
+    topic: string;
     cityHint?: string;
-    /** LLM-extracted travel destination (country or city). */
     destination?: string;
-    /** LLM-extracted place they apply from (e.g. India for VFS). */
+    hotelName?: string;
     applyIn?: string;
-    /** Recent place context when the question omits the destination. */
+    scope?: "city" | "country";
     earlier?: string;
-    /** Trip stay start YYYY-MM-DD for season Heads-up. */
     travelFrom?: string;
-    /** Trip stay end YYYY-MM-DD. */
     travelTo?: string;
-    /** Adults on the open trip (from travellers) — personalises place briefs. */
     adults?: number;
-    /** Children + infants on the open trip. */
     children?: number;
-    /** Research mode: plan for this client without a trip. */
+    full?: boolean;
     clientId?: string;
+    ask?: string;
   }) => Promise<PlaceNotes>;
 };
 
@@ -128,8 +146,15 @@ export type TripAgentHandlers = DeskAgentHandlers & {
   getRateSnapshot: () => Promise<
     TeamRateSnapshot & {
       client_selected?: boolean;
+      client_id?: string | null;
       client_name?: string | null;
+      client_tier?: string | null;
       client_note?: string | null;
+      party?: {
+        adults: number | null;
+        children: number | null;
+        ages: number[];
+      };
     }
   >;
   /** Multi-hotel rate search; no saved stay required (Stage 3c). */

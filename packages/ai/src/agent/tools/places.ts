@@ -1,82 +1,123 @@
+import { mcpMessages, placeMessages, placeNoteScopeSchema, placeNoteTopicSchema } from "@pureluxe/shared";
 import { z } from "zod";
 
 import { defineDeskTool } from "./define-tool";
 import { TEAM_AUDIENCE } from "./tool-policy";
 
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+
 export const placeGetNotesTool = defineDeskTool({
   name: "place_get_notes",
   description: [
-    "Read Atlas destination notes for a country, city or hotel: visa, seasons, vibe, length of stay, first-trip where-to-go, suggested itinerary shapes, experience bank (things to do / restaurants), and hotels listed there.",
-    "Use for place / visa / season / vibe / when to visit / where to visit / first-trip / suggested itineraries / things to do / restaurants / vegetarian dining / classic route / \"tell me about [hotel]\" — not for shopping shortlists or rates. For hotel shopping shortlists use hotel_find (experiences may be returned for Pick/Nearby — use Nearby section only when the ask needs food/activities; otherwise cite at most one cue in Pick). For things to do / restaurants alone, prefer this tool's experience bank over forcing a hotel shortlist.",
-    "When+where / where to visit / suggest places: Atlas returns a SHORT first-trip spine by default (not every city). CITY SCOPE: if the advisor names a city (e.g. \"when to visit Tokyo and where\"), set destination to that city — Atlas returns a city brief (when + neighbourhoods / length for that city only). Do NOT expand into a country multi-city spine (Kyoto/Osaka/Hakone) unless they asked for the country, first-trip, golden route, or \"more places\". Do NOT invent restaurants/activities on a when+where ask — keep the tool's closer offering them next. Open city brief (\"tell me about Tokyo\" / \"a few days in Tokyo\"): keep ### When to go / ### Where to go and any ### Things to do & eat teaser from the tool (short sample only). Dedicated restaurants / things-to-do asks still use the experience bank path. Country / first-trip asks keep the multi-city spine. Reply like a senior colleague on a call — talkable, not a catalog paste; never meta openers (\"here again\", \"shortened\", \"from the notes\"). Personalise from trip party in the tool brief / query: family with children → family framing, never lead with honeymoon; no party → general spine. Reply shape (markdown only): (1) one short talkable intro (name the party when known), (2) ### When to go only if present in the tool, (3) ### Where to go only if present, with real '-' bullets as `- **City (nights):** …` weaving who it suits into the sentence (do not stamp \"Best for:\" on every row) plus labelled Getting around / Classic [destination] / Ideal length / Where to stay lines when present — never unbulleted city prose blocks, (4) ### Things to do & eat only when present in the tool, (5) optional one \"> **Heads-up:** …\" when trip nights don't fit the classic/preferred length (never \"today is [date]\"), (6) at most one preference question (e.g. \"Tokyo only, or Tokyo and Hakone?\") — never \"Should I set…?\" / shall-I-set-stays; do not write stays on a places-only ask until they choose; no hotel/rates question on that turn. Keep every city, season, logistics, night range, and who-it-suits fact from the tool — never invent; restate stiff tool prose in talkable advisor English but never flatten bullets into a short prose paragraph. If 7-night classic and 10–14 night length both appear, clarify once (7 = tight classic; 10–14 = preferred luxury pace).",
-    "Best-time / weather / climate / when-only: keep ### When to go. When the tool includes **Season by season:** keep those bullets (climate / best for / watch out) — never invent months or temperatures. Where-only: keep ### Where to go — do not invent a When list. Money / etiquette / getting there-around / ideal length / neighbourhood / Best for / suggested itinerary shapes / Seasonal variants / experience bank: keep the tool's labelled lines (Suits / Lead time / Veg/Jain) — never invent shapes, nights, experiences, or restaurants not in the tool.",
-    "Follow-up \"more places\" / full / expand / weather detail: call place_get_notes again with that ask in query (and destination / earlier set) so Atlas returns the longer city list and/or season table.",
-    "Suggest / find / which hotels to offer the client: use hotel_find instead (Rate Layer + Atlas preferred). Do not use this tool as a substitute for hotel_find when the advisor wants suggestions.",
-    "Parse the advisor's intent before calling: destination is the travel place the question is about — use the city when they named one (e.g. Tokyo), else the country (e.g. Japan). Never where they apply for a visa.",
-    "If they ask where to apply / VFS / embassy and name a second country (e.g. apply in India), put that in apply_in and keep destination as the trip country.",
-    "Pass the advisor's full question in query. When trip travellers or dates are known, include that party and date span in query (e.g. family of 4 / 2 adults 2 children, 13–16 Jan) so Atlas personalises — never invent party. For follow-ups that omit the place (\"what is the visa?\" / \"more places\"), set earlier to the recent place or trip context.",
-    "Notes are short by default. If they ask for full, detailed, more places, or all documents, the tool returns the longer brief.",
-    "Do not use for hotel contract rules, offers or charges (use hotel_get) or room prices (use rates_search / rates_get_snapshot).",
-    "matched false or empty notes means Atlas has nothing for that name: still answer with short general guidance so the advisor gets something useful. Soft topics (weather, best time, what it is like): \"Generally, …\". Visa / documents answers: restate in clear senior-advisor English while locking every fee, processing time, document item, place name, and visa type from Atlas — never invent; keep Fee / Processing / Where to apply / documents / tips / alternate route; one short confirm-with-embassy/VFS line (not long source essays); at most one Heads-up and do not repeat the same heads-up on a follow-up; on a visa- or documents-only ask do not close with hotel-in-mind / suggest. Visa / entry with no Atlas data: only high-level \"Typically, …\" plus confirm with embassy / VFS / official source — never invent exact fees, document lists, processing times, prices or availability.",
+    "Load structured Atlas notes for a country, city, or named hotel: when to go, where to stay, visa, itinerary shapes, length, money, etiquette, getting there, restaurants, and activities.",
+    "Pass destination and topic. Do not pass a free-text query. Hotel shopping stays on hotel_find. Hotel rules stay on hotel_get. Room prices stay on rates_search.",
+    "topic when_and_where is the city or country stay brief. where to stay means neighbourhoods or cities, not a hotel list. Suggesting hotels is hotel_find.",
+    "CITY SCOPE: if they named a city, set destination to that city. Do not expand to a country city list unless they asked for the country, first-trip, or more places.",
+    "Pass check_in and check_out when known. Dates narrow the when-section to the stay window. Pass sticky client_id when a client is selected. When no client is selected and they named party, style, diet, mobility, or stay needs, pass those in ask so neighbourhoods, cities, and experiences can rank from that ask. Pass adults and children when the party is known. Pass full true only when they ask for full notes, more places, or all visa documents.",
+    "topic hotel needs hotel_name. topic visa uses the selected client's nationality when client_id is set.",
+    "Returns structured when, where, visa, itineraries, logistics, hotel, experiences, stay, shortlist_basis, and a short notes brief. hotels is always empty. experiences is filled only for restaurants, activities, experiences, or overview. City lists come from stored country cities and itinerary templates, not a fixed route.",
   ].join(" "),
   schema: z
     .object({
-      query: z
-        .string()
-        .trim()
-        .min(2)
-        .max(300)
-        .describe("The place or hotel name, with the advisor's question, e.g. the visa question as asked."),
       destination: z
         .string()
         .trim()
+        .min(2)
         .max(120)
         .optional()
         .describe(
-          "Travel destination country or city this question is about (e.g. Japan). Never the country where they lodge a visa application.",
+          "Travel destination city or country. Use the city when they named one. Never the visa apply-from country.",
         ),
+      topic: placeNoteTopicSchema.describe(
+        "What they asked: when, where, when_and_where, overview, visa, itinerary, restaurants, activities, experiences, neighbourhood, length, money, etiquette, getting, or hotel.",
+      ),
+      hotel_name: z
+        .string()
+        .trim()
+        .max(160)
+        .optional()
+        .describe("Hotel name when topic is hotel. Omit on a place brief."),
       apply_in: z
         .string()
         .trim()
         .max(120)
         .optional()
-        .describe(
-          "Where they apply for the visa when asked (e.g. India for VFS). Not the travel destination.",
-        ),
-      earlier: z
-        .string()
-        .trim()
-        .max(400)
-        .optional()
-        .describe(
-          "Recent place or trip context when the current question does not name the destination (e.g. prior Japan / Kyoto).",
-        ),
+        .describe("Where they apply for the visa when asked. Not the travel destination."),
       city_hint: z
         .string()
         .trim()
         .max(120)
         .optional()
-        .describe("A city or country from the trip when the question doesn't name one."),
+        .describe("Trip city or country when destination is omitted."),
+      scope: placeNoteScopeSchema
+        .optional()
+        .describe("city keeps a named city brief. country uses stored country cities and itinerary shapes."),
+      check_in: isoDate.optional().describe("Stay check-in, YYYY-MM-DD, when known before a trip exists."),
+      check_out: isoDate.optional().describe("Stay check-out, YYYY-MM-DD. Needs check_in."),
+      adults: z
+        .number()
+        .int()
+        .min(1)
+        .max(12)
+        .optional()
+        .describe("Adults on this stay when known and no client pack is selected."),
+      children: z
+        .number()
+        .int()
+        .min(0)
+        .max(8)
+        .optional()
+        .describe("Children on this stay when known and no client pack is selected."),
+      full: z
+        .boolean()
+        .optional()
+        .describe("True only when they asked for full notes, more places, or all visa documents."),
       client_id: z
         .string()
         .uuid()
         .optional()
         .describe(
-          "Sticky client from client_get when no trip is open. Keep until they switch or clear the client. Ranks notes for that client. Omit for a general destination brief.",
+          "Sticky client from client_get when no trip is open. Keep until they switch or clear the client. Ranks neighbourhoods, cities, and experiences for that client.",
+        ),
+      ask: z
+        .string()
+        .trim()
+        .min(2)
+        .max(200)
+        .optional()
+        .describe(
+          "Stay needs from this ask when no client is selected, or extra needs on top of the client pack. Examples: family with children, honeymoon, quiet, vegetarian, wheelchair access. Omit when the ask is only a destination.",
         ),
     })
-    .strict(),
+    .strict()
+    .refine((input) => Boolean(input.destination || input.city_hint || input.hotel_name), {
+      message: placeMessages.note.destinationRequired,
+    })
+    .refine((input) => input.topic !== "hotel" || Boolean(input.hotel_name), {
+      message: placeMessages.note.hotelNameRequired,
+    }),
   risk: "read",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "read",
   progress: () => "Gathering destination information…",
-  run: (input, handlers) =>
-    handlers.getPlaceNotes({
-      query: input.query,
+  run: async (input, handlers) => {
+    if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
+      return { error: mcpMessages.negative.datesInvalid };
+    }
+    return handlers.getPlaceNotes({
+      topic: input.topic,
       destination: input.destination,
+      hotelName: input.hotel_name,
       applyIn: input.apply_in,
-      earlier: input.earlier,
       cityHint: input.city_hint,
+      scope: input.scope,
+      travelFrom: input.check_in,
+      travelTo: input.check_out,
+      adults: input.adults,
+      children: input.children,
+      full: input.full,
       clientId: input.client_id,
-    }),
+      ask: input.ask,
+    });
+  },
 });

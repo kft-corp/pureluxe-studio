@@ -120,6 +120,56 @@ export const hotelMessages = {
     filterAllRoles: "All roles",
     filterAllKinds: "All kinds",
   },
+  note: {
+    tierFallback: (tier: string, clientName: string) =>
+      `No ${tier} hotels matched ${clientName}'s default tier. Showing the destination shortlist.`,
+    askShortlist: "Shortlisted for the stay needs in this ask.",
+    shortlistWhyLead: (need: string) => `Shortlisted mainly for ${need} fit.`,
+    shortlistWhyAlsoStrong: (need: string) => `${need} fit is also strong.`,
+    shortlistWhyAlsoPartial: (need: string) => `${need} fit is partial.`,
+    shortlistWhyAlsoWeak: (need: string) => `${need} fit is weaker.`,
+    shortlistWhyWithStored: (stored: string, lead: string) => `${stored} ${lead}`,
+    chooseIfPriority: (need: string) =>
+      `Choose if ${need} is the priority for this stay.`,
+    chooseIfAlso: (need: string) => `Choose if ${need} also matters.`,
+    chooseIfPartial: (need: string) =>
+      `Choose if a partial ${need} fit is acceptable.`,
+    familyStayNeed: "family stay",
+    alsoMatched: (names: string) =>
+      `${names} also match this stay, but I could not find a live rate path for them. A pasted supplier quote would be needed to price those.`,
+    hotelGetDidYouMean:
+      "Several hotels match that name. Ask which hotel and city.",
+    hotelGetStayRulesMissing:
+      "Stored stay rules are not on file for these dates.",
+    hotelGetNotFound: "No hotel matched that name.",
+    hotelGetNeedLookup: "Pass a hotel name, property_id, or entity_id.",
+    hotelGetIdNotFound: "No hotel matched that id.",
+    hotelGetStartingPrice: (amount: string, currency: string) =>
+      `From ${amount} ${currency} per night.`,
+    hotelFindNeedBudgetCurrency:
+      "Pass the budget currency, for example JPY or USD.",
+    hotelFindNeedStayDates:
+      "Pass check_in and check_out to use a stay budget.",
+    hotelFindInvalidBudget: "Pass a budget amount greater than zero.",
+    hotelFindBudgetEmpty:
+      "No comparable from-price is on file in that budget and currency.",
+    hotelFindFromPriceUnconfirmed: (names: string) =>
+      `${names} have no comparable from-price in that currency, so they are not in this budget shortlist.`,
+    hotelFindContractedFromPrice: (amount: string, currency: string) =>
+      `From ${amount} ${currency} per night.`,
+    hotelFindLiveFromPrice: (amount: string, currency: string) =>
+      `From ${amount} ${currency} per night.`,
+    hotelFindFromPriceGuide:
+      "From-price is a guide, not a room quote.",
+    hotelFindChildAgesNeeded:
+      "Child ages are needed before a live from-price can include children.",
+    hotelGetMinAge: (age: number) => `Minimum age ${age}.`,
+    hotelGetPetsAllowed: "Pets allowed.",
+    hotelGetPetsNotAllowed: "Pets not allowed.",
+    hotelGetSmoking: (policy: string) => `Smoking: ${policy}.`,
+    hotelGetIdRequirements: (text: string) => `ID: ${text}.`,
+    hotelGetCouplePolicy: (text: string) => `Couple policy: ${text}.`,
+  },
   error: {
     notFound: "That hotel could not be found.",
     notHotel: "That record is not a hotel.",

@@ -25,6 +25,41 @@ export const TEAM_MCP_RESULT_SCHEMA = z
   })
   .passthrough();
 
+const clientFitItemSchema = z
+  .object({
+    kind: z.enum(["prefer", "avoid", "require", "diet", "mobility", "occupancy"]),
+    label: z.string(),
+  })
+  .strict();
+
+const clientFitSchema = z
+  .object({
+    status: z.enum(["fits", "watch", "unconfirmed", "none"]),
+    fits: z.array(clientFitItemSchema),
+    watch: z.array(clientFitItemSchema),
+    unconfirmed: z.array(clientFitItemSchema),
+  })
+  .strict();
+
+const stayMatchSchema = z
+  .object({
+    percent: z.number().nullable(),
+    scored_needs: z.number(),
+    known_needs: z.number(),
+    hard_fail: z.boolean(),
+    parts: z.array(
+      z
+        .object({
+          need: z.string(),
+          kind: z.enum(["party", "prefer", "avoid", "require", "diet", "mobility", "ask"]),
+          match: z.number().nullable(),
+          evidence: z.enum(["matrix", "notes", "unknown", "clash"]),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 const hotelFindOutputSchema = z
   .object({
     ...tripAttach,
@@ -35,13 +70,19 @@ const hotelFindOutputSchema = z
             name: z.string(),
             city: z.string().nullable().optional(),
             country: z.string().nullable().optional(),
+            property_id: z.string().uuid().nullable().optional(),
             provenance: z.string().optional(),
             shoppable: z.boolean().nullable().optional(),
             contracted: z.boolean().nullable().optional(),
             sabre_status: z.enum(["unchecked", "mapped", "not_on_sabre"]).nullable().optional(),
             why: z.string().nullable().optional(),
             choose_if: z.string().nullable().optional(),
-            client_fit: z.string().optional(),
+            starting_price: z.number().nullable().optional(),
+            starting_currency: z.string().nullable().optional(),
+            starting_price_note: z.string().nullable().optional(),
+            starting_price_source: z.enum(["contracted", "sabre"]).nullable().optional(),
+            client_fit: clientFitSchema.optional(),
+            stay_match: stayMatchSchema.nullable().optional(),
             sabre_hotel_code: z.string().nullable().optional(),
             sabre_rating: z.string().nullable().optional(),
             partner: z.string().nullable().optional(),
@@ -60,29 +101,72 @@ const hotelFindOutputSchema = z
             lead_time: z.string().nullable().optional(),
             veg_jain: z.string().nullable().optional(),
             why: z.string().nullable().optional(),
-            client_fit: z.string().optional(),
+            client_fit: clientFitSchema.optional(),
             recommended_for_client: z.boolean().optional(),
           })
           .passthrough(),
       )
       .optional(),
     did_you_mean: z.array(z.string()).optional(),
+    also_matched: z.array(z.string()).optional(),
+    from_price_unconfirmed: z.array(z.string()).optional(),
+    starting_price_basis: z
+      .object({
+        check_in: z.string(),
+        check_out: z.string(),
+        nights: z.number(),
+        adults: z.number(),
+        children: z.number(),
+        child_ages: z.array(z.number()),
+        rooms: z.number(),
+        dates_defaulted: z.boolean(),
+        party_defaulted: z.boolean(),
+        child_ages_missing: z.boolean(),
+      })
+      .nullable()
+      .optional(),
     note: z.string().nullable().optional(),
     client_selected: z.boolean().optional(),
+    client_id: z.string().uuid().nullable().optional(),
     client_name: z.string().nullable().optional(),
     client_tier: z.string().nullable().optional(),
     client_note: z.string().nullable().optional(),
+    party: z
+      .object({
+        adults: z.number().nullable().optional(),
+        children: z.number().nullable().optional(),
+        ages: z.array(z.number()).optional(),
+      })
+      .optional(),
   })
   .passthrough();
+
+const clientSlice = {
+  client_selected: z.boolean().optional(),
+  client_id: z.string().uuid().nullable().optional(),
+  client_name: z.string().nullable().optional(),
+  client_tier: z.string().nullable().optional(),
+  client_note: z.string().nullable().optional(),
+  party: z
+    .object({
+      adults: z.number().nullable().optional(),
+      children: z.number().nullable().optional(),
+      ages: z.array(z.number()).optional(),
+    })
+    .optional(),
+};
 
 const hotelGetOutputSchema = z
   .object({
     ...tripAttach,
+    ...clientSlice,
     hotels: z
       .array(
         z
           .object({
             name: z.string(),
+            property_id: z.string().uuid().nullable().optional(),
+            entity_id: z.string().uuid().nullable().optional(),
             facts: z.string().nullable().optional(),
             check_in_time: z.string().nullable().optional(),
             check_out_time: z.string().nullable().optional(),
@@ -96,10 +180,24 @@ const hotelGetOutputSchema = z
             extras: z.array(z.string()).optional(),
             offers: z.array(z.string()).optional(),
             blackouts: z.array(z.string()).optional(),
+            address: z.string().nullable().optional(),
+            phone: z.string().nullable().optional(),
+            area: z.string().nullable().optional(),
+            brand: z.string().nullable().optional(),
+            about: z.string().nullable().optional(),
+            amenities: z.array(z.string()).optional(),
+            dining_notes: z.string().nullable().optional(),
+            wellness_notes: z.string().nullable().optional(),
+            rating: z.string().nullable().optional(),
+            starting_price: z.number().nullable().optional(),
+            starting_currency: z.string().nullable().optional(),
+            starting_price_note: z.string().nullable().optional(),
           })
           .passthrough(),
       )
       .optional(),
+    did_you_mean: z.array(z.string()).optional(),
+    note: z.string().nullable().optional(),
   })
   .passthrough();
 
@@ -148,7 +246,7 @@ const ratesSearchOutputSchema = z
                     refundable: z.boolean().nullable().optional(),
                     upgrade_from: z.string().nullable().optional(),
                     upgrade_delta: z.number().nullable().optional(),
-                    client_fit: z.string().optional(),
+                    client_fit: clientFitSchema.optional(),
                     recommended_for_client: z.boolean().optional(),
                   })
                   .passthrough(),
@@ -166,8 +264,18 @@ const ratesSearchOutputSchema = z
     compare: z.unknown().optional(),
     compare_planning: z.array(z.unknown()).optional(),
     client_selected: z.boolean().optional(),
+    client_id: z.string().uuid().nullable().optional(),
     client_name: z.string().nullable().optional(),
+    client_tier: z.string().nullable().optional(),
     client_note: z.string().nullable().optional(),
+    party: z
+      .object({
+        adults: z.number().nullable().optional(),
+        children: z.number().nullable().optional(),
+        ages: z.array(z.number()).optional(),
+      })
+      .optional(),
+    child_ages_source: z.string().optional(),
   })
   .passthrough();
 
@@ -184,23 +292,59 @@ const tripGetOutputSchema = z
   })
   .passthrough();
 
+const placeRankedRowSchema = z
+  .object({
+    name: z.string(),
+    why: z.string().nullable().optional(),
+    choose_if: z.string().nullable().optional(),
+    nights: z.string().nullable().optional(),
+    client_fit: clientFitSchema.optional(),
+  })
+  .passthrough();
+
 const placeNotesOutputSchema = z
   .object({
     ...tripAttach,
     matched: z.boolean().optional(),
     title: z.string().nullable().optional(),
-    notes: z.string().nullable().optional(),
-    hotels: z
-      .array(
-        z
-          .object({
-            name: z.string(),
-            city: z.string().optional(),
-            contracted: z.boolean().nullable().optional(),
-          })
-          .passthrough(),
-      )
+    topic: z.string().optional(),
+    place: z
+      .object({
+        city: z.string().nullable().optional(),
+        country: z.string().nullable().optional(),
+      })
       .optional(),
+    stay: z
+      .object({
+        check_in: z.string().nullable().optional(),
+        check_out: z.string().nullable().optional(),
+        nights: z.number().nullable().optional(),
+        dates_passed: z.boolean().optional(),
+      })
+      .optional(),
+    shortlist_basis: z.enum(["client", "ask", "dates", "default"]).optional(),
+    when: z.unknown().nullable().optional(),
+    where: z
+      .object({
+        ideal_nights: z.string().nullable().optional(),
+        vibe: z.string().nullable().optional(),
+        best_for: z.string().nullable().optional(),
+        family_note: z.string().nullable().optional(),
+        neighbourhoods: z.array(placeRankedRowSchema).optional(),
+        cities: z.array(placeRankedRowSchema).optional(),
+        getting_there: z.string().nullable().optional(),
+        getting_around: z.string().nullable().optional(),
+        first_trip_shape: z.string().nullable().optional(),
+        client_fit: clientFitSchema.optional(),
+      })
+      .nullable()
+      .optional(),
+    visa: z.unknown().nullable().optional(),
+    itineraries: z.array(z.unknown()).optional(),
+    logistics: z.unknown().nullable().optional(),
+    hotel: z.unknown().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    hotels: z.array(z.unknown()).optional(),
     experiences: z
       .array(
         z
@@ -213,15 +357,24 @@ const placeNotesOutputSchema = z
             lead_time: z.string().nullable().optional(),
             veg_jain: z.string().nullable().optional(),
             why: z.string().nullable().optional(),
-            client_fit: z.string().optional(),
+            client_fit: clientFitSchema.optional(),
             recommended_for_client: z.boolean().optional(),
           })
           .passthrough(),
       )
       .optional(),
     client_selected: z.boolean().optional(),
+    client_id: z.string().uuid().nullable().optional(),
     client_name: z.string().nullable().optional(),
+    client_tier: z.string().nullable().optional(),
     client_note: z.string().nullable().optional(),
+    party: z
+      .object({
+        adults: z.number().nullable().optional(),
+        children: z.number().nullable().optional(),
+        ages: z.array(z.number()).optional(),
+      })
+      .optional(),
   })
   .passthrough();
 
@@ -275,7 +428,7 @@ const ratesGetSnapshotOutputSchema = z
             cost_internal: z.number().optional(),
             average_nightly_rate: z.number().nullable().optional(),
             rate_ref: z.string().nullable().optional(),
-            client_fit: z.string().optional(),
+            client_fit: clientFitSchema.optional(),
             recommended_for_client: z.boolean().optional(),
           })
           .passthrough(),
@@ -284,9 +437,7 @@ const ratesGetSnapshotOutputSchema = z
     rooms: z.array(z.unknown()).optional(),
     hotel_facts: z.array(z.unknown()).optional(),
     compare_planning: z.array(z.unknown()).optional(),
-    client_selected: z.boolean().optional(),
-    client_name: z.string().nullable().optional(),
-    client_note: z.string().nullable().optional(),
+    ...clientSlice,
   })
   .passthrough();
 
@@ -302,6 +453,7 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   rates_search: ratesSearchOutputSchema,
   rates_get_snapshot: ratesGetSnapshotOutputSchema,
   rates_price_check: ratesPriceCheckOutputSchema,
+  trip_open: tripGetOutputSchema,
   trip_get: tripGetOutputSchema,
   quote_preview: quotePreviewOutputSchema,
 };

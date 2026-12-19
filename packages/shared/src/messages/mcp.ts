@@ -27,11 +27,13 @@ export const mcpMessages = {
     personalKeysDisabled:
       "Per-person connector keys are turned off. Sign in with OAuth.",
     tripIdRequired:
-      "Pass trip_id from trip_create, trip_open, or history_search_trips.",
+      "Pass trip_id from trip_create, trip_open, trip_get, or history_search_trips.",
     clientIdRequired:
       "Pass client_id from client_search.",
     clientTripMismatch:
       "That client_id does not match the lead client on this trip. Pass the trip lead, or omit client_id.",
+    childAgesRequired:
+      "Ask for each child's age before searching family rates. Do not invent ages.",
     metricsWindowInvalid:
       "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
     startRequired:
@@ -81,6 +83,7 @@ export const mcpMessages = {
     datesInvalid: "Ask for the real start and end dates. Do not invent dates.",
     stayDates: "Ask for that stay's check-in and check-out. Do not invent dates.",
     rooms: "Ask how many rooms this stay needs. Do not invent a room count.",
+    childAges: "Ask for each child's age. Do not invent ages.",
     markup: "Ask once for markup percent or sell. Do not add rooms yet.",
     quoteRoom: "Name the quote room, or pass option_id or rate_ref from the current trip.",
     wording: "Ask for the quote title, the client note, or both.",
@@ -142,6 +145,7 @@ function mcpNegativeStatus(
 function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]): string {
   if (code === "mcp.trip_id_required") return mcpMessages.negative.tripId;
   if (code === "mcp.client_id_required") return mcpMessages.negative.clientId;
+  if (code === "mcp.child_ages_required") return mcpMessages.negative.childAges;
   if (code === "mcp.start_required") return mcpMessages.negative.startRequired;
   if (code === "mcp.metrics_window_invalid" || code === "mcp.invalid_request") {
     return code === "mcp.metrics_window_invalid"

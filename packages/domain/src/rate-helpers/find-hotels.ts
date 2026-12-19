@@ -33,6 +33,25 @@ import {
   type FoundHotel,
 } from "./find-hotels-types";
 import { findNamedOpenHotel } from "./find-named-open-hotel";
+import { dedupeFoundHotels, sameFoundHotel } from "./hotel-find-dedupe";
+import {
+  fillStayNotesFromMatch,
+  realHotelStyleTags,
+  sanitizeFoundHotelNotes,
+} from "./hotel-find-notes";
+import {
+  stayMatchForHotel,
+  stayMatchRankValue,
+  stayNeedsFromRankContext,
+  type StayNeed,
+} from "./hotel-stay-match";
+import {
+  filterHotelsByBudget,
+  hotelFindBudgetNote,
+  parseHotelFindBudget,
+} from "./hotel-find-budget";
+import { attachHotelFindFromPrices } from "./hotel-find-from-price";
+import { mapMissingSabreCodes } from "./map-shortlist-sabre";
 import { fillOpenGdsIfThin } from "./open-gds-fill";
 
 export type {
@@ -117,6 +136,11 @@ function toFoundAtlas(
     choose_if: softChooseIfForParty(hit.choose_if, party),
     guide_rating: hit.guide_score,
     guide_score_factors: hit.guide_score_factors ?? {},
+    amenities: hit.amenities ?? [],
+    dining_notes: hit.dining_notes ?? null,
+    wellness_notes: hit.wellness_notes ?? null,
+    best_for: hit.best_for ?? [],
+    not_ideal_for: hit.not_ideal_for ?? [],
   };
 }
 
@@ -137,8 +161,16 @@ function applyAtlasMeta(
     guide_rating: hit.guide_score ?? hotel.guide_rating,
     guide_score_factors:
       Object.keys(factors).length > 0 ? factors : hotel.guide_score_factors,
-    style_tags: hotel.style_tags.length > 0 ? hotel.style_tags : hit.style_tags,
+    style_tags:
+      realHotelStyleTags(hotel.style_tags).length > 0
+        ? realHotelStyleTags(hotel.style_tags)
+        : realHotelStyleTags(hit.style_tags),
     tier: hotel.tier ?? hit.luxury_band,
+    amenities: hit.amenities ?? hotel.amenities ?? [],
+    dining_notes: hit.dining_notes ?? hotel.dining_notes ?? null,
+    wellness_notes: hit.wellness_notes ?? hotel.wellness_notes ?? null,
+    best_for: hit.best_for ?? hotel.best_for ?? [],
+    not_ideal_for: hit.not_ideal_for ?? hotel.not_ideal_for ?? [],
   };
 }
 
@@ -181,7 +213,13 @@ function experiencePlaceHint(
 }
 
 async function attachExperiences(
-  result: Omit<FindHotelsResult, "experiences">,
+  result: Omit<
+    FindHotelsResult,
+    "experiences" | "also_matched" | "from_price_unconfirmed"
+  > & {
+    also_matched?: string[];
+    from_price_unconfirmed?: string[];
+  },
   place: string | null,
   include: boolean,
   party?: HotelSuggestParty | null,
@@ -190,6 +228,8 @@ async function attachExperiences(
     hotels: result.hotels,
     experiences: [],
     did_you_mean: result.did_you_mean,
+    also_matched: result.also_matched ?? [],
+    from_price_unconfirmed: result.from_price_unconfirmed ?? [],
     note: result.note,
   };
   if (!include || result.hotels.length === 0) return base;
@@ -219,7 +259,7 @@ async function attachExperiences(
 function isShoppableHit(hotel: FoundHotel): boolean {
   if (hotel.shoppable) return true;
   if (hotel.contracted) return true;
-  if (hotel.source === "open_gds" && hotel.sabre_hotel_code?.trim()) return true;
+  if (hotel.sabre_hotel_code?.trim()) return true;
   return false;
 }
 
@@ -270,7 +310,8 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
       };
     }
     const shoppable = Boolean(
-      hotel.property_id && shoppableIds.has(hotel.property_id),
+      (hotel.property_id && shoppableIds.has(hotel.property_id)) ||
+        sabreHotelCode,
     );
     const sabreStatus = hotel.property_id
       ? sabreStatuses.get(hotel.property_id)
@@ -281,7 +322,11 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
       contracted,
       sabre_hotel_code: sabreHotelCode,
       badge: shoppable ? ("Contracted" as const) : ("Preferred" as const),
-      ...(sabreStatus ? { sabre_status: sabreStatus } : {}),
+      ...(sabreHotelCode
+        ? { sabre_status: "mapped" as const }
+        : sabreStatus
+          ? { sabre_status: sabreStatus }
+          : {}),
     };
   });
 }
@@ -290,18 +335,119 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
  * Keep shortlist size, but guarantee at least one shoppable pick when the pool has any
  * (multi-city: each stay should get a priceable option when one exists).
  */
-function ensureShoppableInShortlist(
+function withStayMatch(hotels: FoundHotel[], needs: StayNeed[]): FoundHotel[] {
+  if (needs.length === 0) {
+    return hotels.map((hotel) => {
+      const { stay_match: _stayMatch, ...row } = hotel;
+      return row;
+    });
+  }
+  return hotels.map((hotel) => ({
+    ...hotel,
+    stay_match: stayMatchForHotel(hotel, needs),
+  }));
+}
+
+/** Drop proven clashes when at least one hotel remains. */
+function dropHardFails(hotels: FoundHotel[], needs: StayNeed[]): FoundHotel[] {
+  if (needs.length === 0) return hotels;
+  const kept = hotels.filter((hotel) => hotel.stay_match?.hard_fail !== true);
+  return kept.length > 0 ? kept : hotels;
+}
+
+const ALSO_MATCHED_CAP = 10;
+const LIVE_MAP_CAP = 10;
+
+function alsoMatchedNames(
+  ranked: FoundHotel[],
+  shortlist: FoundHotel[],
+): string[] {
+  const shown = new Set(
+    shortlist.map((hotel) => hotel.name.trim().toLowerCase()).filter(Boolean),
+  );
+  const names: string[] = [];
+  for (const hotel of ranked) {
+    if (isShoppableHit(hotel)) continue;
+    const name = hotel.name.trim();
+    if (!name || shown.has(name.toLowerCase())) continue;
+    if (names.some((row) => row.toLowerCase() === name.toLowerCase())) continue;
+    names.push(name);
+    if (names.length >= ALSO_MATCHED_CAP) break;
+  }
+  return names;
+}
+
+/** Live-map only hotels that can still change the shoppable shortlist. */
+function hotelsToLiveMap(ranked: FoundHotel[], limit: number): FoundHotel[] {
+  const top = ranked.slice(0, limit);
+  const shoppableCount = ranked.filter(isShoppableHit).length;
+  if (
+    top.length > 0 &&
+    top.every(isShoppableHit) &&
+    shoppableCount >= Math.min(limit, ranked.length)
+  ) {
+    return [];
+  }
+
+  const out: FoundHotel[] = [];
+  const push = (hotel: FoundHotel) => {
+    if (isShoppableHit(hotel)) return;
+    if (out.some((row) => sameFoundHotel(row, hotel))) return;
+    out.push(hotel);
+  };
+
+  for (const hotel of top) push(hotel);
+  if (shoppableCount < limit) {
+    for (const hotel of ranked) {
+      if (out.length >= LIVE_MAP_CAP) break;
+      push(hotel);
+    }
+  }
+  return out.slice(0, LIVE_MAP_CAP);
+}
+
+function mergeMappedHotels(
+  ranked: FoundHotel[],
+  mapped: FoundHotel[],
+): FoundHotel[] {
+  return ranked.map((hotel) => {
+    const next = mapped.find((row) => sameFoundHotel(row, hotel));
+    return next ?? hotel;
+  });
+}
+
+/**
+ * Rank matchable hotels, keep a shoppable shortlist, and name unpriced matches.
+ * If nothing is shoppable after mapping, fall back to the matchable list.
+ */
+async function shoppableShortlist(
   hotels: FoundHotel[],
   limit: number,
+  place: string | null,
+  skipOpenGds: boolean,
   party?: HotelSuggestParty | null,
-): FoundHotel[] {
-  const sorted = sortByGuideQuality(hotels, party);
-  if (sorted.length <= limit) return sorted;
-  const cut = sorted.slice(0, limit);
-  if (cut.some(isShoppableHit) || !sorted.some(isShoppableHit)) return cut;
-  const firstShoppable = sorted.find(isShoppableHit);
-  if (!firstShoppable) return cut;
-  return [...cut.slice(0, Math.max(0, limit - 1)), firstShoppable];
+  needs: StayNeed[] = [],
+): Promise<{ hotels: FoundHotel[]; also_matched: string[] }> {
+  let ranked = sortShortlist(dedupeFoundHotels(hotels), party, needs);
+  if (!skipOpenGds) {
+    const toMap = hotelsToLiveMap(ranked, limit);
+    if (toMap.length > 0) {
+      const mapped = await mapMissingSabreCodes(toMap, place);
+      ranked = sortShortlist(
+        dedupeFoundHotels(mergeMappedHotels(ranked, mapped)),
+        party,
+        needs,
+      );
+    }
+  }
+
+  const shoppable = ranked.filter(isShoppableHit);
+  const shortlist =
+    shoppable.length > 0 ? shoppable.slice(0, limit) : ranked.slice(0, limit);
+  return {
+    hotels: shortlist,
+    also_matched: skipOpenGds ? [] : alsoMatchedNames(ranked, shortlist),
+  };
 }
 
 /** Re-order shortlist using guide average + matrix fit (party-weighted). */
@@ -332,8 +478,39 @@ function sortByGuideQuality(
   });
 }
 
-function normName(value: string): string {
-  return value.trim().toLowerCase();
+/** Rank by stay-need match when needs exist; otherwise keep guide quality order. */
+function sortShortlist(
+  hotels: FoundHotel[],
+  party?: HotelSuggestParty | null,
+  needs: StayNeed[] = [],
+): FoundHotel[] {
+  if (needs.length === 0) return sortByGuideQuality(hotels, party);
+  return [...hotels].sort((a, b) => {
+    const match =
+      stayMatchRankValue(b.stay_match) - stayMatchRankValue(a.stay_match);
+    if (match !== 0) return match;
+    const byShoppable = Number(isShoppableHit(b)) - Number(isShoppableHit(a));
+    if (byShoppable !== 0) return byShoppable;
+    const bySource = sourceRank(b) - sourceRank(a);
+    if (bySource !== 0) return bySource;
+    const quality =
+      guideQualityScore(
+        {
+          guide_score: b.guide_rating,
+          guide_score_factors: b.guide_score_factors,
+        },
+        party,
+      ) -
+      guideQualityScore(
+        {
+          guide_score: a.guide_rating,
+          guide_score_factors: a.guide_score_factors,
+        },
+        party,
+      );
+    if (quality !== 0) return quality;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 function overlap(a: string[], b: string[]): number {
@@ -488,31 +665,31 @@ async function mergeAtlasFill(
   party?: HotelSuggestParty | null,
   /** False keeps Rate Layer / price-band order (only fills gaps from Atlas). */
   reorderByGuide = true,
+  poolLimit = limit,
 ): Promise<FoundHotel[]> {
+  const shortlistCap = Math.max(limit, poolLimit);
   // Still pull Atlas when the Rate Layer slice has no real shoppable pick.
   const hasShoppable = rateHotels.some(isShoppableHit);
-  if (rateHotels.length >= limit && hasShoppable) {
-    const sliced = rateHotels.slice(0, limit);
+  if (rateHotels.length >= shortlistCap && hasShoppable) {
+    const sliced = rateHotels.slice(0, shortlistCap);
     return reorderByGuide ? sortByGuideQuality(sliced, party) : sliced;
   }
 
   const atlas = await listKbHotelsForPlaceSuggest({
     place,
-    limit: Math.min(limit * 4, 16),
+    limit: Math.min(Math.max(shortlistCap * 2, limit * 4), 40),
     party,
   });
-  const seen = new Set(rateHotels.map((h) => normName(h.name)));
   const merged = [...rateHotels];
   // Wider pool when nothing shoppable yet so ensureShoppableInShortlist can promote one.
-  const fillCap = hasShoppable ? limit : Math.max(limit * 2, 6);
+  const fillCap = hasShoppable ? shortlistCap : Math.max(shortlistCap * 2, 6);
 
   for (const hit of atlas) {
     if (merged.length >= fillCap) break;
     if (tier && hit.luxury_band && hit.luxury_band !== tier) continue;
-    const key = normName(hit.name);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(toFoundAtlas(hit, party));
+    const atlasHotel = toFoundAtlas(hit, party);
+    if (merged.some((row) => sameFoundHotel(row, atlasHotel))) continue;
+    merged.push(atlasHotel);
   }
 
   return reorderByGuide ? sortByGuideQuality(merged, party) : merged;
@@ -535,24 +712,56 @@ function emptyNote(
     : `No hotels found in ${place}.`;
 }
 
+function utcToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function hotelFindCacheKey(input: FindHotelsInput): string {
   return [
-    "hotel-find",
+    "hotel-find-v10",
     input.name?.trim().toLowerCase() ?? "",
     input.destination?.trim().toLowerCase() ?? "",
     input.tier ?? "",
     input.similarTo?.trim().toLowerCase() ?? "",
     input.priceBandLike?.trim().toLowerCase() ?? "",
+    String(input.maxNightly ?? ""),
+    String(input.minNightly ?? ""),
+    String(input.maxStay ?? ""),
+    String(input.minStay ?? ""),
+    input.budgetCurrency?.trim().toUpperCase() ?? "",
     String(input.limit ?? ""),
     input.includeExperiences === false ? "0" : "1",
     input.skipOpenGds === true ? "1" : "0",
     String(input.adults ?? ""),
     String(input.children ?? ""),
+    (input.childAges ?? [])
+      .filter((age) => Number.isFinite(age))
+      .map((age) => String(Math.floor(age)))
+      .join(","),
     input.ask?.trim().toLowerCase() ?? "",
     (input.prefHints ?? []).map((hint) => hint.trim().toLowerCase()).filter(Boolean).sort().join(","),
     input.checkIn?.trim() ?? "",
     input.checkOut?.trim() ?? "",
+    utcToday(),
   ].join("|");
+}
+
+async function withHotelFindFromPrices(
+  result: FindHotelsResult,
+  input: FindHotelsInput,
+  preferredCurrency?: string | null,
+): Promise<FindHotelsResult> {
+  if (result.hotels.length === 0) return result;
+  const attached = await attachHotelFindFromPrices(result.hotels, input, {
+    live: input.skipOpenGds !== true,
+    preferredCurrency,
+  });
+  return {
+    ...result,
+    hotels: attached.hotels,
+    starting_price_basis: attached.basis,
+    note: [result.note, attached.note].filter(Boolean).join(" ") || null,
+  };
 }
 
 async function hotelFindStamp(): Promise<string> {
@@ -584,12 +793,31 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     ask: askText,
     prefHints: input.prefHints ?? null,
   };
+  const stayNeeds = stayNeedsFromRankContext(party);
+  const parsedBudget = parseHotelFindBudget(input);
+  if (!parsedBudget.ok) {
+    return {
+      hotels: [],
+      experiences: [],
+      did_you_mean: [],
+      also_matched: [],
+      from_price_unconfirmed: [],
+      note: parsedBudget.note,
+    };
+  }
+  const budget = parsedBudget.budget;
+  const matchPool =
+    stayNeeds.length > 0 || budget
+      ? Math.max(limit * 4, 24)
+      : limit;
 
   if (!name && !destination && !similarTo && !priceBandLike && !tier) {
     return {
       hotels: [],
       experiences: [],
       did_you_mean: [],
+      also_matched: [],
+      from_price_unconfirmed: [],
       note: "Pass a hotel name, destination, tier, similar_to, or price_band_like.",
     };
   }
@@ -598,17 +826,26 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   if (name && !similarTo && !priceBandLike && !tier) {
     const { hit, didYouMean } = await resolveNamedHotel(name, destination);
     if (hit) {
-      const hotels = await applyShoppableFlags(
-        await enrichRateHotels([hit], party),
-      );
+      const flagged = await applyShoppableFlags(await enrichRateHotels([hit], party));
+      const mapped = skipOpenGds
+        ? flagged
+        : await mapMissingSabreCodes(
+            flagged,
+            destination ?? hit.city ?? hit.destination,
+          );
+      const hotels = withStayMatch(dedupeFoundHotels(mapped), stayNeeds);
       const note = hotels[0] && !isShoppableHit(hotels[0])
         ? rateMessages.error.pasteNeededForStay
         : null;
-      return attachExperiences(
-        { hotels, did_you_mean: [], note },
-        destination ?? hit.city ?? hit.destination,
-        includeExperiences,
-        party,
+      return withHotelFindFromPrices(
+        await attachExperiences(
+          { hotels, did_you_mean: [], also_matched: [], note },
+          destination ?? hit.city ?? hit.destination,
+          includeExperiences,
+          party,
+        ),
+        input,
+        budget?.currency ?? null,
       );
     }
     if (didYouMean.length > 0) {
@@ -616,24 +853,37 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         hotels: [],
         experiences: [],
         did_you_mean: didYouMean,
+        also_matched: [],
         note: "Did you mean one of these?",
       };
     }
 
     const atlas = await resolveNamedAtlasHotel(name, destination);
     if (atlas.hit) {
-      const hotels = await applyShoppableFlags([toFoundAtlas(atlas.hit, party)]);
-      return attachExperiences(
-        {
-          hotels,
-          did_you_mean: [],
-          note: hotels[0] && !isShoppableHit(hotels[0])
-            ? rateMessages.error.pasteNeededForStay
-            : null,
-        },
-        destination ?? atlas.hit.city ?? atlas.hit.country,
-        includeExperiences,
-        party,
+      const flagged = await applyShoppableFlags([toFoundAtlas(atlas.hit, party)]);
+      const mapped = skipOpenGds
+        ? flagged
+        : await mapMissingSabreCodes(
+            flagged,
+            destination ?? atlas.hit.city ?? atlas.hit.country,
+          );
+      const hotels = withStayMatch(dedupeFoundHotels(mapped), stayNeeds);
+      return withHotelFindFromPrices(
+        await attachExperiences(
+          {
+            hotels,
+            did_you_mean: [],
+            also_matched: [],
+            note: hotels[0] && !isShoppableHit(hotels[0])
+              ? rateMessages.error.pasteNeededForStay
+              : null,
+          },
+          destination ?? atlas.hit.city ?? atlas.hit.country,
+          includeExperiences,
+          party,
+        ),
+        input,
+        budget?.currency ?? null,
       );
     }
     if (atlas.didYouMean.length > 0) {
@@ -641,6 +891,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         hotels: [],
         experiences: [],
         did_you_mean: atlas.didYouMean,
+        also_matched: [],
         note: "Did you mean one of these?",
       };
     }
@@ -655,11 +906,19 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         children: input.children,
       });
       if (live && (live.hotels.length > 0 || live.did_you_mean.length > 0)) {
-        return attachExperiences(
-          live,
-          destination,
-          includeExperiences,
-          party,
+        return withHotelFindFromPrices(
+          await attachExperiences(
+            {
+              ...live,
+              hotels: withStayMatch(live.hotels, stayNeeds),
+              also_matched: live.also_matched ?? [],
+            },
+            destination,
+            includeExperiences,
+            party,
+          ),
+          input,
+          budget?.currency ?? null,
         );
       }
       if (live?.note) {
@@ -667,6 +926,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
           hotels: [],
           experiences: [],
           did_you_mean: [],
+          also_matched: [],
           note: live.note,
         };
       }
@@ -676,6 +936,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       hotels: [],
       experiences: [],
       did_you_mean: [],
+      also_matched: [],
       note: destination
         ? `No hotel matched "${name}" in ${destination}.`
         : `No hotel matched "${name}".`,
@@ -695,6 +956,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         hotels: [],
         experiences: [],
         did_you_mean: didYouMean,
+        also_matched: [],
         note: "Did you mean one of these?",
       };
     }
@@ -705,6 +967,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
           hotels: [],
           experiences: [],
           did_you_mean: [],
+          also_matched: [],
           note: `No hotel matched "${refName}".`,
         };
       }
@@ -723,6 +986,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       hotels: [],
       experiences: [],
       did_you_mean: [],
+      also_matched: [],
       note: "Add a destination (or name a hotel that has one) to suggest others.",
     };
   }
@@ -746,7 +1010,12 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   }
 
   if (reference && priceBandLike) {
-    candidates = await hotelsNearPrice(reference, candidates, limit, party);
+    candidates = await hotelsNearPrice(
+      reference,
+      candidates,
+      stayNeeds.length > 0 ? matchPool : limit,
+      party,
+    );
   }
 
   // "Six Senses and two others in the same tier" — include the named hotel
@@ -756,7 +1025,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     rateHits.push(reference);
   }
   for (const hit of candidates) {
-    if (rateHits.length >= limit) break;
+    if (rateHits.length >= matchPool) break;
     if (rateHits.some((h) => h.id === hit.id)) continue;
     rateHits.push(hit);
   }
@@ -772,6 +1041,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     targetTier,
     party,
     !priceBandLike,
+    matchPool,
   );
 
   // Silent coverage: preferred only. Explicit suggest: thin list → open-GDS (min rating 4).
@@ -794,15 +1064,73 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         checkOut: input.checkOut,
       });
 
-  const flagged = await applyShoppableFlags(rawHotels);
-  const hotels = ensureShoppableInShortlist(flagged, limit, party);
+  const flagged = dropHardFails(
+    withStayMatch(dedupeFoundHotels(await applyShoppableFlags(rawHotels)), stayNeeds),
+    stayNeeds,
+  );
+  const ranked = sortShortlist(flagged, party, stayNeeds);
+  let fromPriceBasis: FindHotelsResult["starting_price_basis"] = null;
+  let fromPriceNote: string | null = null;
+  let priced = ranked;
+  if (budget) {
+    const window = ranked.slice(0, 10);
+    const mappedWindow =
+      skipOpenGds || window.length === 0
+        ? window
+        : await mapMissingSabreCodes(window, place);
+    const attached = await attachHotelFindFromPrices(mappedWindow, input, {
+      live: !skipOpenGds,
+      preferredCurrency: budget.currency,
+    });
+    priced = attached.hotels;
+    fromPriceBasis = attached.basis;
+    fromPriceNote = attached.note;
+  }
+  const budgeted = budget
+    ? filterHotelsByBudget(priced, budget)
+    : { hotels: priced, unconfirmed: [] as string[] };
+  const pool = budgeted.hotels;
+  const picked = skipOpenGds
+    ? {
+        hotels: sortShortlist(pool, party, stayNeeds).slice(0, limit),
+        also_matched: [] as string[],
+      }
+    : await shoppableShortlist(
+        pool,
+        limit,
+        place,
+        skipOpenGds,
+        party,
+        stayNeeds,
+      );
+  const pickedBudget = budget
+    ? filterHotelsByBudget(picked.hotels, budget)
+    : { hotels: picked.hotels, unconfirmed: [] as string[] };
+  const hotels = pickedBudget.hotels;
+  const alsoMatched = picked.also_matched;
+  const unconfirmed = [...budgeted.unconfirmed];
+  for (const name of pickedBudget.unconfirmed) {
+    if (!unconfirmed.some((row) => row.toLowerCase() === name.toLowerCase())) {
+      unconfirmed.push(name);
+    }
+  }
 
   if (hotels.length === 0) {
     return {
       hotels: [],
       experiences: [],
       did_you_mean: [],
-      note: emptyNote(place, targetTier, openAttempted, skipOpenGds),
+      also_matched: [],
+      from_price_unconfirmed: unconfirmed,
+      starting_price_basis: fromPriceBasis,
+      note: [
+        budget
+          ? hotelFindBudgetNote(unconfirmed, true)
+          : emptyNote(place, targetTier, openAttempted, skipOpenGds),
+        fromPriceNote,
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
     };
   }
 
@@ -821,20 +1149,36 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     note = rateMessages.find.openGdsFilled;
   } else if (onlyGuide) {
     note = rateMessages.find.atlasOnly;
-  } else if (mixed || anyShoppable) {
+  } else if (mixed) {
     note = rateMessages.find.mixed;
+  } else if (anyShoppable) {
+    note = rateMessages.find.shoppableOnly;
+  }
+  const budgetNote = budget ? hotelFindBudgetNote(unconfirmed, false) : null;
+  if (budgetNote) {
+    note = [note, budgetNote].filter(Boolean).join(" ");
   }
 
-  return attachExperiences(
+  const shortlist = await attachExperiences(
     {
       hotels,
       did_you_mean: [],
+      also_matched: alsoMatched,
+      from_price_unconfirmed: unconfirmed,
       note,
     },
     place,
     includeExperiences,
     party,
   );
+  if (budget) {
+    return {
+      ...shortlist,
+      starting_price_basis: fromPriceBasis,
+      note: [shortlist.note, fromPriceNote].filter(Boolean).join(" ") || null,
+    };
+  }
+  return withHotelFindFromPrices(shortlist, input, null);
 }
 
 /**
@@ -844,10 +1188,27 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
  * Destination shortlists also return a curated experience slice when available.
  */
 export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResult> {
+  const stayNeeds = stayNeedsFromRankContext({
+    adults: input.adults ?? null,
+    children: input.children ?? null,
+    ask: input.ask ?? null,
+    prefHints: input.prefHints ?? null,
+  });
   return readStampedCache({
     key: hotelFindCacheKey(input),
     stamp: hotelFindStamp,
     maxAgeMs: CACHE_TTL_HOTEL_MS,
-    load: () => findHotelsLive(input),
+    load: async () => {
+      const result = await findHotelsLive(input);
+      const hotels = withStayMatch(
+        dedupeFoundHotels(result.hotels.map(sanitizeFoundHotelNotes)),
+        stayNeeds,
+      ).map(fillStayNotesFromMatch);
+      return {
+        ...result,
+        hotels,
+        from_price_unconfirmed: result.from_price_unconfirmed ?? [],
+      };
+    },
   });
 }

@@ -1,3 +1,4 @@
+import { hotelMessages, mcpMessages } from "@pureluxe/shared";
 import { z } from "zod";
 
 import type { AgentChoice } from "../../tools";
@@ -159,16 +160,39 @@ function hotelFindChoices(result: unknown, trip: TripFacts | null): AgentChoice[
 export const hotelGetTool = defineDeskTool({
   name: "hotel_get",
   description: [
-    "Load the details held for a hotel by name, including a hotel that is not on this trip: check-in and check-out times, stay rules, cancellation, payment, transfers, market limits, benefits, required charges, extras, offers and blackout dates. Do not mention hotel minimum markup or commission floors to the advisor.",
-    "Use for hotel rules, offers, charges or market/passport restrictions, or to compare hotels (one call per hotel, in the same turn). Pass the stay dates when known so only the contracts and offers for those dates come back.",
+    "Load the details held for a hotel by name, including a hotel that is not on this trip: address, times, stay rules, amenities, cancellation, payment, transfers, market limits, benefits, required charges, extras, offers, blackout dates, and a stored starting price when a price band is on file. Do not mention hotel minimum markup or commission floors to the advisor.",
+    "Use for hotel rules, offers, charges or market/passport restrictions, or to compare hotels (one call per hotel, in the same turn). Pass the stay dates when known so only the contracts and offers for those dates come back. Pass destination when the city is known.",
     "When Market is set on the contract, surface it as a short heads-up in the reply.",
-    "Do not use to list or suggest hotels (use hotel_find), for prices of rooms (use rates_get_snapshot) or for what a place is like (use place_get_notes).",
+    "Do not use to list or suggest hotels (use hotel_find), for room rates (use rates_search / rates_get_snapshot) or for what a place is like (use place_get_notes). This tool does not return rooms.",
     "Pass sticky client_id when a client is selected so stay rules / markets / benefits can mention client fit (mobility, diet, require prefs).",
-    "Returns matching hotels with facts, check_in_time, and check_out_time, plus client_fit when a client is selected. An empty list means no hotel with that name. facts null does not mean times are missing; read check_in_time and check_out_time. If those times are empty, use the last rates_search hotel_facts times for that hotel.",
+    "A clear name returns one hotel. Several close names return did_you_mean and no stay facts. An empty list with no did_you_mean means no hotel with that name. Pass property_id from hotel_find when known so the exact hotel loads without a name search. entity_id is the Atlas hotel id when property_id is not known. If contracted is true, facts come from stored contract and Atlas notes only — do not mix live Sabre policies. If contracted is false and a Sabre code is stored, missing hotel content may be filled from Sabre. facts null does not mean times are missing; read check_in_time and check_out_time. If those times are empty, use the last rates_search hotel_facts times for that hotel. starting_price_note is a stored from-price, not a live quote. note says when stay rules are not on file, or when the name is unclear.",
   ].join(" "),
   schema: z
     .object({
-      name: z.string().trim().min(2).max(120).describe("Hotel name or part of it."),
+      name: z
+        .string()
+        .trim()
+        .min(2)
+        .max(120)
+        .optional()
+        .describe("Hotel name or part of it. Optional when property_id or entity_id is passed."),
+      property_id: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("Rate Layer hotel id from hotel_find. Loads that exact hotel."),
+      entity_id: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("Atlas hotel id. Used when property_id is not known."),
+      destination: z
+        .string()
+        .trim()
+        .min(2)
+        .max(80)
+        .optional()
+        .describe("City or country when known, so Tokyo and Kyoto stays stay separate."),
       check_in: isoDate.optional().describe("Stay check-in, YYYY-MM-DD."),
       check_out: isoDate.optional().describe("Stay check-out, YYYY-MM-DD. Needs check_in."),
       client_id: z
@@ -179,18 +203,25 @@ export const hotelGetTool = defineDeskTool({
           "Sticky client from client_get when no trip is open. Stay-rule fit for that client. Omit for general facts.",
         ),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (input) => Boolean(input.name || input.property_id || input.entity_id),
+      { message: hotelMessages.note.hotelGetNeedLookup },
+    ),
   risk: "read",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "read",
   progress: () => "Reviewing hotel details…",
   run: async (input, handlers) => {
     if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
-      return { error: "check_out needs a check_in before it." };
+      return { error: mcpMessages.negative.datesInvalid };
     }
     return handlers.getHotel({
       name: input.name,
-      checkIn: input.check_out ? input.check_in : undefined,
+      propertyId: input.property_id,
+      entityId: input.entity_id,
+      destination: input.destination,
+      checkIn: input.check_in,
       checkOut: input.check_out,
       clientId: input.client_id,
     });
@@ -202,11 +233,11 @@ export const hotelFindTool = defineDeskTool({
   description: [
     "Find hotels by name (fuzzy), destination, proposed tier (Tier 1 / Tier 2 / Tier 3), similar to another hotel, or a similar price band.",
     "Results: Rate Layer shoppable hotels first (shoppable true when a live code or contract can price now; contracted true only when a Rate Layer contract is on file); Atlas preferred/guide hotels fill when Rate Layer is thin or empty (source atlas); on explicit suggest when preferred is still thin, open_gds fill may add live names via Sabre Hotel Search (min Sabre rating 4; sabre_hotel_code set; content-only — no stay dates; real party, rooms, and dates are confirmed on rates_search). coverage_check skips open_gds.",
-    "Use when the advisor names a hotel, asks for suggestions, wants others in the same tier, or says \"similar to X\". A saved stay is not required. A named hotel missing from the database can still return as a live suggestion when the city is known.",
+    "Use when the advisor names a hotel, asks for suggestions, wants others in the same tier, or says \"similar to X\". A saved stay is not required. A named hotel missing from the database can still return as a live suggestion when the city is known. When they name stay needs such as family friendly, spa, quiet, vegetarian, or wheelchair access, pass those needs in ask so ranking can match stored hotel notes. Omit ask when the ask is only a destination. When they give a budget, pass max_nightly or max_stay with budget_currency. Per night uses max_nightly. Per stay uses max_stay and needs check_in and check_out. Compare only when the from-price currency matches. Do not convert. Pass check_in and check_out when known so live from-prices use those dates.",
     "Coverage check (founder #16): after dates/stays are set, before asking hotel-in-mind / suggest — pass destination + coverage_check true (limit 1) for each stay city. Silent in the UI; preferred/contracted only (no live open-GDS fill). If hotels empty: follow the tool note — no preferred list yet; offer live suggestions OR a hotel name OR a paste quote (do not say no hotels exist at all; do not list names). If hotels returned but note says rates aren't shoppable / paste needed: ask for a paste quote early for that stay (multi-city incomplete quote) — do not wait until send; do not list names. If shoppable hotels returned: do NOT list hotel names; only ask in plain text whether they have a hotel in mind or want suggestions. List hotels only on explicit suggest/find (coverage_check false) — that path may add live options when preferred is thin; shoppable picks are ranked first.",
     "For \"similar\" / \"same tier\" / \"same price range\", pass similar_to or tier so results stay in that band — do not list cheaper out-of-tier hotels from general knowledge.",
     "Do not use for hotel rules or charges (hotel_get), place notes (place_get_notes), or room prices (rates tools).",
-    "Returns hotels ranked behind the scenes with guide_rating and guide_score_factors (internal only — never show Rating, scores, or numbers in chat). Weighted by trip party, advisor ask, and client pref hints when Studio passes them. Also returns tier, style tags, shoppable, contracted, sabre_status, source, badge (rates logic only — never stamp Contracted/Preferred in chat), area, partner, why, choose_if, and experiences. shoppable true means the hotel can be priced now. contracted true only when a Rate Layer contract is on file. When the name is unclear, did_you_mean lists close matches instead of guessing.",
+    "Returns hotels ranked behind the scenes with guide_rating and guide_score_factors (internal only — never show Rating, scores, or numbers in chat). Weighted by trip party, advisor ask, and client pref hints when Studio passes them. Also returns property_id when the hotel is in Rate Layer, starting_price, starting_currency, starting_price_note, and starting_price_source when a from-price is available, starting_price_basis for the stay and party used, tier, style tags, shoppable, contracted, sabre_status, source, badge (rates logic only — never stamp Contracted/Preferred in chat), area, partner, why, choose_if, and experiences. Contracted hotels use a stored contract from-price. Non-contracted hotels may use a live lowest nightly. starting_price_note is a from-price such as From 1100.20 USD per night. Show only that amount and currency. Do not print check_in or check_out from starting_price_basis. Do not list rooms from hotel_find. shoppable true means the hotel can be priced now. contracted true only when a Rate Layer contract is on file. When the name is unclear, did_you_mean lists close matches instead of guessing. Keep property_id for a later hotel_get. Do not show ids in chat. On a budget ask, from_price_unconfirmed names hotels left out because no matching-currency from-price was on file.",
     "Suggest / find hotels alone: call this tool only (no coverage_check) — do not call rates_search. Default limit 3. Reply shape (see trip/home prompt): talkable intro; each hotel as `1. **Name**` only (never Rating / guide_rating), then 1–2 spoken sentences weaving area/why/choose_if — not a nested Area/Why/Best-for form; same shape for Rate Layer, Atlas, and open_gds rows (open_gds also fills area/why/choose_if from live hotel facts — weave those; never say you lack detail when they are set; never stamp Open/GDS in chat); optional Programme line from partner when useful. Experiences: on a plain suggest-hotels ask do NOT list ### Nearby for the stay; in **Pick** cite at most one grounded nearby cue from experiences when it helps choose the hotel. Add ### Nearby (max 2–3) only when the ask mentions food / restaurants / things to do / activities / kids experiences or prefs clearly need it. **Pick** also uses area plus up to 1–2 plain-language strengths — never a rating number. Banned in chat: Guide, Partner, Choose if, score/scores, Rating, matrix, tool, Rate Layer, Atlas, Open, GDS. Never dump factor keys or say \"family score\" / \"access score\" — translate to talkable English. Why A vs B / why one fits (only when asked): short 3–5 plain-strength compare from guide_score_factors only — never numbers. Never invent names or ratings. Never say tap Rates (founder #19). Empty after explicit suggest (nothing strong enough live): name a hotel or paste quote. Never say \"no hotels\" when this tool returned names. List preferred/contracted first; live open_gds after.",
     "Only when the same message also asks for prices, rates, cheapest, or \"suggest and get rates\" AND check-in, check-out, rooms, and adults are known: call rates_search next for the top 1–2 named picks (prefer Contracted / Open with sabre_hotel_code — pass hotel_codes when you have them, including contracted hotels). Preferred/guide-only with no code: still rates_search — Studio resolves live by destination + name when clear; if it returns preferred_no_rates, offer paste. If dates/party/rooms missing, ask once; do not invent rooms.",
   ].join(" "),
@@ -235,6 +266,32 @@ export const hotelFindTool = defineDeskTool({
         .max(120)
         .optional()
         .describe("Find hotels in a similar nightly price band to this one."),
+      max_nightly: z
+        .number()
+        .positive()
+        .optional()
+        .describe("Upper nightly budget. Use when they asked per night."),
+      min_nightly: z
+        .number()
+        .positive()
+        .optional()
+        .describe("Lower nightly budget. Use when they asked per night."),
+      max_stay: z
+        .number()
+        .positive()
+        .optional()
+        .describe("Upper stay-total budget. Needs check_in and check_out."),
+      min_stay: z
+        .number()
+        .positive()
+        .optional()
+        .describe("Lower stay-total budget. Needs check_in and check_out."),
+      budget_currency: z
+        .string()
+        .trim()
+        .length(3)
+        .optional()
+        .describe("Budget currency, for example JPY or USD. Required when a budget is passed."),
       limit: z
         .number()
         .int()
@@ -248,12 +305,23 @@ export const hotelFindTool = defineDeskTool({
         .describe(
           "True = silent preferred coverage only (founder #16; no live open-GDS). Do not list hotels; no Rates choices; no Finding hotels progress.",
         ),
+      check_in: isoDate.optional().describe("Stay check-in, YYYY-MM-DD, when known before a trip exists."),
+      check_out: isoDate.optional().describe("Stay check-out, YYYY-MM-DD. Needs check_in."),
       client_id: z
         .string()
         .uuid()
         .optional()
         .describe(
           "Sticky client from client_get when no trip is open. Keep passing it until they switch or clear the client. Omit for a general shortlist. When trip_id is set, omit or match the trip lead.",
+        ),
+      ask: z
+        .string()
+        .trim()
+        .min(2)
+        .max(200)
+        .optional()
+        .describe(
+          "Stay needs from this ask when no client is selected, or extra needs on top of the client pack. Examples: family friendly, spa, quiet, vegetarian, connecting rooms, wheelchair access. Omit when the ask is only a destination.",
         ),
     })
     .strict(),
@@ -277,8 +345,12 @@ export const hotelFindTool = defineDeskTool({
     ) {
       return { error: "Pass a hotel name, destination, tier, similar_to or price_band_like." };
     }
+    if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
+      return { error: mcpMessages.negative.datesInvalid };
+    }
     const coverage = input.coverage_check === true;
     const askBits = [
+      input.ask,
       input.destination,
       input.name,
       input.similar_to,
@@ -292,10 +364,17 @@ export const hotelFindTool = defineDeskTool({
       tier: input.tier,
       similarTo: input.similar_to,
       priceBandLike: input.price_band_like,
+      maxNightly: input.max_nightly,
+      minNightly: input.min_nightly,
+      maxStay: input.max_stay,
+      minStay: input.min_stay,
+      budgetCurrency: input.budget_currency,
       limit: coverage ? 1 : input.limit,
       includeExperiences: !coverage,
       skipOpenGds: coverage,
       ask: askBits || undefined,
+      checkIn: input.check_in,
+      checkOut: input.check_out,
       clientId: input.client_id,
     });
     if (coverage && result && typeof result === "object") {

@@ -268,7 +268,7 @@ async function runAgentTool(
   const savedTripId = tripIdOf(input, result);
   const reuseTrip = canReuseTripFacts(toolName, spec.mode);
   if (
-    toolName === "trip_get" &&
+    (toolName === "trip_get" || toolName === "trip_open") &&
     savedTripId &&
     context.actor.actorId &&
     typeof asRecord(result).error !== "string"

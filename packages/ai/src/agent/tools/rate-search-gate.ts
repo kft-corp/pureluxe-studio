@@ -231,18 +231,21 @@ export function resolveRateSearchInput(
             destination: input.destination,
           })
         : rateMessages.error.roomCountRequired;
+    const roomFollowUp = trip
+      ? rateMessages.error.roomCountThenStay
+      : rateMessages.error.roomCountThenSearch;
     if (roomOnly) {
       return {
         error:
           `Cannot search rates yet — need room count. ${roomAsk} ` +
           "Ask once in plain text with that suggestion (do not invent a number). " +
-          "After they answer, pass rooms on rates_search and trip_set_stays with that rooms value so the summary sidebar shows it. " +
+          `${roomFollowUp} ` +
           "Do not call rates_search again until they answer.",
         missing,
       };
     }
     const roomHint = missing.includes("room count")
-      ? ` For rooms: ${roomAsk} After they answer, pass rooms on rates_search and trip_set_stays.`
+      ? ` For rooms: ${roomAsk} ${roomFollowUp}`
       : "";
     return {
       error:

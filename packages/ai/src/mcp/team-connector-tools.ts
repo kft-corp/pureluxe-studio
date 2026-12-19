@@ -1,5 +1,7 @@
 import {
   TEAM_MCP_READ_PERMISSION,
+  hotelMessages,
+  placeMessages,
   mcpConnectorMetricsInputSchema,
   mcpConnectorMetricsResultSchema,
   mcpListMyAccessInputSchema,
@@ -65,7 +67,7 @@ const TRIP_ID_OPTIONAL = new Set([
 ]);
 
 const TRIP_ID_DESCRIPTION =
-  "Trip id from trip_create, trip_open, or history_search_trips.";
+  "Trip id from trip_create, trip_open, trip_get, or history_search_trips.";
 
 function titleOf(name: string): string {
   return name
@@ -109,6 +111,26 @@ function tripIdMode(name: string): "required" | "optional" | "none" {
 
 function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
   const withId = withTripId(schema, tripIdMode(name));
+  if (name === "hotel_get") {
+    const object = unwrapObject(withId);
+    if (!object) return withId;
+    return object.strict().refine(
+      (input) => Boolean(input.name || input.property_id || input.entity_id),
+      { message: hotelMessages.note.hotelGetNeedLookup },
+    );
+  }
+  if (name === "place_get_notes") {
+    const object = unwrapObject(withId);
+    if (!object) return withId;
+    return object
+      .strict()
+      .refine((input) => Boolean(input.destination || input.city_hint || input.hotel_name), {
+        message: placeMessages.note.destinationRequired,
+      })
+      .refine((input) => input.topic !== "hotel" || Boolean(input.hotel_name), {
+        message: placeMessages.note.hotelNameRequired,
+      });
+  }
   if (name !== "hotel_find") return withId;
   const object = unwrapObject(withId);
   if (!object) return withId;
@@ -132,7 +154,7 @@ function mcpDescription(name: string, description: string): string {
   const text = teamMcpToolDescription(name, description);
   const mode = tripIdMode(name);
   if (mode === "required") {
-    return `${text} Pass trip_id from trip_create, trip_open, or history_search_trips. Returns the full tool JSON. ${NEGATIVE_RESULT}`;
+    return `${text} Pass trip_id from trip_create, trip_open, trip_get, or history_search_trips. Returns the full tool JSON. ${NEGATIVE_RESULT}`;
   }
   if (mode === "optional") {
     return `${text} Pass trip_id when a trip is already created or opened so party and dates can be reused. Returns the full tool JSON. ${NEGATIVE_RESULT}`;

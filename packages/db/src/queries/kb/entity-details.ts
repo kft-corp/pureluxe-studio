@@ -34,6 +34,27 @@ export async function findKbHotelDetails(
   return data as KbHotelDetails | null;
 }
 
+/** Batch hotel details for shortlist enrich. Missing ids stay absent. */
+export async function listKbHotelDetailsByEntityIds(
+  entityIds: string[],
+): Promise<Map<string, KbHotelDetails>> {
+  const out = new Map<string, KbHotelDetails>();
+  const ids = [...new Set(entityIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) return out;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase.from("kb_hotel_details").select("*").in("entity_id", ids),
+  );
+  if (error) throw dbQueryError(error);
+
+  for (const row of (data ?? []) as KbHotelDetails[]) {
+    const id = row.entity_id?.trim();
+    if (id && !out.has(id)) out.set(id, row);
+  }
+  return out;
+}
+
 export type UpsertKbHotelDetailsInput = {
   entity_id: string;
   dining_notes?: string | null;
@@ -307,6 +328,34 @@ export async function listKbHotelConsortia(
   }
 
   return (data ?? []) as KbHotelConsortia[];
+}
+
+/** Batch consortia rows for shortlist enrich. */
+export async function listKbHotelConsortiaByEntityIds(
+  entityIds: string[],
+): Promise<Map<string, KbHotelConsortia[]>> {
+  const out = new Map<string, KbHotelConsortia[]>();
+  const ids = [...new Set(entityIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) return out;
+
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("kb_hotel_consortia")
+      .select("*")
+      .in("entity_id", ids)
+      .order("club_name", { ascending: true }),
+  );
+  if (error) throw dbQueryError(error);
+
+  for (const row of (data ?? []) as KbHotelConsortia[]) {
+    const id = row.entity_id?.trim();
+    if (!id) continue;
+    const list = out.get(id) ?? [];
+    list.push(row);
+    out.set(id, list);
+  }
+  return out;
 }
 
 export async function findKbRestaurantDetails(

@@ -1,8 +1,16 @@
+import type { ClientFitResult, StayMatchResult } from "@pureluxe/domain";
+
+export type { ClientFitResult, StayMatchResult };
+
 /** One hotel from get_hotel. */
 export type HotelBrief = {
   name: string;
   city: string | null;
   country: string | null;
+  /** Rate Layer properties.id when known. Keep for later hotel_get. Never show in chat. */
+  property_id?: string | null;
+  /** Atlas kb_entities.id when known. Never show in chat. */
+  entity_id?: string | null;
   /** True when PureLuxe has at least one active contract for the hotel. */
   contracted: boolean;
   /**
@@ -11,8 +19,8 @@ export type HotelBrief = {
    * Null when nothing is on file.
    */
   facts: string | null;
-  /** Client-fit line when hotel_get was called with client_id / trip lead. */
-  client_fit?: string;
+  /** Structured client fit when hotel_get was called with client_id / trip lead. */
+  client_fit?: ClientFitResult;
 };
 
 export type HotelPriceTier = "Tier 1" | "Tier 2" | "Tier 3";
@@ -85,7 +93,14 @@ export type HotelFindHit = {
   guide_score_factors?: HotelGuideScoreFactors;
   /** Team connector provenance label when the shortlist is client-ranked. */
   provenance?: string;
-  client_fit?: string;
+  client_fit?: ClientFitResult;
+  /** Stay-need match when client prefs, party, or ask needs are known. */
+  stay_match?: StayMatchResult | null;
+  /** Nightly from-price. Guide only — not a room quote. */
+  starting_price?: number | null;
+  starting_currency?: string | null;
+  starting_price_note?: string | null;
+  starting_price_source?: "contracted" | "sabre" | null;
 };
 
 /** Activity or restaurant paired with a hotel shortlist. */
@@ -98,7 +113,7 @@ export type HotelFindExperience = {
   lead_time: string | null;
   veg_jain: string | null;
   why: string | null;
-  client_fit?: string;
+  client_fit?: ClientFitResult;
 };
 
 export type HotelFindResult = {
@@ -107,11 +122,33 @@ export type HotelFindResult = {
   experiences: HotelFindExperience[];
   /** Suggested names when the typed name was unclear. */
   did_you_mean: string[];
+  /** Matchable hotels that stayed unpriced after the shoppable shortlist. */
+  also_matched?: string[];
+  /** Names left out of a budget shortlist because no comparable from-price was on file. */
+  from_price_unconfirmed?: string[];
+  starting_price_basis?: {
+    check_in: string;
+    check_out: string;
+    nights: number;
+    adults: number;
+    children: number;
+    child_ages: number[];
+    rooms: number;
+    dates_defaulted: boolean;
+    party_defaulted: boolean;
+    child_ages_missing: boolean;
+  } | null;
   note: string | null;
   client_selected?: boolean;
+  client_id?: string | null;
   client_name?: string | null;
   client_tier?: string | null;
   client_note?: string | null;
+  party?: {
+    adults: number | null;
+    children: number | null;
+    ages: number[];
+  };
 };
 
 /**
@@ -120,16 +157,28 @@ export type HotelFindResult = {
  */
 export type HotelToolHandlers = {
   getHotel: (input: {
-    name: string;
+    name?: string;
+    propertyId?: string;
+    entityId?: string;
+    destination?: string;
     checkIn?: string;
     checkOut?: string;
     /** Research mode: plan stay-rule fit for this client without a trip. */
     clientId?: string;
   }) => Promise<{
     hotels: HotelBrief[];
+    did_you_mean?: string[];
+    note?: string | null;
     client_selected?: boolean;
+    client_id?: string | null;
     client_name?: string | null;
+    client_tier?: string | null;
     client_note?: string | null;
+    party?: {
+      adults: number | null;
+      children: number | null;
+      ages: number[];
+    };
   }>;
   findHotels: (input: {
     name?: string;
@@ -137,6 +186,11 @@ export type HotelToolHandlers = {
     tier?: HotelPriceTier;
     similarTo?: string;
     priceBandLike?: string;
+    maxNightly?: number;
+    minNightly?: number;
+    maxStay?: number;
+    minStay?: number;
+    budgetCurrency?: string;
     limit?: number;
     /** False skips the experience bank (silent coverage probes). Default true. */
     includeExperiences?: boolean;
@@ -146,13 +200,15 @@ export type HotelToolHandlers = {
     adults?: number;
     /** Trip children + infants — Studio injects for matrix ranking. */
     children?: number;
+    /** Child / infant ages. Live from-price needs these when children > 0. */
+    childAges?: number[];
     /** Advisor ask / query text for style tilt. */
     ask?: string;
     /** Client preference / diet labels from the lead profile. */
     prefHints?: string[];
-    /** @deprecated Ignored — open-GDS Hotel Search needs no stay dates. */
+    /** Stay check-in. Used for stay budget and live from-price. */
     checkIn?: string | null;
-    /** @deprecated Ignored — open-GDS Hotel Search needs no stay dates. */
+    /** Stay check-out. Used for stay budget and live from-price. */
     checkOut?: string | null;
     /** Research mode: plan for this client without a trip. */
     clientId?: string;

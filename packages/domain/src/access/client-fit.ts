@@ -1,4 +1,4 @@
-import type { HotelPriceTier } from "@pureluxe/db";
+import type { HotelPriceTier, KbHotelGuideScoreFactors } from "@pureluxe/db";
 
 import {
   isHotelFitPreference,
@@ -11,12 +11,70 @@ export type ClientFitHint = {
   sentiment: "prefer" | "avoid" | "require" | "diet" | "mobility";
 };
 
+export type ClientFitKind =
+  | "prefer"
+  | "avoid"
+  | "require"
+  | "diet"
+  | "mobility"
+  | "occupancy";
+
+export type ClientFitStatus = "fits" | "watch" | "unconfirmed" | "none";
+
+export type ClientFitItem = {
+  kind: ClientFitKind;
+  label: string;
+};
+
+/** Structured fit only. The host writes the advisor sentence. */
+export type ClientFitResult = {
+  status: ClientFitStatus;
+  fits: ClientFitItem[];
+  watch: ClientFitItem[];
+  unconfirmed: ClientFitItem[];
+};
+
+/** Drop empty none-fit objects so area rows stay short. */
+export function usefulPlaceFit(fit: ClientFitResult | null): ClientFitResult | null {
+  if (!fit) return null;
+  if (
+    fit.status === "none" &&
+    fit.fits.length === 0 &&
+    fit.watch.length === 0 &&
+    fit.unconfirmed.length === 0
+  ) {
+    return null;
+  }
+  return fit;
+}
+
 export type ClientPlanningContext = {
   selected: boolean;
+  client_id: string | null;
   client_name: string | null;
   tier: string | null;
   hints: ClientFitHint[];
   note: string | null;
+};
+
+/** Party used to rank hotels, places, and rooms. Ages are child / infant ages when known. */
+export type PlanningParty = {
+  adults?: number;
+  children?: number;
+  ages?: number[];
+};
+
+export type ClientFitSlice = {
+  client_selected: boolean;
+  client_id: string | null;
+  client_name: string | null;
+  client_tier: string | null;
+  client_note: string | null;
+  party: {
+    adults: number | null;
+    children: number | null;
+    ages: number[];
+  };
 };
 
 const STOP = new Set([
@@ -103,19 +161,115 @@ export function hotelTierFromClientTier(slug: string | null | undefined): HotelP
   return null;
 }
 
+function isMinorAge(age: number | null | undefined): boolean {
+  return typeof age === "number" && Number.isFinite(age) && age >= 0 && age < 18;
+}
+
+/** Household party from the live planning pack. Lead counts as one adult unless under 18. */
+export function partyFromClientBrief(brief: TeamClientBrief | null): PlanningParty {
+  if (!brief) return {};
+  const leadMinor = isMinorAge(brief.age_on_arrival);
+  const travellerAdults = brief.travellers.filter((row) => row.party_role === "adult").length;
+  const travellerChildren = brief.travellers.filter(
+    (row) => row.party_role === "child" || row.party_role === "infant",
+  ).length;
+  return {
+    adults: (leadMinor ? 0 : 1) + travellerAdults,
+    children: (leadMinor ? 1 : 0) + travellerChildren,
+    ages: childAgesFromClientBrief(brief),
+  };
+}
+
+/** Child / infant ages on arrival from the planning pack. Omits unknown ages. */
+export function childAgesFromClientBrief(brief: TeamClientBrief | null): number[] {
+  if (!brief) return [];
+  const ages: number[] = [];
+  if (isMinorAge(brief.age_on_arrival)) ages.push(brief.age_on_arrival as number);
+  for (const row of brief.travellers) {
+    if (row.party_role !== "child" && row.party_role !== "infant") continue;
+    if (typeof row.age_on_arrival === "number" && Number.isFinite(row.age_on_arrival)) {
+      ages.push(row.age_on_arrival);
+    }
+  }
+  return ages;
+}
+
+export type ResearchChildAges = {
+  ages: number[];
+  source: "stated" | "client_file" | "missing" | "none";
+};
+
+/**
+ * Research shops have no trip stay. Stated ages win; pack ages fill when complete.
+ * Missing ages stay missing so the shop can ask instead of pricing children as adults.
+ */
+export function resolveResearchChildAges(input: {
+  children: number;
+  stated?: number[] | null;
+  brief?: TeamClientBrief | null;
+}): ResearchChildAges {
+  const children = Number.isInteger(input.children) ? Math.max(0, input.children) : 0;
+  if (children <= 0) return { ages: [], source: "none" };
+
+  const stated = (input.stated ?? []).filter(
+    (age) => Number.isFinite(age) && age >= 0 && age <= 17,
+  );
+  if (stated.length >= children) {
+    return { ages: stated.slice(0, children), source: "stated" };
+  }
+
+  const fromPack = childAgesFromClientBrief(input.brief ?? null);
+  if (fromPack.length >= children) {
+    return { ages: fromPack.slice(0, children), source: "client_file" };
+  }
+
+  return { ages: stated.length > 0 ? stated : fromPack, source: "missing" };
+}
+
+/** ISO nationality for market-limited rates. Empty when the pack has no 2-letter code. */
+export function marketCodesFromClientBrief(brief: TeamClientBrief | null): string[] {
+  const nationality = brief?.nationality?.trim().toUpperCase() ?? "";
+  return nationality.length === 2 ? [nationality] : [];
+}
+
+/**
+ * Stated party wins, then the open trip, then the research client pack.
+ * Empty stated / trip values fall through so research can rank from the household.
+ */
+export function resolvePlanningParty(input: {
+  stated?: PlanningParty | null;
+  tripParty?: PlanningParty | null;
+  brief?: TeamClientBrief | null;
+}): PlanningParty {
+  const fromBrief = partyFromClientBrief(input.brief ?? null);
+  const adults =
+    input.stated?.adults ?? input.tripParty?.adults ?? fromBrief.adults;
+  const children =
+    input.stated?.children ?? input.tripParty?.children ?? fromBrief.children;
+  const ages =
+    input.stated?.ages && input.stated.ages.length > 0
+      ? input.stated.ages
+      : input.tripParty?.ages && input.tripParty.ages.length > 0
+        ? input.tripParty.ages
+        : fromBrief.ages;
+  return { adults, children, ages };
+}
+
 export function clientPlanningContext(brief: TeamClientBrief | null): ClientPlanningContext {
   if (!brief) {
     return {
       selected: false,
+      client_id: null,
       client_name: null,
       tier: null,
       hints: [],
-      note: "No client is on this trip yet. Hotel and room results are destination-general.",
+      note: "No client is selected. Hotel and room results are destination-general.",
     };
   }
   const hints = clientFitHintsFromBrief(brief);
   return {
     selected: true,
+    client_id: brief.id,
     client_name: brief.display_name,
     tier: brief.tier.label,
     hints,
@@ -123,6 +277,27 @@ export function clientPlanningContext(brief: TeamClientBrief | null): ClientPlan
       hints.length > 0
         ? `Curated for ${brief.display_name}.`
         : `${brief.display_name} has no preferences, diet, or mobility notes on file. Ranked for party and destination.`,
+  };
+}
+
+/** Short slice for later hotel / place / rates tools. Full pack stays on client_get. */
+export function clientFitSlice(
+  brief: TeamClientBrief | null,
+  party?: PlanningParty | null,
+): ClientFitSlice {
+  const planning = clientPlanningContext(brief);
+  const resolved = resolvePlanningParty({ stated: party, brief });
+  return {
+    client_selected: planning.selected,
+    client_id: planning.client_id,
+    client_name: planning.client_name,
+    client_tier: planning.tier,
+    client_note: planning.note,
+    party: {
+      adults: resolved.adults ?? null,
+      children: resolved.children ?? null,
+      ages: resolved.ages ?? [],
+    },
   };
 }
 
@@ -140,30 +315,45 @@ export function clientPlanningQuery(
   return bits.join("; ");
 }
 
-function fitLine(text: string, hints: ClientFitHint[], empty: string): string {
-  if (hints.length === 0) return empty;
-  const fits: string[] = [];
-  const watch: string[] = [];
-  const unconfirmed: string[] = [];
+function fitStatus(fit: Omit<ClientFitResult, "status">): ClientFitStatus {
+  if (fit.watch.length > 0) return "watch";
+  if (fit.unconfirmed.length > 0) return "unconfirmed";
+  if (fit.fits.length > 0) return "fits";
+  return "none";
+}
+
+function buildClientFit(text: string, hints: ClientFitHint[]): ClientFitResult {
+  const fits: ClientFitItem[] = [];
+  const watch: ClientFitItem[] = [];
+  const unconfirmed: ClientFitItem[] = [];
   for (const hint of hints) {
+    const item: ClientFitItem = { kind: hint.sentiment, label: hint.label };
     const matched = matchesText(text, hint.label);
     if (hint.sentiment === "avoid") {
-      if (matched) watch.push(hint.label);
+      if (matched) watch.push(item);
       continue;
     }
     if (matched) {
-      fits.push(hint.label);
+      fits.push(item);
       continue;
     }
     if (hint.sentiment === "require" || hint.sentiment === "mobility" || hint.sentiment === "diet") {
-      unconfirmed.push(hint.label);
+      unconfirmed.push(item);
     }
   }
-  const parts: string[] = [];
-  if (fits.length > 0) parts.push(`Fits: ${fits.join(", ")}`);
-  if (watch.length > 0) parts.push(`Watch: ${watch.join(", ")}`);
-  if (unconfirmed.length > 0) parts.push(`Cannot confirm: ${unconfirmed.join(", ")}`);
-  return parts.join(". ") || empty;
+  const buckets = { fits, watch, unconfirmed };
+  return { status: fitStatus(buckets), ...buckets };
+}
+
+function recommendedFromFit(
+  fit: ClientFitResult,
+  hintsPresent: boolean,
+  requireClearUnconfirmed: boolean,
+): boolean {
+  if (!hintsPresent) return false;
+  if (fit.fits.length === 0 || fit.watch.length > 0) return false;
+  if (requireClearUnconfirmed && fit.unconfirmed.length > 0) return false;
+  return true;
 }
 
 export function clientFitForHotel(
@@ -175,6 +365,12 @@ export function clientFitForHotel(
     choose_if?: string | null;
     style_tags?: string[];
     partner?: string | null;
+    amenities?: string[] | null;
+    dining_notes?: string | null;
+    wellness_notes?: string | null;
+    best_for?: string[] | null;
+    not_ideal_for?: string[] | null;
+    guide_score_factors?: KbHotelGuideScoreFactors | null;
     /** hotel_get stay brief / facts block. */
     facts?: string | null;
     markets?: string[] | null;
@@ -183,9 +379,9 @@ export function clientFitForHotel(
     transfers?: string[] | null;
   },
   brief: TeamClientBrief | null,
-): string {
+): ClientFitResult | null {
   const context = clientPlanningContext(brief);
-  if (!context.selected) return context.note ?? "Destination-general hotel.";
+  if (!context.selected) return null;
   const text = [
     hotel.name,
     hotel.city,
@@ -193,8 +389,13 @@ export function clientFitForHotel(
     hotel.why,
     hotel.choose_if,
     hotel.partner,
+    hotel.dining_notes,
+    hotel.wellness_notes,
     hotel.facts,
     ...(hotel.style_tags ?? []),
+    ...(hotel.amenities ?? []),
+    ...(hotel.best_for ?? []),
+    ...(hotel.not_ideal_for ?? []),
     ...(hotel.markets ?? []),
     ...(hotel.stay_rules ?? []),
     ...(hotel.benefits ?? []),
@@ -202,25 +403,60 @@ export function clientFitForHotel(
   ]
     .filter(Boolean)
     .join(" ");
-  return fitLine(
-    text,
-    context.hints,
-    `${context.client_name} has no matching hotel preference on this record.`,
-  );
+  return confirmFitFromHotelMatrix(buildClientFit(text, context.hints), hotel);
+}
+
+function factorAtLeast(
+  factors: KbHotelGuideScoreFactors | null | undefined,
+  key: keyof KbHotelGuideScoreFactors,
+  min: number,
+): boolean {
+  const value = factors?.[key];
+  return typeof value === "number" && Number.isFinite(value) && value >= min;
+}
+
+/** Matrix evidence can confirm a diet, mobility, or family need the short notes missed. */
+function confirmFitFromHotelMatrix(
+  fit: ClientFitResult,
+  hotel: {
+    guide_score_factors?: KbHotelGuideScoreFactors | null;
+  },
+): ClientFitResult {
+  if (fit.unconfirmed.length === 0) return fit;
+  const factors = hotel.guide_score_factors;
+  const still: ClientFitItem[] = [];
+  for (const item of fit.unconfirmed) {
+    const confirmed =
+      (item.kind === "diet" &&
+        (factorAtLeast(factors, "indian_client_fit", 4) ||
+          factorAtLeast(factors, "food_and_beverage", 4))) ||
+      (item.kind === "mobility" && factorAtLeast(factors, "access", 4)) ||
+      ((item.kind === "require" || item.kind === "prefer") &&
+        /famil|kids?|children|connecting/.test(item.label.toLowerCase()) &&
+        (factorAtLeast(factors, "family", 4) || factorAtLeast(factors, "rooms", 4)));
+    if (confirmed) fit.fits.push(item);
+    else still.push(item);
+  }
+  const next = { ...fit, unconfirmed: still };
+  return { ...next, status: fitStatus(next) };
 }
 
 /**
  * Room-fit hints: hotel prefs plus party occupancy and accessibility cues
  * so rates_search can flag connecting / family / accessible rooms.
  */
-export function roomFitHintsFromBrief(brief: TeamClientBrief | null): ClientFitHint[] {
+export function roomFitHintsFromBrief(
+  brief: TeamClientBrief | null,
+  shopChildren?: number,
+): ClientFitHint[] {
   const hints = clientFitHintsFromBrief(brief);
   if (!brief) return hints;
 
-  const children = brief.travellers.filter(
+  const packChildren = brief.travellers.filter(
     (row) => row.party_role === "child" || row.party_role === "infant",
-  );
-  if (children.length > 0) {
+  ).length;
+  const children = typeof shopChildren === "number" ? shopChildren : packChildren;
+  if (children > 0) {
     for (const label of ["family", "connecting", "interconnecting", "suite", "twin"]) {
       if (!hints.some((hint) => hint.label.toLowerCase() === label)) {
         hints.push({ label, sentiment: "prefer" });
@@ -254,25 +490,54 @@ export type ExperienceRankHints = {
   prefHints: string[];
 };
 
-/** Party, diet, and mobility flags used to rank activities and restaurants. */
+/** Stay-need phrases from an ask when no client pack is selected. */
+export function hintsFromStayAsk(ask: string | null | undefined): string[] {
+  const raw = ask?.replace(/\s+/g, " ").trim();
+  if (!raw) return [];
+  const parts = raw
+    .split(/[,;|/]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 3);
+  return parts.length > 0 ? parts : [raw];
+}
+
+/** Party, diet, mobility, and ask flags used to rank places and experiences. */
 export function experienceRankFromClient(
   brief: TeamClientBrief | null,
   party: { adults?: number; children?: number },
   query: string,
 ): ExperienceRankHints {
   const hints = prefHintsFromClientBrief(brief);
-  const blob = [...hints, query].join(" ");
+  const askHints = hintsFromStayAsk(query);
+  const blob = [...hints, ...askHints, query].join(" ");
   const children = party.children ?? 0;
   return {
     preferFamily: children > 0 || /\bfamil\w*|\bkids?\b|\bchildren\b/i.test(blob),
     preferCouples:
       children === 0 &&
-      party.adults === 2 &&
+      (party.adults == null || party.adults === 2) &&
       /\bhoneymoon\b|\bcouples?\b|\bromantic\b/i.test(blob),
     preferVeg: /\bvegetarian\b|\bvegan\b|\bjain\b|\bveg\b/i.test(blob),
-    preferMobility: Boolean(meaningfulMobilityNotes(brief?.health?.mobility_notes)),
-    prefHints: hints,
+    preferMobility:
+      Boolean(meaningfulMobilityNotes(brief?.health?.mobility_notes)) ||
+      /\bwheelchair\b|\bmobility\b|\bstep-?free\b|\blimited walking\b/i.test(blob),
+    prefHints: [...hints, ...askHints],
   };
+}
+
+/** Fit of a neighbourhood, city, or place line against the selected client. */
+export function clientFitForPlace(
+  text: string | null | undefined,
+  brief: TeamClientBrief | null,
+  options?: { includeDiet?: boolean },
+): ClientFitResult | null {
+  const context = clientPlanningContext(brief);
+  if (!context.selected) return null;
+  const hints =
+    options?.includeDiet === false
+      ? context.hints.filter((hint) => hint.sentiment !== "diet")
+      : context.hints;
+  return buildClientFit(text?.trim() || "", hints);
 }
 
 export function clientFitForExperience(
@@ -287,13 +552,10 @@ export function clientFitForExperience(
     city?: string | null;
   },
   brief: TeamClientBrief | null,
-): { client_fit: string; recommended_for_client: boolean } {
+): { client_fit?: ClientFitResult; recommended_for_client: boolean } {
   const context = clientPlanningContext(brief);
   if (!context.selected) {
-    return {
-      client_fit: context.note ?? "Destination-general experience.",
-      recommended_for_client: false,
-    };
+    return { recommended_for_client: false };
   }
   const text = [
     item.name,
@@ -307,16 +569,15 @@ export function clientFitForExperience(
   ]
     .filter(Boolean)
     .join(" ");
-  const client_fit = fitLine(
-    text,
-    context.hints,
-    `${context.client_name} has no matching preference on this activity or restaurant.`,
-  );
-  const recommended_for_client =
-    context.hints.length > 0 &&
-    client_fit.startsWith("Fits:") &&
-    !client_fit.includes("Watch:");
-  return { client_fit, recommended_for_client };
+  const client_fit = buildClientFit(text, context.hints);
+  return {
+    client_fit,
+    recommended_for_client: recommendedFromFit(
+      client_fit,
+      context.hints.length > 0,
+      false,
+    ),
+  };
 }
 
 export function clientFitForRoom(
@@ -334,15 +595,13 @@ export function clientFitForRoom(
     max_occupancy?: number | string | null;
   },
   brief: TeamClientBrief | null,
-): { client_fit: string; recommended_for_client: boolean } {
+  party?: PlanningParty | null,
+): { client_fit?: ClientFitResult; recommended_for_client: boolean } {
   const context = clientPlanningContext(brief);
   if (!context.selected) {
-    return {
-      client_fit: context.note ?? "Destination-general room.",
-      recommended_for_client: false,
-    };
+    return { recommended_for_client: false };
   }
-  const hints = roomFitHintsFromBrief(brief);
+  const hints = roomFitHintsFromBrief(brief, party?.children);
   const text = [
     room.room_name,
     room.room,
@@ -358,21 +617,17 @@ export function clientFitForRoom(
   ]
     .filter(Boolean)
     .join(" ");
-  let client_fit = fitLine(
-    text,
-    hints,
-    `${context.client_name} has no matching room preference on this rate.`,
-  );
+  const client_fit = buildClientFit(text, hints);
 
   if (!brief) {
     return { client_fit, recommended_for_client: false };
   }
 
-  // travellers[] excludes the lead — count the lead as one person on the pack.
-  const children = brief.travellers.filter(
-    (row) => row.party_role === "child" || row.party_role === "infant",
-  ).length;
-  const partySize = 1 + brief.travellers.length;
+  const resolved = resolvePlanningParty({ stated: party, brief });
+  const partySize =
+    typeof resolved.adults === "number" || typeof resolved.children === "number"
+      ? (resolved.adults ?? 0) + (resolved.children ?? 0)
+      : 1 + brief.travellers.length;
   const occupancyHint =
     typeof room.max_occupancy === "number"
       ? room.max_occupancy
@@ -383,16 +638,15 @@ export function clientFitForRoom(
     occupancyHint > 0 &&
     occupancyHint < partySize
   ) {
-    const watch = `occupancy ${occupancyHint} may be tight for party of ${partySize}`;
-    client_fit = client_fit.includes("Watch:")
-      ? `${client_fit}, ${watch}`
-      : `${client_fit}. Watch: ${watch}`;
+    client_fit.watch.push({
+      kind: "occupancy",
+      label: `max ${occupancyHint}, party ${partySize}`,
+    });
+    client_fit.status = fitStatus(client_fit);
   }
 
-  const recommended_for_client =
-    hints.length > 0 &&
-    client_fit.startsWith("Fits:") &&
-    !client_fit.includes("Watch:") &&
-    !client_fit.includes("Cannot confirm:");
-  return { client_fit, recommended_for_client };
+  return {
+    client_fit,
+    recommended_for_client: recommendedFromFit(client_fit, hints.length > 0, true),
+  };
 }

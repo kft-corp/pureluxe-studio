@@ -1,0 +1,272 @@
+/**
+ * hotel_find from-price.
+ * Contracted hotels use stored contract bands only.
+ * Non-contracted hotels may take one light GetHotelAvail lowest nightly.
+ * Never returns rooms, rate_ref, meal, or cancel tables.
+ */
+import { hotelMessages } from "@pureluxe/shared";
+import {
+  defaultDiscoverStayDates,
+  getSabreConfig,
+  isSabreConfigured,
+  mapHotelRatesToQuotes,
+  searchHotelRatesByCode,
+} from "@pureluxe/rates";
+
+import { roundMoney } from "./price-math";
+import {
+  attachHotelFindStartingPrices,
+  emptyHotelFindStartingPrice,
+} from "./hotel-find-budget";
+import type {
+  FindHotelsInput,
+  FoundHotel,
+  HotelFindFromPriceBasis,
+} from "./find-hotels-types";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DEFAULT_ADULTS = 2;
+const DEFAULT_CHILDREN = 0;
+const DEFAULT_ROOMS = 1;
+/** One GetHotelAvail batch. Keeps hotel_find from becoming a rate shop. */
+const LIVE_FROM_PRICE_CAP = 10;
+/** From-price must not hold the shortlist on a slow Sabre shop. */
+const LIVE_FROM_PRICE_TIMEOUT_MS = 12_000;
+
+export type HotelFindFromPriceAttach = {
+  hotels: FoundHotel[];
+  basis: HotelFindFromPriceBasis;
+  note: string | null;
+};
+
+function isoDate(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return ISO_DATE.test(trimmed) ? trimmed : null;
+}
+
+function stayNights(checkIn: string, checkOut: string): number | null {
+  if (!(checkIn < checkOut)) return null;
+  const nights = Math.round(
+    (Date.parse(`${checkOut}T12:00:00Z`) - Date.parse(`${checkIn}T12:00:00Z`)) /
+      86_400_000,
+  );
+  return nights > 0 ? nights : null;
+}
+
+function positiveCount(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  return Math.floor(value);
+}
+
+function validAges(ages: number[] | null | undefined): number[] {
+  return (ages ?? []).filter(
+    (age) => Number.isFinite(age) && age >= 0 && age <= 17,
+  );
+}
+
+function amountText(amount: number): string {
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+}
+
+function hotelCode(hotel: FoundHotel): string | null {
+  const code = hotel.sabre_hotel_code?.trim() ?? "";
+  return code ? code : null;
+}
+
+/** Resolve the stay and party used for hotel_find from-prices. Never invents child ages. */
+export function resolveHotelFindFromPriceBasis(
+  input: FindHotelsInput,
+): HotelFindFromPriceBasis {
+  const passedIn = isoDate(input.checkIn);
+  const passedOut = isoDate(input.checkOut);
+  const passedNights =
+    passedIn && passedOut ? stayNights(passedIn, passedOut) : null;
+  const datesDefaulted = passedNights == null;
+  const dates = datesDefaulted
+    ? defaultDiscoverStayDates()
+    : { checkIn: passedIn as string, checkOut: passedOut as string };
+  const nights = stayNights(dates.checkIn, dates.checkOut) ?? 2;
+
+  const statedAdults = positiveCount(input.adults);
+  const statedChildren = positiveCount(input.children);
+  const partyDefaulted = statedAdults == null && statedChildren == null;
+  const adults =
+    statedAdults != null && statedAdults > 0 ? statedAdults : DEFAULT_ADULTS;
+  const children = statedChildren ?? DEFAULT_CHILDREN;
+  const ages = validAges(input.childAges).slice(0, children);
+  const childAgesMissing = children > 0 && ages.length < children;
+
+  return {
+    check_in: dates.checkIn,
+    check_out: dates.checkOut,
+    nights,
+    adults,
+    children,
+    child_ages: ages,
+    rooms: DEFAULT_ROOMS,
+    dates_defaulted: datesDefaulted,
+    party_defaulted: partyDefaulted,
+    child_ages_missing: childAgesMissing,
+  };
+}
+
+function quoteNightly(
+  quote: {
+    cost_internal?: number | null;
+    currency?: string | null;
+    raw?: Record<string, unknown> | null;
+  },
+  nights: number,
+): { amount: number; currency: string } | null {
+  const currency = quote.currency?.trim().toUpperCase() ?? "";
+  if (currency.length !== 3) return null;
+  const stored = quote.raw?.average_nightly_rate;
+  if (typeof stored === "number" && Number.isFinite(stored) && stored > 0) {
+    return { amount: roundMoney(stored), currency };
+  }
+  const cost = quote.cost_internal;
+  if (
+    typeof cost !== "number" ||
+    !Number.isFinite(cost) ||
+    cost <= 0 ||
+    nights <= 0
+  ) {
+    return null;
+  }
+  return { amount: roundMoney(cost / nights), currency };
+}
+
+function quoteHotelCode(quote: { raw?: Record<string, unknown> | null }): string | null {
+  const code = quote.raw?.sabre_hotel_code;
+  if (typeof code !== "string") return null;
+  const trimmed = code.trim();
+  return trimmed ? trimmed : null;
+}
+
+async function shopLowestNightly(input: {
+  codes: string[];
+  basis: HotelFindFromPriceBasis;
+  currency: string;
+}): Promise<Map<string, { amount: number; currency: string }>> {
+  const lowest = new Map<string, { amount: number; currency: string }>();
+  if (input.codes.length === 0) return lowest;
+  try {
+    const sabre = getSabreConfig();
+    const response = await searchHotelRatesByCode({
+      hotelCodes: input.codes,
+      checkIn: input.basis.check_in,
+      checkOut: input.basis.check_out,
+      adults: input.basis.adults,
+      children: input.basis.children,
+      childAges: input.basis.child_ages,
+      rooms: input.basis.rooms,
+      currency: input.currency,
+      pageSize: input.codes.length,
+      bestOnly: "1",
+      config: sabre
+        ? {
+            ...sabre,
+            timeoutMs: Math.min(sabre.timeoutMs, LIVE_FROM_PRICE_TIMEOUT_MS),
+          }
+        : undefined,
+    });
+    const quotes = mapHotelRatesToQuotes({
+      response,
+      source: "gds_public",
+      checkIn: input.basis.check_in,
+      checkOut: input.basis.check_out,
+      currency: input.currency,
+    });
+    for (const quote of quotes) {
+      const code = quoteHotelCode(quote);
+      const nightly = quoteNightly(quote, input.basis.nights);
+      if (!code || !nightly) continue;
+      const key = code.toLowerCase();
+      const current = lowest.get(key);
+      if (!current || nightly.amount < current.amount) {
+        lowest.set(key, nightly);
+      }
+    }
+  } catch {
+    return lowest;
+  }
+  return lowest;
+}
+
+function liveFromPriceNote(amount: number, currency: string): string {
+  return hotelMessages.note.hotelFindLiveFromPrice(amountText(amount), currency);
+}
+
+/**
+ * Attach from-prices for a capped hotel list.
+ * Coverage probes skip the live Sabre shop.
+ */
+export async function attachHotelFindFromPrices(
+  hotels: FoundHotel[],
+  input: FindHotelsInput,
+  options?: {
+    live?: boolean;
+    preferredCurrency?: string | null;
+  },
+): Promise<HotelFindFromPriceAttach> {
+  const basis = resolveHotelFindFromPriceBasis(input);
+  const preferredCurrency =
+    options?.preferredCurrency?.trim().toUpperCase() || null;
+  const contracted = await attachHotelFindStartingPrices(
+    hotels,
+    preferredCurrency,
+  );
+  const live =
+    options?.live !== false &&
+    input.skipOpenGds !== true &&
+    !basis.child_ages_missing &&
+    isSabreConfigured();
+
+  let priced = contracted;
+  if (live) {
+    const codes: string[] = [];
+    const seen = new Set<string>();
+    for (const hotel of contracted) {
+      if (hotel.contracted) continue;
+      const code = hotelCode(hotel);
+      if (!code) continue;
+      const key = code.toLowerCase();
+      if (seen.has(key)) continue;
+      if (codes.length >= LIVE_FROM_PRICE_CAP) continue;
+      seen.add(key);
+      codes.push(code);
+    }
+    const currency = preferredCurrency ?? "USD";
+    const lowest = await shopLowestNightly({ codes, basis, currency });
+    priced = contracted.map((hotel) => {
+      if (hotel.contracted) return hotel;
+      const code = hotelCode(hotel);
+      const nightly = code ? lowest.get(code.toLowerCase()) : undefined;
+      if (!nightly) return { ...hotel, ...emptyHotelFindStartingPrice() };
+      return {
+        ...hotel,
+        starting_price: nightly.amount,
+        starting_currency: nightly.currency,
+        starting_price_note: liveFromPriceNote(nightly.amount, nightly.currency),
+        starting_price_source: "sabre" as const,
+      };
+    });
+  } else {
+    priced = contracted.map((hotel) =>
+      hotel.contracted ? hotel : { ...hotel, ...emptyHotelFindStartingPrice() },
+    );
+  }
+
+  const notes = [
+    hotelMessages.note.hotelFindFromPriceGuide,
+    basis.child_ages_missing ? hotelMessages.note.hotelFindChildAgesNeeded : null,
+  ].filter(Boolean);
+
+  return {
+    hotels: priced,
+    basis,
+    note: notes.join(" ") || null,
+  };
+}

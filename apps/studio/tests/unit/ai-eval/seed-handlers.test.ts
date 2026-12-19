@@ -60,8 +60,8 @@ describe("seed handlers", () => {
 
   it("returns place notes for the country or one of its hotels, and nothing for unknown places", async () => {
     const { handlers } = setUp();
-    expect(await handlers.getPlaceNotes({ query: "visa for the Maldives" })).toMatchObject({ matched: true });
-    expect(await handlers.getPlaceNotes({ query: "Soneva Fushi" })).toMatchObject({ matched: true });
-    expect(await handlers.getPlaceNotes({ query: "Iceland" })).toEqual({ matched: false, notes: null, hotels: [] });
+    expect(await handlers.getPlaceNotes({ topic: "visa", destination: "Maldives" })).toMatchObject({ matched: true });
+    expect(await handlers.getPlaceNotes({ topic: "hotel", destination: "Maldives", hotelName: "Soneva Fushi" })).toMatchObject({ matched: true });
+    expect(await handlers.getPlaceNotes({ topic: "overview", destination: "Iceland" })).toEqual({ matched: false, notes: null, hotels: [] });
   });
 });
