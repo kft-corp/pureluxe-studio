@@ -34,6 +34,8 @@ export const mcpMessages = {
       "That client_id does not match the lead client on this trip. Pass the trip lead, or omit client_id.",
     childAgesRequired:
       "Ask for each child's age before searching family rates. Do not invent ages.",
+    datesInvalid:
+      "Stay dates are incomplete or out of order. Ask for the real check-in and check-out.",
     metricsWindowInvalid:
       "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
     startRequired:
@@ -83,7 +85,26 @@ export const mcpMessages = {
     datesInvalid: "Ask for the real start and end dates. Do not invent dates.",
     stayDates: "Ask for that stay's check-in and check-out. Do not invent dates.",
     rooms: "Ask how many rooms this stay needs. Do not invent a room count.",
+    researchRooms:
+      "Ask how many rooms this stay needs. Do not invent a room count. After they answer, pass rooms on rates_search. Do not call trip_set_stays.",
+    stayRooms:
+      "Ask how many rooms this stay needs. Do not invent a room count. After they answer, pass rooms on rates_search and trip_set_stays.",
     childAges: "Ask for each child's age. Do not invent ages.",
+    unknownClient:
+      "Say that id is not an active Studio client. Search the client again. Do not reuse this id. Do not fall back to a general list.",
+    clientTripMismatch:
+      "Say that client does not match the trip lead. Pass the trip lead, or omit client_id.",
+    hotelLookup: "Ask for the hotel name, or the hotel id from the last shortlist.",
+    placeDestination: "Ask which city or country this ask is about.",
+    hotelName: "Ask for the hotel name. A hotel brief needs that name.",
+    budgetCurrency: "Ask for the budget currency, for example JPY or USD. Do not convert.",
+    budgetStayDates: "Ask for check-in and check-out so the stay budget can be used.",
+    budgetAmount: "Ask for a budget amount greater than zero.",
+    rateSearchInput:
+      "Ask once for the missing dates, party, rooms, or room split. Do not invent them. If no trip is open, pass rooms on rates_search. Do not call trip_set_stays.",
+    tripRateSearchInput:
+      "Ask once for the missing dates, party, rooms, or room split. Do not invent them. After rooms are known, pass rooms on rates_search and trip_set_stays.",
+    roomSplit: "Ask who sleeps in each room. Do not invent a split.",
     markup: "Ask once for markup percent or sell. Do not add rooms yet.",
     quoteRoom: "Name the quote room, or pass option_id or rate_ref from the current trip.",
     wording: "Ask for the quote title, the client note, or both.",
@@ -152,9 +173,24 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
       ? mcpMessages.negative.metricsWindow
       : mcpMessages.negative.hostInvalid;
   }
-  if (code === "trips.dates_invalid" || code === "trips.dates_required") {
+  if (code === "mcp.dates_invalid" || code === "trips.dates_invalid" || code === "trips.dates_required") {
     return mcpMessages.negative.datesInvalid;
   }
+  if (code === "mcp.rooms_required") return mcpMessages.negative.researchRooms;
+  if (code === "mcp.stay_rooms_required") return mcpMessages.negative.stayRooms;
+  if (code === "mcp.rate_search_input") return mcpMessages.negative.rateSearchInput;
+  if (code === "mcp.trip_rate_search_input") return mcpMessages.negative.tripRateSearchInput;
+  if (code === "mcp.room_split_required") return mcpMessages.negative.roomSplit;
+  if (code === "mcp.client_trip_mismatch") return mcpMessages.negative.clientTripMismatch;
+  if (code === "clients.not_found") return mcpMessages.negative.unknownClient;
+  if (code === "mcp.hotel_lookup_required" || code === "mcp.hotel_find_lookup_required") {
+    return mcpMessages.negative.hotelLookup;
+  }
+  if (code === "mcp.place_destination_required") return mcpMessages.negative.placeDestination;
+  if (code === "mcp.hotel_name_required") return mcpMessages.negative.hotelName;
+  if (code === "mcp.budget_currency_required") return mcpMessages.negative.budgetCurrency;
+  if (code === "mcp.budget_stay_dates_required") return mcpMessages.negative.budgetStayDates;
+  if (code === "mcp.budget_invalid") return mcpMessages.negative.budgetAmount;
   if (code === "trips.shift_days_invalid") return mcpMessages.negative.shiftDays;
   if (code === "trips.quote_wording_required") return mcpMessages.negative.wording;
   if (code === "trips.quote_remove_target_required") return mcpMessages.negative.removeTarget;

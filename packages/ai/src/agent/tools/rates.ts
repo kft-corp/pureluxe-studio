@@ -10,6 +10,36 @@ import { uniqueLabels } from "./unique-labels";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 
+function coercedInt(min: number, max: number) {
+  return z.preprocess((value) => {
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }, z.number().int().min(min).max(max).optional());
+}
+
+function coercedRequiredInt(min: number, max: number) {
+  return z.preprocess((value) => {
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }, z.number().int().min(min).max(max));
+}
+
+function coercedAges() {
+  return z.preprocess((value) => {
+    if (!Array.isArray(value)) return value;
+    return value.map((age) => {
+      if (typeof age === "string" && age.trim() !== "" && Number.isFinite(Number(age))) {
+        return Number(age);
+      }
+      return age;
+    });
+  }, z.array(z.number().int().min(0).max(17)).max(20).optional());
+}
+
 function asCompare(result: unknown): RateCompareCard | null {
   if (!result || typeof result !== "object") return null;
   const compare = (result as { compare?: unknown }).compare;
@@ -131,38 +161,23 @@ export const ratesSearchTool = defineAgentTool({
       check_out: isoDate
         .optional()
         .describe("YYYY-MM-DD from trip facts or the advisor message — never invent."),
-      rooms: z
-        .number()
-        .int()
-        .min(1)
-        .max(10)
-        .optional()
-        .describe(
-          "Rooms from advisor or stay.rooms. Required when unset — never invent or default. If a trip is open, after they answer pass this and trip_set_stays. If no trip is open, pass rooms on this call only.",
-        ),
-      adults: z
-        .number()
-        .int()
-        .min(1)
-        .max(20)
-        .optional()
-        .describe("Adult count from trip travellers or the advisor message — never invent."),
-      children: z.number().int().min(0).max(20).optional().describe("Child/infant count; 0 when none."),
-      child_ages: z
-        .array(z.number().int().min(0).max(17))
-        .max(20)
-        .optional()
-        .describe("Stated child ages when known; preferred over passport DOBs."),
+      rooms: coercedInt(1, 10).describe(
+        "Rooms from advisor or stay.rooms. Required when unset — never invent or default. If a trip is open, after they answer pass this and trip_set_stays. If no trip is open, pass rooms on this call only.",
+      ),
+      adults: coercedInt(1, 20).describe(
+        "Adult count from trip travellers or the advisor message — never invent.",
+      ),
+      children: coercedInt(0, 20).describe("Child/infant count; 0 when none."),
+      child_ages: coercedAges().describe(
+        "Stated child ages when known; preferred over passport DOBs.",
+      ),
       room_occupancies: z
         .array(
           z
             .object({
-              adults: z.number().int().min(1).max(20),
-              children: z.number().int().min(0).max(20).optional(),
-              child_ages: z
-                .array(z.number().int().min(0).max(17))
-                .max(20)
-                .optional(),
+              adults: coercedRequiredInt(1, 20),
+              children: coercedInt(0, 20),
+              child_ages: coercedAges(),
             })
             .strict(),
         )
@@ -288,7 +303,7 @@ export const ratesSearchTool = defineAgentTool({
       trip ?? null,
     );
     if ("error" in resolved) {
-      return { error: resolved.error, missing: resolved.missing };
+      return { error: resolved.error, missing: resolved.missing, code: resolved.code };
     }
     const hotelCodes =
       input.hotel_codes && Object.keys(input.hotel_codes).length > 0

@@ -66,7 +66,14 @@ function publicAbout(value: string | null | undefined): string | null {
   const trimmed = text(value);
   if (!trimmed || PLACEHOLDER_NOTE.test(trimmed)) return null;
   if (/\bplaceholder\b/i.test(trimmed)) return null;
-  return trimmed;
+  const cleaned = trimmed
+    .replace(/\bGuide proposed[^.;]*[.;]?/gi, " ")
+    .replace(/\bquoted to clients\b[.;]?/gi, " ")
+    .replace(/\bInternal score\b[^.]*\.?/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,;])/g, "$1")
+    .trim();
+  return cleaned || null;
 }
 
 function uniqueLines(values: Array<string | null | undefined>): string[] {

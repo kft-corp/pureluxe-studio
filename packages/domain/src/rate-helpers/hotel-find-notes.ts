@@ -157,18 +157,34 @@ function whyAlsoLine(need: ScoredNeed): string {
   return hotelMessages.note.shortlistWhyAlsoWeak(need.label);
 }
 
-function hotelWhyFromNeeds(needs: ScoredNeed[]): string | null {
+function hotelPlaceBit(hotel: FoundHotel): string | null {
+  const area = hotel.area?.trim() || null;
+  if (area) return area;
+  return hotel.city?.trim() || null;
+}
+
+function hotelWhyFromNeeds(needs: ScoredNeed[], hotel: FoundHotel): string | null {
   const lead = needs[0];
   if (!lead) return null;
-  const bits = [hotelMessages.note.shortlistWhyLead(lead.label)];
+  const place = hotelPlaceBit(hotel);
+  const bits = [
+    place
+      ? hotelMessages.note.shortlistWhyLeadIn(lead.label, place)
+      : hotelMessages.note.shortlistWhyLead(lead.label),
+  ];
   for (const need of needs.slice(1)) bits.push(whyAlsoLine(need));
   return bits.join(" ");
 }
 
-function hotelChooseIfFromNeeds(needs: ScoredNeed[]): string | null {
+function hotelChooseIfFromNeeds(needs: ScoredNeed[], hotel: FoundHotel): string | null {
   const lead = needs[0];
   if (!lead) return null;
-  const bits = [hotelMessages.note.chooseIfPriority(lead.label)];
+  const place = hotelPlaceBit(hotel);
+  const bits = [
+    place
+      ? hotelMessages.note.chooseIfPriorityIn(lead.label, place)
+      : hotelMessages.note.chooseIfPriority(lead.label),
+  ];
   for (const need of needs.slice(1)) {
     bits.push(
       need.strength === "strong"
@@ -190,8 +206,8 @@ export function fillStayNotesFromMatch(hotel: FoundHotel): FoundHotel {
 
   const storedWhy = hotel.why?.trim() || null;
   const storedChooseIf = hotel.choose_if?.trim() || null;
-  const generatedWhy = hotelWhyFromNeeds(needs);
-  const generatedChooseIf = hotelChooseIfFromNeeds(needs);
+  const generatedWhy = hotelWhyFromNeeds(needs, hotel);
+  const generatedChooseIf = hotelChooseIfFromNeeds(needs, hotel);
 
   return {
     ...hotel,

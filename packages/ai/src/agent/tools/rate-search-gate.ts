@@ -143,7 +143,7 @@ export function partyFromTrip(
 export function resolveRateSearchInput(
   input: RateSearchGateInput,
   trip: TripFacts | null,
-): RateSearchResolved | { error: string; missing: string[] } {
+): RateSearchResolved | { error: string; missing: string[]; code: string } {
   const inputIn = input.check_in?.trim() ?? "";
   const inputOut = input.check_out?.trim() ?? "";
   const inputDatesOk =
@@ -242,11 +242,17 @@ export function resolveRateSearchInput(
           `${roomFollowUp} ` +
           "Do not call rates_search again until they answer.",
         missing,
+        code: trip ? "mcp.stay_rooms_required" : "mcp.rooms_required",
       };
     }
     const roomHint = missing.includes("room count")
       ? ` For rooms: ${roomAsk} ${roomFollowUp}`
       : "";
+    const datesOnly =
+      missing.every(
+        (item) =>
+          item === "check-in and check-out dates" || item === "check-out after check-in",
+      );
     return {
       error:
         `Cannot search rates yet — need ${missing.join(", ")}. ` +
@@ -255,6 +261,11 @@ export function resolveRateSearchInput(
         roomHint +
         " Do not call rates_search again until they answer.",
       missing,
+      code: datesOnly
+        ? "mcp.dates_invalid"
+        : trip
+          ? "mcp.trip_rate_search_input"
+          : "mcp.rate_search_input",
     };
   }
 
@@ -268,6 +279,7 @@ export function resolveRateSearchInput(
         "Cannot search rates yet — each room needs at least one adult. " +
         "Ask the advisor to adjust rooms or party. Do not invent a split.",
       missing: ["adults per room"],
+      code: "mcp.room_split_required",
     };
   }
 
@@ -284,6 +296,7 @@ export function resolveRateSearchInput(
         "Cannot search rates yet — this adult party does not divide evenly across those rooms. " +
         "Ask who sleeps in each room (e.g. 2 adults in one and 1 in the other), change rooms, or paste a quote. Do not invent a split.",
       missing: ["room occupancy split"],
+      code: "mcp.room_split_required",
     };
   }
 
@@ -304,6 +317,7 @@ export function resolveRateSearchInput(
           "Cannot search rates yet — this party does not divide evenly across those rooms. " +
           "Ask who sleeps in each room (adults, children, ages) — matching or mixed layouts both work once confirmed — or paste a hotel quote. Do not invent a split.",
         missing: ["room occupancy split"],
+        code: "mcp.room_split_required",
       };
     }
   }

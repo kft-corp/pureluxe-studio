@@ -6,6 +6,26 @@ import { TEAM_AUDIENCE } from "./tool-policy";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 
+function stayDatesMiss(checkIn?: string, checkOut?: string): boolean {
+  if (!checkOut) return false;
+  return !(checkIn && checkIn < checkOut);
+}
+
+function coercedInt(min: number, max: number) {
+  return z.preprocess((value) => {
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }, z.number().int().min(min).max(max).optional());
+}
+
+const coercedBoolean = z.preprocess((value) => {
+  if (value === "true" || value === true) return true;
+  if (value === "false" || value === false) return false;
+  return value;
+}, z.boolean().optional());
+
 export const placeGetNotesTool = defineDeskTool({
   name: "place_get_notes",
   description: [
@@ -13,7 +33,7 @@ export const placeGetNotesTool = defineDeskTool({
     "Pass destination and topic. Do not pass a free-text query. Hotel shopping stays on hotel_find. Hotel rules stay on hotel_get. Room prices stay on rates_search.",
     "topic when_and_where is the city or country stay brief. where to stay means neighbourhoods or cities, not a hotel list. Suggesting hotels is hotel_find.",
     "CITY SCOPE: if they named a city, set destination to that city. Do not expand to a country city list unless they asked for the country, first-trip, or more places.",
-    "Pass check_in and check_out when known. Dates narrow the when-section to the stay window. Pass sticky client_id when a client is selected. When no client is selected and they named party, style, diet, mobility, or stay needs, pass those in ask so neighbourhoods, cities, and experiences can rank from that ask. Pass adults and children when the party is known. Pass full true only when they ask for full notes, more places, or all visa documents.",
+    "Pass check_in and check_out when known. Dates narrow the when-section to the stay window. A when ask returns stored season rows with climate when no stay dates are passed. Pass sticky client_id when a client is selected. When no client is selected and they named party, style, diet, mobility, or stay needs, pass those in ask so neighbourhoods, cities, and experiences can rank from that ask. Pass adults and children as numbers when the party is known. Pass full true only when they ask for full notes, more places, or all visa documents.",
     "topic hotel needs hotel_name. topic visa uses the selected client's nationality when client_id is set.",
     "Returns structured when, where, visa, itineraries, logistics, hotel, experiences, stay, shortlist_basis, and a short notes brief. hotels is always empty. experiences is filled only for restaurants, activities, experiences, or overview. City lists come from stored country cities and itinerary templates, not a fixed route.",
   ].join(" "),
@@ -54,24 +74,15 @@ export const placeGetNotesTool = defineDeskTool({
         .describe("city keeps a named city brief. country uses stored country cities and itinerary shapes."),
       check_in: isoDate.optional().describe("Stay check-in, YYYY-MM-DD, when known before a trip exists."),
       check_out: isoDate.optional().describe("Stay check-out, YYYY-MM-DD. Needs check_in."),
-      adults: z
-        .number()
-        .int()
-        .min(1)
-        .max(12)
-        .optional()
-        .describe("Adults on this stay when known and no client pack is selected."),
-      children: z
-        .number()
-        .int()
-        .min(0)
-        .max(8)
-        .optional()
-        .describe("Children on this stay when known and no client pack is selected."),
-      full: z
-        .boolean()
-        .optional()
-        .describe("True only when they asked for full notes, more places, or all visa documents."),
+      adults: coercedInt(1, 12).describe(
+        "Adults on this stay when known and no client pack is selected.",
+      ),
+      children: coercedInt(0, 8).describe(
+        "Children on this stay when known and no client pack is selected.",
+      ),
+      full: coercedBoolean.describe(
+        "True only when they asked for full notes, more places, or all visa documents.",
+      ),
       client_id: z
         .string()
         .uuid()
@@ -89,20 +100,26 @@ export const placeGetNotesTool = defineDeskTool({
           "Stay needs from this ask when no client is selected, or extra needs on top of the client pack. Examples: family with children, honeymoon, quiet, vegetarian, wheelchair access. Omit when the ask is only a destination.",
         ),
     })
-    .strict()
-    .refine((input) => Boolean(input.destination || input.city_hint || input.hotel_name), {
-      message: placeMessages.note.destinationRequired,
-    })
-    .refine((input) => input.topic !== "hotel" || Boolean(input.hotel_name), {
-      message: placeMessages.note.hotelNameRequired,
-    }),
+    .strict(),
   risk: "read",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "read",
   progress: () => "Gathering destination information…",
   run: async (input, handlers) => {
-    if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
-      return { error: mcpMessages.negative.datesInvalid };
+    if (!input.destination && !input.city_hint && !input.hotel_name) {
+      return {
+        error: placeMessages.note.destinationRequired,
+        code: "mcp.place_destination_required",
+      };
+    }
+    if (input.topic === "hotel" && !input.hotel_name) {
+      return {
+        error: placeMessages.note.hotelNameRequired,
+        code: "mcp.hotel_name_required",
+      };
+    }
+    if (stayDatesMiss(input.check_in, input.check_out)) {
+      return { error: mcpMessages.error.datesInvalid, code: "mcp.dates_invalid" };
     }
     return handlers.getPlaceNotes({
       topic: input.topic,

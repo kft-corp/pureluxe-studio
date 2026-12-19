@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b7e4c2a1-9d30-4f18-8c55-2a6e91d04b73",
     "name": "PureLuxe MCP — Stage 2",
-    "description": "Stage 2 — Research without creating a trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`\n5a. After `hotel_find` or named `hotel_get`, copy `property_id` into `hotelPropertyId`\n6. After `history_search_trips`, copy a `trip_id` into `tripId` if you want to inspect a trip\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. `client_search` → `client_get`\n4. `history_search_trips` (note trip ids)\n5. Research tools with `client_id` and **no** `trip_id`\n6. `history_search_trips` again — same trip ids. Studio trip list must stay unchanged.\n7. Optional inspect: `trip_get` with `tripId` from history. Do **not** call `trip_open` just to read.\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 2 tools:**\n- `hotel_find` — optional `client_id`, optional `ask` for stay needs, optional `check_in` / `check_out`. Optional budget: `max_nightly` or `max_stay` plus `budget_currency`. Contracted hotels return a stored contract `starting_price_note`. Non-contracted hotels may return a live lowest nightly. `starting_price_note` is only the from-price, for example `From 1100.20 USD per night.` Do not expect check-in or check-out in that note. This is a from-price, not a room quote.\n- `hotel_get` — optional `client_id` + stay dates. Pass `property_id` from `hotel_find` to load the exact hotel. `entity_id` is the Atlas fallback.\n- `place_get_notes` — pass `destination` and `topic`. Do not pass `query`. Optional `client_id` + stay dates. `when_and_where` returns structured `when` and `where`. `hotels` stays empty. Dates fill `when.stay_season`. A client ranks neighbourhoods and uses that client's nationality on visa.\n- `rates_search` — dates, rooms, adults, optional `child_ages`, optional `client_id`. No trip needed.\n\n**Inspect helper (not a Stage 2 write):** `history_search_trips` is a brief list. `trip_get` loads the full saved trip. `trip_open` is only when you want to work on it.\n\n**Must pass:** C9, R13, retest 16 / 17, Studio trip list unchanged.\n\nDo **not** call `trip_create` on this path. Quote attach waits for Stage 3.",
+    "description": "Stage 2 — Research without creating a trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`\n5a. After `hotel_find` or named `hotel_get`, copy `property_id` into `hotelPropertyId`\n6. After `history_search_trips`, copy a `trip_id` into `tripId` if you want to inspect a trip\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. `client_search` → `client_get`\n4. `history_search_trips` (note trip ids)\n5. Research tools with `client_id` and **no** `trip_id`\n6. `history_search_trips` again — same trip ids. Studio trip list must stay unchanged.\n7. Optional inspect: `trip_get` with `tripId` from history. Do **not** call `trip_open` just to read.\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 2 tools:**\n- `hotel_find` — optional `client_id`, optional `ask` for stay needs, optional `check_in` / `check_out`. Optional budget: `max_nightly` or `max_stay` plus `budget_currency`. Contracted hotels return a stored contract `starting_price_note`. Non-contracted hotels may return a live lowest nightly in the hotel local currency, same as `rates_search`. `starting_price_note` is only the from-price, for example `From 1100.20 JPY per night.` Show that from-price when the tool returns it. Do not expect check-in or check-out in that note. This is a from-price, not a room quote.\n- `hotel_get` — optional `client_id` + stay dates. Pass `property_id` from `hotel_find` to load the exact hotel. `entity_id` is the Atlas fallback.\n- `place_get_notes` — pass `destination` and `topic`. Do not pass `query`. Optional `client_id` + stay dates. `when_and_where` returns structured `when` and `where`. `hotels` stays empty. Dates fill `when.stay_season`. A client ranks neighbourhoods and uses that client's nationality on visa.\n- `rates_search` — dates, rooms, adults, optional `child_ages`, optional `client_id`. No trip needed.\n\n**Inspect helper (not a Stage 2 write):** `history_search_trips` is a brief list. `trip_get` loads the full saved trip. `trip_open` is only when you want to work on it.\n\n**Must pass:** C9, R13, retest 16 / 17, Studio trip list unchanged.\n\nDo **not** call `trip_create` on this path. Quote attach waits for Stage 3.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -70,7 +70,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.58`.\nMust run after `ping` before Stage 2 tools."
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.57`.\nMust run after `ping` before Stage 2 tools."
           },
           "response": []
         }
@@ -436,7 +436,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 14,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"adults\": 2,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Omit `rooms`. Expect need_input for room count.\nMiss text must tell you to pass rooms on `rates_search`. It must not tell you to call `trip_set_stays`."
+            "description": "Omit `rooms`. Expect `ok: false`, `status: need_input`, and `next_step` asking for the room count.\nAfter they answer, pass rooms on `rates_search`. It must not tell you to call `trip_set_stays`."
           },
           "response": []
         },
@@ -514,7 +514,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{unknownClientId}}\",\n      \"limit\": 5\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Unknown / inactive client. Expect not_found. Re-run `client_search`. Do not reuse this id."
+            "description": "Unknown / inactive client. Expect `ok: false` and `status: not_found`. Re-run `client_search`. Do not reuse this id. Do not fall back to a general hotel list."
           },
           "response": []
         },
@@ -532,7 +532,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 19,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Expect a dates miss. Ask for real start and end dates. Do not invent dates."
+            "description": "Expect `ok: false`, `status: need_input`, and `next_step` asking for the real start and end dates. Do not invent dates."
           },
           "response": []
         }

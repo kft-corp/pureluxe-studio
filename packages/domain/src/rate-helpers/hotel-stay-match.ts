@@ -94,10 +94,10 @@ const NEED_RULES: NeedRule[] = [
     terms: ["dining", "restaurant", "food"],
   },
   {
-    test: /\bindian\b|\bjain\b|\bvegetarian\b|\bvegan\b|\bpescatarian\b|\bveg\b|\bhalal\b|\bkosher\b|\bdiet\b/i,
+    test: /\bindian\b|\bjain\b|\bvegetarian\b|\bvegan\b|\bpescatarian\b|\bveg\b|\bhalal\b|\bkosher\b|\bdiet\b|\bpeanut|\bnut\b|\ballerg/i,
     label: "diet",
     factors: ["food_and_beverage", "indian_client_fit"],
-    terms: ["vegetarian", "jain", "vegan", "indian", "veg", "halal", "kosher"],
+    terms: ["vegetarian", "jain", "vegan", "indian", "veg", "halal", "kosher", "peanut", "nut", "allergy"],
   },
   {
     test: /\bservice\b|\bbutler\b|\battentive\b/i,
@@ -299,7 +299,7 @@ export function stayNeedsFromRankContext(
     if (!label) continue;
     const kind: StayNeedKind = avoid
       ? "avoid"
-      : /\bvegetarian|\bjain|\bvegan|\bpescatarian|\bveg\b|\bhalal|\bkosher|\bdiet/i.test(
+      : /\bvegetarian|\bjain|\bvegan|\bpescatarian|\bveg\b|\bhalal|\bkosher|\bdiet|\bpeanut|\bnut\b|\ballerg/i.test(
             label,
           )
         ? "diet"

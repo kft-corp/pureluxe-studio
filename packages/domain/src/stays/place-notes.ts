@@ -387,6 +387,23 @@ function stripOtherPlaceNames(
   );
 }
 
+/** Drop parenthetical region names that are not this city. Keep airport codes. */
+function stripCityClimateAside(
+  clause: string | null,
+  placeName: string,
+): string | null {
+  if (!clause) return null;
+  return publicText(
+    clause.replace(/\(([^)]+)\)/g, (full, inner: string) => {
+      const name = inner.trim();
+      if (!name) return "";
+      if (/^[A-Z]{3}$/.test(name)) return full;
+      if (includesName(name, placeName) || includesName(placeName, name)) return full;
+      return "";
+    }),
+  );
+}
+
 function parseDayMonth(day: string, month: string, year: number): Date | null {
   const monthIndex = MONTH_INDEX[month.trim().toLowerCase()];
   const dayNum = Number(day);
@@ -431,7 +448,10 @@ function scopeSeasonText(
     })
     .map((clause) =>
       input.cityScoped
-        ? stripOtherPlaceNames(clause, input.placeName, input.otherPlaces)
+        ? stripCityClimateAside(
+            stripOtherPlaceNames(clause, input.placeName, input.otherPlaces),
+            input.placeName,
+          )
         : clause,
     )
     .filter((clause): clause is string => Boolean(clause));
@@ -881,7 +901,7 @@ function emptyResult(
     itineraries: [],
     logistics: null,
     hotel: null,
-    notes: null,
+    notes: placeMessages.note.notMatched,
     hotels: [],
     experiences: [],
   };
@@ -983,7 +1003,11 @@ function buildWhen(input: {
   return {
     summary,
     stay_season: staySeason,
-    seasons: input.full && !input.stay.dates_passed ? publicWindows : staySeason ? [staySeason] : [],
+    seasons: input.stay.dates_passed
+      ? staySeason
+        ? [staySeason]
+        : []
+      : publicWindows,
     heads_up: input.stay.dates_passed
       ? seasonHeadsUp(input.placeName, staySeason, input.stay)
       : null,

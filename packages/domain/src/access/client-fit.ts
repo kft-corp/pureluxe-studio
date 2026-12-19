@@ -111,7 +111,25 @@ function matchesText(text: string, label: string): boolean {
   return parts.length > 0 && parts.some((part) => haystack.includes(part));
 }
 
-/** Preference, diet, and mobility labels used to rank hotels for the lead client. */
+function householdDietLines(brief: TeamClientBrief): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  const push = (value: string | null | undefined) => {
+    const line = clean(value);
+    if (!line) return;
+    const key = line.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    lines.push(line);
+  };
+  for (const diet of brief.health?.dietary_restrictions ?? []) push(diet);
+  for (const traveller of brief.travellers ?? []) {
+    for (const diet of traveller.dietary_restrictions ?? []) push(diet);
+  }
+  return lines;
+}
+
+/** Preference, diet, and mobility labels used to rank hotels for the household. */
 export function prefHintsFromClientBrief(brief: TeamClientBrief | null): string[] {
   if (!brief) return [];
   const hints: string[] = [];
@@ -121,10 +139,7 @@ export function prefHintsFromClientBrief(brief: TeamClientBrief | null): string[
     if (!label) continue;
     hints.push(pref.sentiment === "avoid" ? `avoid:${label}` : label);
   }
-  for (const diet of brief.health?.dietary_restrictions ?? []) {
-    const line = clean(diet);
-    if (line) hints.push(line);
-  }
+  for (const diet of householdDietLines(brief)) hints.push(diet);
   const mobility = meaningfulMobilityNotes(brief.health?.mobility_notes);
   if (mobility) hints.push(mobility);
   return hints;
@@ -144,9 +159,8 @@ export function clientFitHintsFromBrief(brief: TeamClientBrief | null): ClientFi
         : "prefer";
     hints.push({ label, sentiment });
   }
-  for (const diet of brief.health?.dietary_restrictions ?? []) {
-    const line = clean(diet);
-    if (line) hints.push({ label: line, sentiment: "diet" });
+  for (const diet of householdDietLines(brief)) {
+    hints.push({ label: diet, sentiment: "diet" });
   }
   // Mobility is never labelled as diet. “No” / none is not a mobility need.
   const mobility = meaningfulMobilityNotes(brief.health?.mobility_notes);
@@ -415,7 +429,7 @@ function factorAtLeast(
   return typeof value === "number" && Number.isFinite(value) && value >= min;
 }
 
-/** Matrix evidence can confirm a diet, mobility, or family need the short notes missed. */
+/** Matrix evidence can confirm a mobility or family need the short notes missed. Diet stays on stored notes. */
 function confirmFitFromHotelMatrix(
   fit: ClientFitResult,
   hotel: {
@@ -427,9 +441,6 @@ function confirmFitFromHotelMatrix(
   const still: ClientFitItem[] = [];
   for (const item of fit.unconfirmed) {
     const confirmed =
-      (item.kind === "diet" &&
-        (factorAtLeast(factors, "indian_client_fit", 4) ||
-          factorAtLeast(factors, "food_and_beverage", 4))) ||
       (item.kind === "mobility" && factorAtLeast(factors, "access", 4)) ||
       ((item.kind === "require" || item.kind === "prefer") &&
         /famil|kids?|children|connecting/.test(item.label.toLowerCase()) &&

@@ -14,6 +14,53 @@ import {
 import { uniqueLabels } from "./unique-labels";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+
+function stayDatesMiss(checkIn?: string, checkOut?: string): boolean {
+  if (!checkOut) return false;
+  return !(checkIn && checkIn < checkOut);
+}
+
+function hotelFindBudgetMiss(result: unknown): { error: string; code: string } | null {
+  if (result === null || typeof result !== "object") return null;
+  const row = result as { hotels?: unknown; note?: unknown };
+  const hotels = Array.isArray(row.hotels) ? row.hotels : [];
+  const note = typeof row.note === "string" ? row.note : "";
+  if (hotels.length > 0 || !note) return null;
+  if (note === hotelMessages.note.hotelFindNeedBudgetCurrency) {
+    return { error: note, code: "mcp.budget_currency_required" };
+  }
+  if (note === hotelMessages.note.hotelFindNeedStayDates) {
+    return { error: note, code: "mcp.budget_stay_dates_required" };
+  }
+  if (note === hotelMessages.note.hotelFindInvalidBudget) {
+    return { error: note, code: "mcp.budget_invalid" };
+  }
+  return null;
+}
+
+function coercedPositive() {
+  return z.preprocess((value) => {
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }, z.number().positive().optional());
+}
+
+function coercedInt(min: number, max: number) {
+  return z.preprocess((value) => {
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }, z.number().int().min(min).max(max).optional());
+}
+
+const coercedBoolean = z.preprocess((value) => {
+  if (value === "true" || value === true) return true;
+  if (value === "false" || value === false) return false;
+  return value;
+}, z.boolean().optional());
 const priceTier = z.enum(["Tier 1", "Tier 2", "Tier 3"]);
 const MAX_HOTEL_CHOICES = 6;
 
@@ -203,18 +250,20 @@ export const hotelGetTool = defineDeskTool({
           "Sticky client from client_get when no trip is open. Stay-rule fit for that client. Omit for general facts.",
         ),
     })
-    .strict()
-    .refine(
-      (input) => Boolean(input.name || input.property_id || input.entity_id),
-      { message: hotelMessages.note.hotelGetNeedLookup },
-    ),
+    .strict(),
   risk: "read",
   audienceAllowlist: TEAM_AUDIENCE,
   mode: "read",
   progress: () => "Reviewing hotel details…",
   run: async (input, handlers) => {
-    if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
-      return { error: mcpMessages.negative.datesInvalid };
+    if (!input.name && !input.property_id && !input.entity_id) {
+      return {
+        error: hotelMessages.note.hotelGetNeedLookup,
+        code: "mcp.hotel_lookup_required",
+      };
+    }
+    if (stayDatesMiss(input.check_in, input.check_out)) {
+      return { error: mcpMessages.error.datesInvalid, code: "mcp.dates_invalid" };
     }
     return handlers.getHotel({
       name: input.name,
@@ -233,7 +282,7 @@ export const hotelFindTool = defineDeskTool({
   description: [
     "Find hotels by name (fuzzy), destination, proposed tier (Tier 1 / Tier 2 / Tier 3), similar to another hotel, or a similar price band.",
     "Results: Rate Layer shoppable hotels first (shoppable true when a live code or contract can price now; contracted true only when a Rate Layer contract is on file); Atlas preferred/guide hotels fill when Rate Layer is thin or empty (source atlas); on explicit suggest when preferred is still thin, open_gds fill may add live names via Sabre Hotel Search (min Sabre rating 4; sabre_hotel_code set; content-only — no stay dates; real party, rooms, and dates are confirmed on rates_search). coverage_check skips open_gds.",
-    "Use when the advisor names a hotel, asks for suggestions, wants others in the same tier, or says \"similar to X\". A saved stay is not required. A named hotel missing from the database can still return as a live suggestion when the city is known. When they name stay needs such as family friendly, spa, quiet, vegetarian, or wheelchair access, pass those needs in ask so ranking can match stored hotel notes. Omit ask when the ask is only a destination. When they give a budget, pass max_nightly or max_stay with budget_currency. Per night uses max_nightly. Per stay uses max_stay and needs check_in and check_out. Compare only when the from-price currency matches. Do not convert. Pass check_in and check_out when known so live from-prices use those dates.",
+    "Use when the advisor names a hotel, asks for suggestions, wants others in the same tier, or says \"similar to X\". A saved stay is not required. A named hotel missing from the database can still return as a live suggestion when the city is known. When they name stay needs such as family friendly, spa, quiet, vegetarian, or wheelchair access, pass those needs in ask so ranking can match stored hotel notes. Omit ask when the ask is only a destination. When they give a budget, pass max_nightly or max_stay with budget_currency. Per night uses max_nightly. Per stay uses max_stay and needs check_in and check_out. Live from-prices shop in the hotel local currency, same as rates_search. Compare a budget only when the from-price currency matches. Do not convert. If the budget currency differs, still return hotels with from-prices. Pass check_in and check_out when known so live from-prices use those dates. Show starting_price_note when the tool returns it.",
     "Coverage check (founder #16): after dates/stays are set, before asking hotel-in-mind / suggest — pass destination + coverage_check true (limit 1) for each stay city. Silent in the UI; preferred/contracted only (no live open-GDS fill). If hotels empty: follow the tool note — no preferred list yet; offer live suggestions OR a hotel name OR a paste quote (do not say no hotels exist at all; do not list names). If hotels returned but note says rates aren't shoppable / paste needed: ask for a paste quote early for that stay (multi-city incomplete quote) — do not wait until send; do not list names. If shoppable hotels returned: do NOT list hotel names; only ask in plain text whether they have a hotel in mind or want suggestions. List hotels only on explicit suggest/find (coverage_check false) — that path may add live options when preferred is thin; shoppable picks are ranked first.",
     "For \"similar\" / \"same tier\" / \"same price range\", pass similar_to or tier so results stay in that band — do not list cheaper out-of-tier hotels from general knowledge.",
     "Do not use for hotel rules or charges (hotel_get), place notes (place_get_notes), or room prices (rates tools).",
@@ -266,45 +315,20 @@ export const hotelFindTool = defineDeskTool({
         .max(120)
         .optional()
         .describe("Find hotels in a similar nightly price band to this one."),
-      max_nightly: z
-        .number()
-        .positive()
-        .optional()
-        .describe("Upper nightly budget. Use when they asked per night."),
-      min_nightly: z
-        .number()
-        .positive()
-        .optional()
-        .describe("Lower nightly budget. Use when they asked per night."),
-      max_stay: z
-        .number()
-        .positive()
-        .optional()
-        .describe("Upper stay-total budget. Needs check_in and check_out."),
-      min_stay: z
-        .number()
-        .positive()
-        .optional()
-        .describe("Lower stay-total budget. Needs check_in and check_out."),
+      max_nightly: coercedPositive().describe("Upper nightly budget. Use when they asked per night."),
+      min_nightly: coercedPositive().describe("Lower nightly budget. Use when they asked per night."),
+      max_stay: coercedPositive().describe("Upper stay-total budget. Needs check_in and check_out."),
+      min_stay: coercedPositive().describe("Lower stay-total budget. Needs check_in and check_out."),
       budget_currency: z
         .string()
         .trim()
         .length(3)
         .optional()
         .describe("Budget currency, for example JPY or USD. Required when a budget is passed."),
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(10)
-        .optional()
-        .describe("How many hotels to return (default 3 for shortlists)."),
-      coverage_check: z
-        .boolean()
-        .optional()
-        .describe(
-          "True = silent preferred coverage only (founder #16; no live open-GDS). Do not list hotels; no Rates choices; no Finding hotels progress.",
-        ),
+      limit: coercedInt(1, 10).describe("How many hotels to return (default 3 for shortlists)."),
+      coverage_check: coercedBoolean.describe(
+        "True = silent preferred coverage only (founder #16; no live open-GDS). Do not list hotels; no Rates choices; no Finding hotels progress.",
+      ),
       check_in: isoDate.optional().describe("Stay check-in, YYYY-MM-DD, when known before a trip exists."),
       check_out: isoDate.optional().describe("Stay check-out, YYYY-MM-DD. Needs check_in."),
       client_id: z
@@ -343,10 +367,13 @@ export const hotelFindTool = defineDeskTool({
       !input.similar_to &&
       !input.price_band_like
     ) {
-      return { error: "Pass a hotel name, destination, tier, similar_to or price_band_like." };
+      return {
+        error: hotelMessages.note.hotelFindNeedLookup,
+        code: "mcp.hotel_find_lookup_required",
+      };
     }
-    if (input.check_out && !(input.check_in && input.check_in < input.check_out)) {
-      return { error: mcpMessages.negative.datesInvalid };
+    if (stayDatesMiss(input.check_in, input.check_out)) {
+      return { error: mcpMessages.error.datesInvalid, code: "mcp.dates_invalid" };
     }
     const coverage = input.coverage_check === true;
     const askBits = [
@@ -377,6 +404,8 @@ export const hotelFindTool = defineDeskTool({
       checkOut: input.check_out,
       clientId: input.client_id,
     });
+    const budgetMiss = hotelFindBudgetMiss(result);
+    if (budgetMiss) return budgetMiss;
     if (coverage && result && typeof result === "object") {
       return { ...result, coverage_check: true };
     }

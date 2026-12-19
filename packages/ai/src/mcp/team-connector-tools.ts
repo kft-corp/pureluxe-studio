@@ -1,7 +1,5 @@
 import {
   TEAM_MCP_READ_PERMISSION,
-  hotelMessages,
-  placeMessages,
   mcpConnectorMetricsInputSchema,
   mcpConnectorMetricsResultSchema,
   mcpListMyAccessInputSchema,
@@ -109,40 +107,28 @@ function tripIdMode(name: string): "required" | "optional" | "none" {
   return "none";
 }
 
+function coercedMcpLimit() {
+  return z.preprocess((value) => {
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return value;
+  }, z.number().int().min(1).max(10).optional().describe("How many hotels to return. Default 10, max 10."));
+}
+
 function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
   const withId = withTripId(schema, tripIdMode(name));
-  if (name === "hotel_get") {
+  if (name === "hotel_get" || name === "place_get_notes") {
     const object = unwrapObject(withId);
     if (!object) return withId;
-    return object.strict().refine(
-      (input) => Boolean(input.name || input.property_id || input.entity_id),
-      { message: hotelMessages.note.hotelGetNeedLookup },
-    );
-  }
-  if (name === "place_get_notes") {
-    const object = unwrapObject(withId);
-    if (!object) return withId;
-    return object
-      .strict()
-      .refine((input) => Boolean(input.destination || input.city_hint || input.hotel_name), {
-        message: placeMessages.note.destinationRequired,
-      })
-      .refine((input) => input.topic !== "hotel" || Boolean(input.hotel_name), {
-        message: placeMessages.note.hotelNameRequired,
-      });
+    return object.strict();
   }
   if (name !== "hotel_find") return withId;
   const object = unwrapObject(withId);
   if (!object) return withId;
   return object
     .extend({
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(10)
-        .optional()
-        .describe("How many hotels to return. Default 10, max 10."),
+      limit: coercedMcpLimit(),
     })
     .strict();
 }

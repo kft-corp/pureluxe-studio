@@ -22,7 +22,7 @@ import {
   type KbHotelSuggestHit,
   type PropertySearchHit,
 } from "@pureluxe/db";
-import { rateMessages } from "@pureluxe/shared";
+import { hotelMessages, rateMessages } from "@pureluxe/shared";
 
 import { filterShoppablePropertyIds } from "./property-shoppable";
 
@@ -708,8 +708,8 @@ function emptyNote(
     return rateMessages.find.openGdsEmpty;
   }
   return tier
-    ? `No ${tier.replaceAll("_", " ")} hotels found in ${place}.`
-    : `No hotels found in ${place}.`;
+    ? hotelMessages.note.hotelFindTierEmpty(tier.replaceAll("_", " "), place)
+    : hotelMessages.note.hotelFindEmpty(place);
 }
 
 function utcToday(): string {
@@ -718,7 +718,7 @@ function utcToday(): string {
 
 function hotelFindCacheKey(input: FindHotelsInput): string {
   return [
-    "hotel-find-v10",
+    "hotel-find-v13",
     input.name?.trim().toLowerCase() ?? "",
     input.destination?.trim().toLowerCase() ?? "",
     input.tier ?? "",
@@ -818,7 +818,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       did_you_mean: [],
       also_matched: [],
       from_price_unconfirmed: [],
-      note: "Pass a hotel name, destination, tier, similar_to, or price_band_like.",
+      note: hotelMessages.note.hotelFindNeedLookup,
     };
   }
 
@@ -854,7 +854,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         experiences: [],
         did_you_mean: didYouMean,
         also_matched: [],
-        note: "Did you mean one of these?",
+        note: hotelMessages.note.hotelFindDidYouMean,
       };
     }
 
@@ -892,7 +892,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         experiences: [],
         did_you_mean: atlas.didYouMean,
         also_matched: [],
-        note: "Did you mean one of these?",
+        note: hotelMessages.note.hotelFindDidYouMean,
       };
     }
 
@@ -957,7 +957,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         experiences: [],
         did_you_mean: didYouMean,
         also_matched: [],
-        note: "Did you mean one of these?",
+        note: hotelMessages.note.hotelFindDidYouMean,
       };
     }
     if (!reference) {
@@ -1080,7 +1080,6 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         : await mapMissingSabreCodes(window, place);
     const attached = await attachHotelFindFromPrices(mappedWindow, input, {
       live: !skipOpenGds,
-      preferredCurrency: budget.currency,
     });
     priced = attached.hotels;
     fromPriceBasis = attached.basis;
@@ -1088,7 +1087,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   }
   const budgeted = budget
     ? filterHotelsByBudget(priced, budget)
-    : { hotels: priced, unconfirmed: [] as string[] };
+    : { hotels: priced, unconfirmed: [] as string[], currencyMismatch: null };
   const pool = budgeted.hotels;
   const picked = skipOpenGds
     ? {
@@ -1105,7 +1104,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       );
   const pickedBudget = budget
     ? filterHotelsByBudget(picked.hotels, budget)
-    : { hotels: picked.hotels, unconfirmed: [] as string[] };
+    : { hotels: picked.hotels, unconfirmed: [] as string[], currencyMismatch: null };
   const hotels = pickedBudget.hotels;
   const alsoMatched = picked.also_matched;
   const unconfirmed = [...budgeted.unconfirmed];
@@ -1114,6 +1113,15 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       unconfirmed.push(name);
     }
   }
+  const currencyMismatch =
+    budgeted.currencyMismatch || pickedBudget.currencyMismatch;
+  const mismatchNote =
+    budget && currencyMismatch
+      ? hotelMessages.note.hotelFindBudgetCurrencyMismatch(
+          currencyMismatch,
+          budget.currency,
+        )
+      : null;
 
   if (hotels.length === 0) {
     return {
@@ -1127,6 +1135,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         budget
           ? hotelFindBudgetNote(unconfirmed, true)
           : emptyNote(place, targetTier, openAttempted, skipOpenGds),
+        mismatchNote,
         fromPriceNote,
       ]
         .filter(Boolean)
@@ -1155,8 +1164,8 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     note = rateMessages.find.shoppableOnly;
   }
   const budgetNote = budget ? hotelFindBudgetNote(unconfirmed, false) : null;
-  if (budgetNote) {
-    note = [note, budgetNote].filter(Boolean).join(" ");
+  if (budgetNote || mismatchNote) {
+    note = [note, budgetNote, mismatchNote].filter(Boolean).join(" ");
   }
 
   const shortlist = await attachExperiences(
@@ -1175,7 +1184,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     return {
       ...shortlist,
       starting_price_basis: fromPriceBasis,
-      note: [shortlist.note, fromPriceNote].filter(Boolean).join(" ") || null,
+      note: [shortlist.note, mismatchNote, fromPriceNote].filter(Boolean).join(" ") || null,
     };
   }
   return withHotelFindFromPrices(shortlist, input, null);

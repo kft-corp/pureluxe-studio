@@ -709,7 +709,7 @@ const HOTEL_GET_LINKED_SCORE = 0.7;
 const HOTEL_GET_UNSURE_SCORE = 0.35;
 const HOTEL_GET_SCORE_GAP = 0.15;
 const INTERNAL_HOTEL_FACT =
-  /\b(?:sabre cert smoke|property_supplier_codes|auto-discovered via sabre|named live lookup found no sabre|contracted seasons optional)\b/i;
+  /\b(?:sabre cert smoke|property_supplier_codes|auto-discovered via sabre|named live lookup found no sabre|contracted seasons optional|japan priority seed|link atlas preferred|internal score|clients never see scores)\b/i;
 const STAY_FACT_LISTS = [
   "payment",
   "cancellation",
@@ -1045,7 +1045,7 @@ export async function getTeamHotelFacts(input: {
 }): Promise<TeamHotelFactsResult> {
   return readStampedCache({
     key: [
-      "hotel-get-v4",
+      "hotel-get-v5",
       input.name?.trim().toLowerCase() ?? "",
       input.propertyId?.trim().toLowerCase() ?? "",
       input.entityId?.trim().toLowerCase() ?? "",
@@ -1092,7 +1092,7 @@ export async function getTeamPlaceNotes(
 ): Promise<TeamPlaceNotes> {
   return readStampedCache({
     key: [
-      "place-notes-v5",
+      "place-notes-v7",
       input.topic,
       input.cityHint?.trim().toLowerCase() ?? "",
       input.destination?.trim().toLowerCase() ?? "",

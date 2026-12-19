@@ -125,12 +125,16 @@ export const hotelMessages = {
       `No ${tier} hotels matched ${clientName}'s default tier. Showing the destination shortlist.`,
     askShortlist: "Shortlisted for the stay needs in this ask.",
     shortlistWhyLead: (need: string) => `Shortlisted mainly for ${need} fit.`,
+    shortlistWhyLeadIn: (need: string, place: string) =>
+      `Shortlisted mainly for ${need} fit in ${place}.`,
     shortlistWhyAlsoStrong: (need: string) => `${need} fit is also strong.`,
     shortlistWhyAlsoPartial: (need: string) => `${need} fit is partial.`,
     shortlistWhyAlsoWeak: (need: string) => `${need} fit is weaker.`,
     shortlistWhyWithStored: (stored: string, lead: string) => `${stored} ${lead}`,
     chooseIfPriority: (need: string) =>
       `Choose if ${need} is the priority for this stay.`,
+    chooseIfPriorityIn: (need: string, place: string) =>
+      `Choose if ${need} is the priority for a stay in ${place}.`,
     chooseIfAlso: (need: string) => `Choose if ${need} also matters.`,
     chooseIfPartial: (need: string) =>
       `Choose if a partial ${need} fit is acceptable.`,
@@ -143,6 +147,12 @@ export const hotelMessages = {
       "Stored stay rules are not on file for these dates.",
     hotelGetNotFound: "No hotel matched that name.",
     hotelGetNeedLookup: "Pass a hotel name, property_id, or entity_id.",
+    hotelFindNeedLookup:
+      "Pass a hotel name, destination, tier, similar_to, or price_band_like.",
+    hotelFindDidYouMean: "Several hotels match that name. Ask which hotel and city.",
+    hotelFindEmpty: (place: string) => `No hotels found in ${place}.`,
+    hotelFindTierEmpty: (tier: string, place: string) =>
+      `No ${tier} hotels found in ${place}.`,
     hotelGetIdNotFound: "No hotel matched that id.",
     hotelGetStartingPrice: (amount: string, currency: string) =>
       `From ${amount} ${currency} per night.`,
@@ -155,6 +165,8 @@ export const hotelMessages = {
       "No comparable from-price is on file in that budget and currency.",
     hotelFindFromPriceUnconfirmed: (names: string) =>
       `${names} have no comparable from-price in that currency, so they are not in this budget shortlist.`,
+    hotelFindBudgetCurrencyMismatch: (fromCurrency: string, budgetCurrency: string) =>
+      `From-prices are in ${fromCurrency}. The budget was in ${budgetCurrency}. Currency was not converted, so the budget filter was not applied.`,
     hotelFindContractedFromPrice: (amount: string, currency: string) =>
       `From ${amount} ${currency} per night.`,
     hotelFindLiveFromPrice: (amount: string, currency: string) =>

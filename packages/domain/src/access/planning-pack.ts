@@ -103,9 +103,10 @@ export function preferencePlanningType(category: string): PreferencePlanningType
   return "other";
 }
 
-/** Flight prefs stay off hotel / room fit. */
+/** Hotel, room, and food prefs can rank a stay. Flight and generic notes stay off. */
 export function isHotelFitPreference(category: string): boolean {
-  return preferencePlanningType(category) !== "flight";
+  const type = preferencePlanningType(category);
+  return type === "hotel" || type === "room" || type === "food";
 }
 
 /**

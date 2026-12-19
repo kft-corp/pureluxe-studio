@@ -194,14 +194,41 @@ function inBudget(amount: number, budget: HotelFindBudget): boolean {
   return true;
 }
 
+/** First live or stored from-price currency on this shortlist. */
+export function shortlistFromPriceCurrency(hotels: FoundHotel[]): string | null {
+  for (const hotel of hotels) {
+    const currency = hotel.starting_currency?.trim().toUpperCase() ?? "";
+    if (currency.length === 3 && hotel.starting_price != null) return currency;
+  }
+  return null;
+}
+
 /**
  * Hard budget shortlist. Hotels with no matching-currency from-price
  * leave the main list and are named in unconfirmed.
+ * If every from-price is in another currency, keep the priced hotels
+ * so the advisor still sees the from-price. Never convert.
  */
 export function filterHotelsByBudget(
   hotels: FoundHotel[],
   budget: HotelFindBudget,
-): { hotels: FoundHotel[]; unconfirmed: string[] } {
+): { hotels: FoundHotel[]; unconfirmed: string[]; currencyMismatch: string | null } {
+  const hasBudgetCurrencyPrice = hotels.some(
+    (hotel) => comparableNightly(hotel, budget.currency) != null,
+  );
+  const fromCurrency = shortlistFromPriceCurrency(hotels);
+  if (!hasBudgetCurrencyPrice && fromCurrency && fromCurrency !== budget.currency) {
+    return {
+      hotels: hotels.filter(
+        (hotel) => hotel.starting_price != null && hotel.starting_currency,
+      ),
+      unconfirmed: hotels
+        .filter((hotel) => hotel.starting_price == null || !hotel.starting_currency)
+        .map((hotel) => hotel.name),
+      currencyMismatch: fromCurrency,
+    };
+  }
+
   const kept: FoundHotel[] = [];
   const unconfirmed: string[] = [];
   const seen = new Set<string>();
@@ -217,7 +244,7 @@ export function filterHotelsByBudget(
     }
     if (inBudget(amount, budget)) kept.push(hotel);
   }
-  return { hotels: kept, unconfirmed };
+  return { hotels: kept, unconfirmed, currencyMismatch: null };
 }
 
 export function hotelFindBudgetNote(

@@ -4,6 +4,7 @@
  * Non-contracted hotels may take one light GetHotelAvail lowest nightly.
  * Never returns rooms, rate_ref, meal, or cancel tables.
  */
+import { findCurrencyForDestination } from "@pureluxe/db";
 import { hotelMessages } from "@pureluxe/shared";
 import {
   defaultDiscoverStayDates,
@@ -31,7 +32,7 @@ const DEFAULT_ROOMS = 1;
 /** One GetHotelAvail batch. Keeps hotel_find from becoming a rate shop. */
 const LIVE_FROM_PRICE_CAP = 10;
 /** From-price must not hold the shortlist on a slow Sabre shop. */
-const LIVE_FROM_PRICE_TIMEOUT_MS = 12_000;
+const LIVE_FROM_PRICE_TIMEOUT_MS = 20_000;
 
 export type HotelFindFromPriceAttach = {
   hotels: FoundHotel[];
@@ -199,6 +200,47 @@ function liveFromPriceNote(amount: number, currency: string): string {
   return hotelMessages.note.hotelFindLiveFromPrice(amountText(amount), currency);
 }
 
+/** Same currency rule as rates_search: destination / hotel local, not a silent USD default. */
+async function hotelFindShopCurrency(
+  input: FindHotelsInput,
+  hotels: FoundHotel[],
+  preferredCurrency: string | null,
+): Promise<string> {
+  const destination =
+    input.destination?.trim() ||
+    hotels.find((hotel) => hotel.city?.trim())?.city?.trim() ||
+    hotels.find((hotel) => hotel.destination?.trim())?.destination?.trim() ||
+    "";
+  if (destination) {
+    try {
+      const local = await findCurrencyForDestination(destination);
+      if (local) return local;
+    } catch {
+      // Keep the from-price shop going if destination currency is unset.
+    }
+  }
+  return preferredCurrency || "USD";
+}
+
+function applyLiveFromPrices(
+  hotels: FoundHotel[],
+  lowest: Map<string, { amount: number; currency: string }>,
+): FoundHotel[] {
+  return hotels.map((hotel) => {
+    if (hotel.contracted) return hotel;
+    const code = hotelCode(hotel);
+    const nightly = code ? lowest.get(code.toLowerCase()) : undefined;
+    if (!nightly) return { ...hotel, ...emptyHotelFindStartingPrice() };
+    return {
+      ...hotel,
+      starting_price: nightly.amount,
+      starting_currency: nightly.currency,
+      starting_price_note: liveFromPriceNote(nightly.amount, nightly.currency),
+      starting_price_source: "sabre" as const,
+    };
+  });
+}
+
 /**
  * Attach from-prices for a capped hotel list.
  * Coverage probes skip the live Sabre shop.
@@ -214,10 +256,8 @@ export async function attachHotelFindFromPrices(
   const basis = resolveHotelFindFromPriceBasis(input);
   const preferredCurrency =
     options?.preferredCurrency?.trim().toUpperCase() || null;
-  const contracted = await attachHotelFindStartingPrices(
-    hotels,
-    preferredCurrency,
-  );
+  const shopCurrency = await hotelFindShopCurrency(input, hotels, preferredCurrency);
+  const contracted = await attachHotelFindStartingPrices(hotels, shopCurrency);
   const live =
     options?.live !== false &&
     input.skipOpenGds !== true &&
@@ -238,21 +278,8 @@ export async function attachHotelFindFromPrices(
       seen.add(key);
       codes.push(code);
     }
-    const currency = preferredCurrency ?? "USD";
-    const lowest = await shopLowestNightly({ codes, basis, currency });
-    priced = contracted.map((hotel) => {
-      if (hotel.contracted) return hotel;
-      const code = hotelCode(hotel);
-      const nightly = code ? lowest.get(code.toLowerCase()) : undefined;
-      if (!nightly) return { ...hotel, ...emptyHotelFindStartingPrice() };
-      return {
-        ...hotel,
-        starting_price: nightly.amount,
-        starting_currency: nightly.currency,
-        starting_price_note: liveFromPriceNote(nightly.amount, nightly.currency),
-        starting_price_source: "sabre" as const,
-      };
-    });
+    const lowest = await shopLowestNightly({ codes, basis, currency: shopCurrency });
+    priced = applyLiveFromPrices(contracted, lowest);
   } else {
     priced = contracted.map((hotel) =>
       hotel.contracted ? hotel : { ...hotel, ...emptyHotelFindStartingPrice() },
