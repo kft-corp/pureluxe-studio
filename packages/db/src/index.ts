@@ -757,3 +757,9 @@ export {
   type DatabaseEnv,
   type SupabaseEnv,
 } from "./validation";
+export {
+  hotelPlaceKey,
+  hotelPlaceMatches,
+  isAdvisorSmokeHotel,
+  normalizeHotelPlace,
+} from "./utils/hotel-place";

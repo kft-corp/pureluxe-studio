@@ -45,6 +45,8 @@ export type FindHotelsInput = {
   checkIn?: string | null;
   /** Stay check-out. Used for stay budget and live from-price. Open-GDS fill ignores it. */
   checkOut?: string | null;
+  /** Rooms on this stay. Live from-price uses this count. Default 1. */
+  rooms?: number | null;
 };
 
 export type FoundHotel = {
@@ -67,7 +69,7 @@ export type FoundHotel = {
   contracted: boolean;
   /** Where the hit came from. */
   source: "rate_layer" | "atlas" | "open_gds";
-  /** Internal badge: Contracted = shoppable; Preferred = guide; Open = live GDS. Never show in chat. */
+  /** Internal badge: Contracted = Rate Layer contract; Open = can price now; Preferred = guide. Never show in chat. */
   badge: "Contracted" | "Preferred" | "Open";
   /**
    * PureLuxe properties.id when known (Rate Layer / linked Atlas).

@@ -8,6 +8,7 @@ import {
   listActiveKbCitiesForCountry,
   listActiveKbCountries,
   listActiveKbCountrySeasonWindows,
+  isAdvisorSmokeHotel,
   listActiveKbEntities,
   listKbExperiencesForPlaceSuggest,
   listKbItineraries,
@@ -38,7 +39,7 @@ const CITY_CAP_FULL = 7;
 const CITY_SCORE_CAP = 20;
 const NEIGHBOURHOOD_CAP = 5;
 const PLACEHOLDER_CITY = "Unspecified";
-const DEMO_TEXT = /\bdemo\b/i;
+const DEMO_TEXT = /\b(?:demo|cert)\b/i;
 const BRAND_TEXT = /\(?\bpureluxe\b\)?:?/gi;
 const GENERIC_AREA_NAME = /^(neighbourhoods?|neighborhoods?|where to stay)$/i;
 const MONTH_INDEX: Record<string, number> = {
@@ -955,10 +956,13 @@ async function resolvePlace(input: StructuredPlaceNotesInput): Promise<{
       country_id: city ? undefined : country?.id,
       limit: 8,
     });
+    const kept = rows.filter(
+      (row) => !isAdvisorSmokeHotel({ name: row.name, externalKey: row.external_key }),
+    );
     hotel =
-      rows.find((row) => row.name.toLowerCase() === hotelName.toLowerCase()) ??
-      rows.find((row) => includesName(row.name, hotelName) || includesName(hotelName, row.name)) ??
-      rows[0] ??
+      kept.find((row) => row.name.toLowerCase() === hotelName.toLowerCase()) ??
+      kept.find((row) => includesName(row.name, hotelName) || includesName(hotelName, row.name)) ??
+      kept[0] ??
       null;
     if (hotel?.city_id && !city) {
       city = allCities.find((row) => row.id === hotel!.city_id) ?? null;

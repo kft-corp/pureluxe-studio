@@ -3,6 +3,7 @@ import { CACHE_TTL_HOTEL_MS } from "../../cache/ttl";
 import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
 import { escapeIlike } from "../../utils/ilike";
+import { isAdvisorSmokeHotel } from "../../utils/hotel-place";
 import { readHotelCatalogStamp } from "../core/table-stamp";
 import type {
   Property,
@@ -217,7 +218,9 @@ export async function searchActivePropertiesByName(
     throw dbQueryError(error);
   }
 
-  return (data ?? []) as Property[];
+  return ((data ?? []) as Property[]).filter(
+    (row) => !isAdvisorSmokeHotel({ name: row.name, externalKey: row.external_key }),
+  );
 }
 
 /** Active supplier codes for one property (Sabre, Hotelbeds, …). */

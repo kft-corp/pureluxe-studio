@@ -7,6 +7,11 @@ import type {
   PropertySearchHit,
 } from "../../schema";
 import { asHotelPriceTier } from "../../utils/hotel-price-tier";
+import {
+  hotelPlaceMatches,
+  isAdvisorSmokeHotel,
+  normalizeHotelPlace,
+} from "../../utils/hotel-place";
 
 /** Map RPC / Atlas luxury_band onto PropertySearchHit.price_tier (app alias). */
 function asHit(row: Record<string, unknown>): PropertySearchHit {
@@ -39,7 +44,7 @@ export async function searchPropertiesRanked(input: {
   const { data, error } = await runSupabaseQuery(() =>
     supabase.rpc("search_properties", {
       q: query,
-      dest: input.destination?.trim() || null,
+      dest: normalizeHotelPlace(input.destination) || null,
       lim: input.limit ?? 8,
     }),
   );
@@ -48,7 +53,38 @@ export async function searchPropertiesRanked(input: {
     throw dbQueryError(error);
   }
 
-  return ((data ?? []) as Record<string, unknown>[]).map(asHit);
+  const dest = normalizeHotelPlace(input.destination) || null;
+  const hits = ((data ?? []) as Record<string, unknown>[]).map(asHit);
+  const kept = await dropSmokePropertyHits(hits);
+  return dest ? kept.filter((hit) => hotelPlaceMatches(hit, dest)) : kept;
+}
+
+/** Drop DEMO / CERT smoke rows, including a clean name with a smoke key. */
+async function dropSmokePropertyHits(
+  hits: PropertySearchHit[],
+): Promise<PropertySearchHit[]> {
+  if (hits.length === 0) return hits;
+  const ids = [...new Set(hits.map((hit) => hit.id).filter(Boolean))];
+  const keys = new Map<string, string | null>();
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase.from("properties").select("id, name, external_key").in("id", ids),
+  );
+  if (error) throw dbQueryError(error);
+  for (const row of (data ?? []) as Array<{
+    id: string;
+    name: string;
+    external_key: string | null;
+  }>) {
+    keys.set(row.id, row.external_key);
+  }
+  return hits.filter((hit) => {
+    if (!keys.has(hit.id)) return false;
+    return !isAdvisorSmokeHotel({
+      name: hit.name,
+      externalKey: keys.get(hit.id) ?? null,
+    });
+  });
 }
 
 type KbHotelEmbed = {
@@ -106,7 +142,7 @@ export async function listActiveHotelsInDestination(input: {
   excludePropertyIds?: string[];
   limit?: number;
 }): Promise<PropertySearchHit[]> {
-  const dest = input.destination.trim();
+  const dest = normalizeHotelPlace(input.destination);
   if (dest.length < 2) return [];
 
   const supabase = getServiceClient();
@@ -114,11 +150,11 @@ export async function listActiveHotelsInDestination(input: {
   const { data, error } = await runSupabaseQuery(() =>
     supabase
       .from("properties")
-      .select("id, name, destination, city, country, aliases")
+      .select("id, name, destination, city, country, aliases, external_key")
       .eq("active", true)
       .or(`destination.ilike.${pattern},country.ilike.${pattern},city.ilike.${pattern}`)
       .order("name", { ascending: true })
-      .limit(40),
+      .limit(80),
   );
 
   if (error) {
@@ -132,28 +168,28 @@ export async function listActiveHotelsInDestination(input: {
     city: string | null;
     country: string | null;
     aliases: string[] | null;
+    external_key: string | null;
   }>;
 
   const exclude = new Set(input.excludePropertyIds ?? []);
-  const details = await listHotelDetailsByPropertyIds(rows.map((row) => row.id));
-  const needle = dest.toLowerCase();
+  const kept = rows.filter(
+    (row) =>
+      !exclude.has(row.id) &&
+      !isAdvisorSmokeHotel({ name: row.name, externalKey: row.external_key }) &&
+      hotelPlaceMatches(row, dest),
+  );
+  const details = await listHotelDetailsByPropertyIds(kept.map((row) => row.id));
 
-  const hits = rows
-    .filter((row) => !exclude.has(row.id))
+  const hits = kept
     .map((row) => {
       const meta = details.get(row.id) ?? { price_tier: null, style_tags: [] as string[] };
-      const place = `${row.destination ?? ""} ${row.country ?? ""} ${row.city ?? ""}`.toLowerCase();
-      const exactPlace =
-        (row.destination ?? "").toLowerCase() === needle ||
-        (row.country ?? "").toLowerCase() === needle ||
-        (row.city ?? "").toLowerCase() === needle;
       return {
         id: row.id,
         name: row.name,
         destination: row.destination,
         city: row.city,
         country: row.country,
-        score: exactPlace ? 1 : place.includes(needle) ? 0.8 : 0.5,
+        score: 1,
         aliases: row.aliases ?? [],
         price_tier: meta.price_tier,
         style_tags: meta.style_tags,

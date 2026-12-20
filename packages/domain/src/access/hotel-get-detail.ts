@@ -5,6 +5,7 @@
  * Room search stays on rates_search.
  */
 import {
+  findActiveKbEntityById,
   findActiveKbEntityByPropertyId,
   findActivePropertyById,
   findKbHotelDetails,
@@ -180,6 +181,54 @@ export async function loadHotelGetStoredContent(
       checkIn: text(stay?.check_in_time),
       checkOut: text(stay?.check_out_time),
       currency: text(property?.default_currency),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/** Atlas hotel content when the guide row is not linked to Rate Layer. */
+export async function loadHotelGetContentByEntityId(
+  entityId: string,
+): Promise<HotelGetStoredContent> {
+  const empty: HotelGetStoredContent = {
+    entity_id: null,
+    address: null,
+    phone: null,
+    area: null,
+    brand: null,
+    about: null,
+    amenities: [],
+    dining_notes: null,
+    wellness_notes: null,
+    stayRules: [],
+    checkIn: null,
+    checkOut: null,
+    currency: null,
+  };
+  try {
+    const entity = await findActiveKbEntityById(entityId);
+    if (!entity || entity.entity_type !== "hotel") return empty;
+    const details = await findKbHotelDetails(entity.id);
+    const stay = await findKbHotelStayInfo(entity.id);
+    const address = uniqueLines([
+      entity.address_line_1,
+      entity.address_line_2,
+    ]).join(", ");
+    return {
+      entity_id: entity.id,
+      address: address || null,
+      phone: null,
+      area: text(details?.guide_area),
+      brand: text(entity.brand),
+      about: publicAbout(entity.advisor_take) ?? publicAbout(entity.description),
+      amenities: uniqueLines(details?.amenities ?? []),
+      dining_notes: publicAbout(details?.dining_notes),
+      wellness_notes: publicAbout(details?.wellness_notes),
+      stayRules: atlasStayRules(stay),
+      checkIn: text(stay?.check_in_time),
+      checkOut: text(stay?.check_out_time),
+      currency: null,
     };
   } catch {
     return empty;

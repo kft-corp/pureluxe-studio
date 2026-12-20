@@ -17,12 +17,15 @@ import {
   asHotelPriceTier,
   HOTEL_PRICE_TIER_RANK,
 } from "../../utils/hotel-price-tier";
+import {
+  hotelPlaceMatches,
+  isAdvisorSmokeHotel,
+  normalizeHotelPlace,
+} from "../../utils/hotel-place";
 
 import { listActiveKbCountries, listActiveKbCitiesForCountry } from "./places";
 import { listActiveKbEntities } from "./entities";
 import {
-  findKbHotelDetails,
-  listKbHotelConsortia,
   listKbHotelConsortiaByEntityIds,
   listKbHotelDetailsByEntityIds,
 } from "./entity-details";
@@ -105,14 +108,17 @@ function firstSentence(text: string | null | undefined, max = 160): string | nul
 }
 
 function placeScore(place: string, city: string | null, country: string | null): number {
-  const needle = norm(place);
-  const cityName = city ? norm(city) : "";
-  const countryName = country ? norm(country) : "";
-  if (cityName === needle) return 1;
-  if (countryName === needle) return 0.9;
-  if (cityName.includes(needle) || needle.includes(cityName)) return 0.8;
-  if (countryName.includes(needle) || needle.includes(countryName)) return 0.7;
+  if (hotelPlaceMatches({ city, country, destination: city }, place)) {
+    const needle = foldPlaceName(place);
+    const cityName = city ? foldPlaceName(city) : "";
+    if (cityName && cityName === needle) return 1;
+    return 0.9;
+  }
   return 0.5;
+}
+
+function foldPlaceName(value: string): string {
+  return normalizeHotelPlace(value).toLowerCase();
 }
 
 function guideMeta(
@@ -486,26 +492,6 @@ function enrichEntityFromRows(
   };
 }
 
-async function enrichEntity(
-  entity: KbEntity,
-  cityName: string | null,
-  countryName: string | null,
-  score: number,
-): Promise<KbHotelSuggestHit> {
-  const [details, consortia] = await Promise.all([
-    findKbHotelDetails(entity.id),
-    listKbHotelConsortia(entity.id),
-  ]);
-  return enrichEntityFromRows(
-    entity,
-    cityName,
-    countryName,
-    score,
-    details,
-    consortia,
-  );
-}
-
 async function enrichEntities(
   rows: Array<{
     entity: KbEntity;
@@ -533,7 +519,7 @@ async function enrichEntities(
 }
 
 async function findCitiesByName(place: string): Promise<CityRow[]> {
-  const trimmed = place.trim();
+  const trimmed = normalizeHotelPlace(place);
   if (trimmed.length < 2) return [];
 
   const supabase = getServiceClient();
@@ -596,6 +582,9 @@ async function hotelsForCityIds(
     }> = [];
     for (const row of rows) {
       if (seen.has(row.id)) continue;
+      if (isAdvisorSmokeHotel({ name: row.name, externalKey: row.external_key })) {
+        continue;
+      }
       seen.add(row.id);
       pending.push({
         entity: row,
@@ -732,6 +721,36 @@ export async function listKbHotelSuggestByPropertyIds(
 /**
  * Fuzzy Atlas hotel name lookup (fallback when Rate Layer has no match).
  */
+function nameSimilarity(left: string, right: string): number {
+  const a = norm(left);
+  const b = norm(right);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) return 0.85;
+  const grams = (value: string): Set<string> => {
+    const padded = `  ${value} `;
+    const out = new Set<string>();
+    for (let i = 0; i < padded.length - 2; i += 1) {
+      out.add(padded.slice(i, i + 3));
+    }
+    return out;
+  };
+  const leftGrams = grams(a);
+  const rightGrams = grams(b);
+  let overlap = 0;
+  for (const gram of leftGrams) {
+    if (rightGrams.has(gram)) overlap += 1;
+  }
+  return (2 * overlap) / (leftGrams.size + rightGrams.size);
+}
+
+function distinctiveNameTokens(query: string): string[] {
+  const stop = new Set(["the", "hotel", "and", "at", "of"]);
+  return norm(query)
+    .split(" ")
+    .filter((part) => part.length >= 4 && !stop.has(part));
+}
+
 export async function searchKbHotelsByName(input: {
   query: string;
   place?: string | null;
@@ -742,21 +761,73 @@ export async function searchKbHotelsByName(input: {
   const limit = Math.min(Math.max(input.limit ?? 5, 1), 10);
   if (query.length < 2) return [];
 
-  const rows = await listActiveKbEntities({
-    q: query,
-    entity_type: "hotel",
-    include_placeholders: false,
-    include_not_yet_contracted: true,
-    limit: Math.min(limit * 4, 24),
-  });
+  const place = normalizeHotelPlace(input.place) || null;
+  const loadRows = (q: string) =>
+    listActiveKbEntities({
+      q,
+      entity_type: "hotel",
+      include_placeholders: false,
+      include_not_yet_contracted: true,
+      limit: Math.min(limit * 4, 24),
+    });
 
-  const place = input.place?.trim() || null;
-  const hits: KbHotelSuggestHit[] = [];
+  const seen = new Set<string>();
+  const rows: KbEntity[] = [];
+  const pushRows = (next: KbEntity[]) => {
+    for (const row of next) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push(row);
+    }
+  };
+
+  pushRows(await loadRows(query));
+  for (const token of distinctiveNameTokens(query)) {
+    if (token !== norm(query)) pushRows(await loadRows(token));
+    if (token.length >= 5) {
+      const prefix = token.slice(0, 4);
+      if (prefix !== token) pushRows(await loadRows(prefix));
+    }
+  }
+  const cities = place ? await findCitiesByName(place) : [];
+  for (const city of cities) {
+    pushRows(
+      await listActiveKbEntities({
+        city_id: city.id,
+        entity_type: "hotel",
+        include_placeholders: false,
+        include_not_yet_contracted: true,
+        limit: 60,
+      }),
+    );
+  }
+
+  const cityById = new Map<string, { cityName: string | null; countryName: string | null }>();
+  for (const city of cities) {
+    cityById.set(city.id, {
+      cityName: city.name,
+      countryName: city.kb_countries?.name ?? null,
+    });
+  }
+
+  const pending: Array<{
+    entity: KbEntity;
+    cityName: string | null;
+    countryName: string | null;
+    score: number;
+  }> = [];
 
   for (const row of rows) {
+    if (isAdvisorSmokeHotel({ name: row.name, externalKey: row.external_key })) {
+      continue;
+    }
     let cityName: string | null = null;
     let countryName: string | null = null;
-    if (row.city_id || row.country_id) {
+    const known = row.city_id ? cityById.get(row.city_id) : null;
+    if (known) {
+      cityName = known.cityName;
+      countryName = known.countryName;
+    } else if (row.city_id || row.country_id) {
       const supabase = getServiceClient();
       const { data, error } = await runSupabaseQuery(() =>
         supabase
@@ -774,24 +845,23 @@ export async function searchKbHotelsByName(input: {
       countryName = one(embed?.kb_countries)?.name ?? null;
     }
 
-    if (place) {
-      const needle = norm(place);
-      const hay = `${cityName ?? ""} ${countryName ?? ""}`.toLowerCase();
-      if (
-        !hay.includes(needle) &&
-        needle !== norm(cityName ?? "") &&
-        needle !== norm(countryName ?? "")
-      ) {
-        continue;
-      }
+    if (
+      place &&
+      !hotelPlaceMatches(
+        { city: cityName, country: countryName, destination: cityName },
+        place,
+      )
+    ) {
+      continue;
     }
 
-    const nameHit =
-      norm(row.name).includes(norm(query)) || norm(query).includes(norm(row.name));
-    hits.push(
-      await enrichEntity(row, cityName, countryName, nameHit ? 0.85 : 0.55),
-    );
+    const score = nameSimilarity(row.name, query);
+    if (score < 0.35) continue;
+    pending.push({ entity: row, cityName, countryName, score });
   }
 
-  return softHits(hits, input.party).slice(0, limit);
+  const hits = await enrichEntities(pending);
+  return hits
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .slice(0, limit);
 }

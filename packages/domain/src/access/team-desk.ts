@@ -17,11 +17,18 @@ import {
   listClientRelationships,
   listClients,
   listJourneys,
+  findActiveKbCityById,
+  findActiveKbCountryById,
   findActiveKbEntityById,
   findActivePropertyById,
+  hotelPlaceKey,
+  hotelPlaceMatches,
+  isAdvisorSmokeHotel,
   listActiveSabreCodesForPropertyIds,
+  normalizeHotelPlace,
   searchActivePropertiesByName,
   searchClients,
+  searchKbHotelsByName,
   searchPropertiesRanked,
   type Booking,
   type JourneyCard,
@@ -38,11 +45,13 @@ import {
   type PlaceNoteTopic,
 } from "@pureluxe/shared";
 import {
+  loadHotelGetContentByEntityId,
   loadHotelGetStartingPrice,
   loadHotelGetStoredContent,
   loadSabreHotelContent,
   mergeHotelGetLines,
 } from "./hotel-get-detail";
+import { findNamedOpenHotel } from "../rate-helpers/find-named-open-hotel";
 
 import { requireActiveClient } from "../clients/require-active-client";
 import {
@@ -732,6 +741,8 @@ type HotelGetMatch = {
   destination?: string | null;
   score?: number;
   aliases?: string[];
+  atlasOnly?: boolean;
+  entityId?: string | null;
 };
 
 function foldHotelGetName(value: string): string {
@@ -754,12 +765,16 @@ function placeMatchesHotelGet(
   hit: HotelGetMatch,
   destination: string | null,
 ): boolean {
-  if (!destination) return true;
-  const needle = destination.trim().toLowerCase();
-  if (!needle) return true;
-  return [hit.city, hit.country, hit.destination].some(
-    (value) => (value ?? "").trim().toLowerCase() === needle,
+  return hotelPlaceMatches(hit, destination);
+}
+
+function hotelGetCitiesDiffer(hits: HotelGetMatch[]): boolean {
+  const cities = new Set(
+    hits
+      .map((hit) => hotelPlaceKey(hit.city ?? hit.destination))
+      .filter(Boolean),
   );
+  return cities.size > 1;
 }
 
 /** Keep one clear hotel. Several close names become did-you-mean. */
@@ -787,15 +802,17 @@ function pickHotelGetMatches(
   if (clearWinner) return { hits: [top], didYouMean: [] };
 
   const close = ranked.filter(
-    (hit) => (hit.score ?? HOTEL_GET_UNSURE_SCORE) >= HOTEL_GET_UNSURE_SCORE,
+    (hit) => (hit.score ?? 0) >= HOTEL_GET_UNSURE_SCORE,
   );
-  if (close.length === 1 && (close[0]?.score ?? 0) > 0) {
+  if (close.length === 1 && (close[0]?.score ?? 0) >= HOTEL_GET_UNSURE_SCORE) {
     return { hits: close, didYouMean: [] };
   }
   if (close.length > 1) {
     return { hits: [], didYouMean: close.map((hit) => hit.name) };
   }
-  if (hits.length === 1) return { hits, didYouMean: [] };
+  if (hits.length === 1 && exactHotelGetHit(query, hits[0]!)) {
+    return { hits, didYouMean: [] };
+  }
   return { hits: [], didYouMean: hits.map((hit) => hit.name) };
 }
 
@@ -829,6 +846,9 @@ async function resolveHotelGetById(input: {
     }
     const property = await findActivePropertyById(propertyId);
     if (!property) return null;
+    if (isAdvisorSmokeHotel({ name: property.name, externalKey: property.external_key })) {
+      return null;
+    }
     return {
       id: property.id,
       name: property.name,
@@ -842,15 +862,236 @@ async function resolveHotelGetById(input: {
     return null;
   }
   const entity = await findActiveKbEntityById(entityId);
-  if (!entity || entity.entity_type !== "hotel" || !entity.property_id) return null;
+  if (!entity || entity.entity_type !== "hotel") return null;
+  if (isAdvisorSmokeHotel({ name: entity.name, externalKey: entity.external_key })) {
+    return null;
+  }
+  if (!entity.property_id) {
+    const city = entity.city_id ? await findActiveKbCityById(entity.city_id) : null;
+    const country = entity.country_id
+      ? await findActiveKbCountryById(entity.country_id)
+      : null;
+    return {
+      id: entity.id,
+      name: entity.name,
+      city: city?.name ?? null,
+      country: country?.name ?? null,
+      destination: city?.name ?? null,
+      atlasOnly: true,
+      entityId: entity.id,
+    };
+  }
   const property = await findActivePropertyById(entity.property_id);
   if (!property) return null;
+  if (isAdvisorSmokeHotel({ name: property.name, externalKey: property.external_key })) {
+    return null;
+  }
   return {
     id: property.id,
     name: property.name,
     city: property.city,
     country: property.country,
     destination: property.destination,
+    entityId: entity.id,
+  };
+}
+
+async function loadAtlasOnlyHotelGet(
+  hit: HotelGetMatch,
+  input: {
+    checkIn?: string;
+    checkOut?: string;
+    full?: boolean;
+  },
+): Promise<TeamHotelFactsResult> {
+  const stored = await loadHotelGetContentByEntityId(hit.entityId ?? hit.id);
+  const hotel = {
+    name: hit.name,
+    city: hit.city,
+    country: hit.country,
+    property_id: null,
+    entity_id: stored.entity_id ?? hit.entityId ?? hit.id,
+    contracted: false,
+    facts: null as string | null,
+  };
+  if (!input.full) {
+    return { hotels: [hotel], did_you_mean: [], note: hotelMessages.note.hotelGetAtlasOnly };
+  }
+  return {
+    hotels: [
+      {
+        ...hotel,
+        check_in_time: stored.checkIn,
+        check_out_time: stored.checkOut,
+        payment: [],
+        cancellation: [],
+        offers: [],
+        required_charges: [],
+        stay_rules: stored.stayRules,
+        transfers: [],
+        markets: [],
+        benefits: [],
+        extras: [],
+        contract_terms: [],
+        blackouts: [],
+        address: stored.address,
+        phone: stored.phone,
+        area: stored.area,
+        brand: stored.brand,
+        about: stored.about,
+        amenities: stored.amenities,
+        dining_notes: stored.dining_notes,
+        wellness_notes: stored.wellness_notes,
+        rating: null,
+        starting_price: null,
+        starting_currency: null,
+        starting_price_note: null,
+      },
+    ],
+    did_you_mean: [],
+    note: hotelMessages.note.hotelGetAtlasOnly,
+  };
+}
+
+async function atlasHotelGetFallback(
+  name: string,
+  destination: string | null,
+  input: { checkIn?: string; checkOut?: string; full?: boolean },
+): Promise<TeamHotelFactsResult | null> {
+  const hits = await searchKbHotelsByName({
+    query: name,
+    place: destination,
+    limit: 5,
+  });
+  if (hits.length === 0) return null;
+  if (!destination && hotelGetCitiesDiffer(hits)) {
+    return {
+      hotels: [],
+      did_you_mean: hits.map((hit) =>
+        hit.city ? `${hit.name} (${hit.city})` : hit.name,
+      ),
+      note: hotelMessages.note.hotelGetNeedCity,
+    };
+  }
+  const top = hits[0]!;
+  const second = hits[1];
+  const clear =
+    top.score >= HOTEL_GET_LINKED_SCORE &&
+    (!second || top.score - second.score >= HOTEL_GET_SCORE_GAP || top.score >= 0.95);
+  if (!clear) {
+    return {
+      hotels: [],
+      did_you_mean: hits.map((hit) =>
+        hit.city ? `${hit.name} (${hit.city})` : hit.name,
+      ),
+      note: hotelMessages.note.hotelGetDidYouMean,
+    };
+  }
+  if (top.property_id) {
+    return loadTeamHotelFacts({
+      propertyId: top.property_id,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      full: input.full,
+    });
+  }
+  return loadAtlasOnlyHotelGet(
+    {
+      id: top.id,
+      name: top.name,
+      city: top.city,
+      country: top.country,
+      atlasOnly: true,
+      entityId: top.id,
+    },
+    input,
+  );
+}
+
+async function liveHotelGetFallback(
+  name: string,
+  destination: string | null,
+  input: { checkIn?: string; checkOut?: string; full?: boolean },
+): Promise<TeamHotelFactsResult | null> {
+  if (!destination) return null;
+  const live = await findNamedOpenHotel({
+    name,
+    destination,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+  });
+  if (!live) return null;
+  if (live.did_you_mean.length > 0) {
+    return {
+      hotels: [],
+      did_you_mean: live.did_you_mean,
+      note: hotelMessages.note.hotelGetDidYouMean,
+    };
+  }
+  const hotel = live.hotels[0];
+  if (!hotel) {
+    return live.note
+      ? { hotels: [], did_you_mean: [], note: live.note }
+      : null;
+  }
+  if (hotel.property_id) {
+    return loadTeamHotelFacts({
+      propertyId: hotel.property_id,
+      destination,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      full: input.full,
+    });
+  }
+  const content = hotel.sabre_hotel_code
+    ? await loadSabreHotelContent({
+        hotelCode: hotel.sabre_hotel_code,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+      })
+    : null;
+  return {
+    hotels: [
+      {
+        name: hotel.name,
+        city: hotel.city,
+        country: hotel.country,
+        property_id: hotel.property_id,
+        contracted: false,
+        facts: null,
+        ...(input.full
+          ? {
+              check_in_time: content?.checkIn ?? null,
+              check_out_time: content?.checkOut ?? null,
+              payment: content?.payment ?? [],
+              cancellation: content?.cancellation ?? [],
+              offers: [],
+              required_charges: [],
+              stay_rules: [],
+              transfers: [],
+              markets: [],
+              benefits: [],
+              extras: [],
+              contract_terms: [],
+              blackouts: [],
+              address: content?.address ?? null,
+              phone: content?.phone ?? null,
+              area: hotel.area,
+              brand: content?.brand ?? hotel.partner,
+              about: hotel.why,
+              amenities: content?.amenities ?? [],
+              dining_notes: null,
+              wellness_notes: null,
+              rating: content?.rating ?? hotel.sabre_rating ?? null,
+              starting_price: null,
+              starting_currency: null,
+              starting_price_note: null,
+            }
+          : {}),
+      },
+    ],
+    did_you_mean: [],
+    note: hotelMessages.note.hotelGetLiveSuggestion,
   };
 }
 
@@ -866,6 +1107,7 @@ async function loadTeamHotelFacts(input: {
   const propertyId = input.propertyId?.trim() || null;
   const entityId = input.entityId?.trim() || null;
   const name = input.name?.trim() || "";
+  const destination = normalizeHotelPlace(input.destination) || null;
   let pickedHits: HotelGetMatch[] = [];
 
   if (propertyId || entityId) {
@@ -877,6 +1119,23 @@ async function loadTeamHotelFacts(input: {
         note: hotelMessages.note.hotelGetIdNotFound,
       };
     }
+    const hotelHasPlace = Boolean(
+      hotelPlaceKey(byId.city) ||
+        hotelPlaceKey(byId.destination) ||
+        (byId.country ?? "").trim(),
+    );
+    if (destination && hotelHasPlace && !placeMatchesHotelGet(byId, destination)) {
+      return {
+        hotels: [],
+        did_you_mean: [
+          byId.city ? `${byId.name} (${byId.city})` : byId.name,
+        ],
+        note: hotelMessages.note.hotelGetIdWrongCity,
+      };
+    }
+    if (byId.atlasOnly) {
+      return loadAtlasOnlyHotelGet(byId, input);
+    }
     pickedHits = [byId];
   } else {
     if (name.length < 2) {
@@ -887,7 +1146,6 @@ async function loadTeamHotelFacts(input: {
       };
     }
     const matchLimit = input.full ? 10 : HOTEL_MATCHES;
-    const destination = input.destination?.trim() || null;
     let ranked: HotelGetMatch[] = [];
     try {
       const hits = await searchPropertiesRanked({
@@ -895,15 +1153,18 @@ async function loadTeamHotelFacts(input: {
         destination,
         limit: matchLimit,
       });
-      ranked = hits.map((hit) => ({
-        id: hit.id,
-        name: hit.name,
-        city: hit.city,
-        country: hit.country,
-        destination: hit.destination,
-        score: hit.score,
-        aliases: hit.aliases,
-      }));
+      ranked = hits
+        .filter((hit) => !isAdvisorSmokeHotel({ name: hit.name }))
+        .filter((hit) => placeMatchesHotelGet(hit, destination))
+        .map((hit) => ({
+          id: hit.id,
+          name: hit.name,
+          city: hit.city,
+          country: hit.country,
+          destination: hit.destination,
+          score: hit.score,
+          aliases: hit.aliases,
+        }));
     } catch {
       const fallback = await searchActivePropertiesByName(name, matchLimit);
       ranked = fallback
@@ -917,15 +1178,35 @@ async function loadTeamHotelFacts(input: {
         .filter((hit) => placeMatchesHotelGet(hit, destination));
     }
 
-    const picked = pickHotelGetMatches(name, ranked);
-    if (picked.hits.length === 0) {
+    if (!destination && hotelGetCitiesDiffer(ranked)) {
       return {
         hotels: [],
-        did_you_mean: picked.didYouMean,
-        note:
-          picked.didYouMean.length > 0
-            ? hotelMessages.note.hotelGetDidYouMean
-            : hotelMessages.note.hotelGetNotFound,
+        did_you_mean: ranked.map((hit) =>
+          hit.city ? `${hit.name} (${hit.city})` : hit.name,
+        ),
+        note: hotelMessages.note.hotelGetNeedCity,
+      };
+    }
+
+    const picked = pickHotelGetMatches(name, ranked);
+    if (picked.hits.length === 0) {
+      if (picked.didYouMean.length > 0) {
+        return {
+          hotels: [],
+          did_you_mean: picked.didYouMean,
+          note: hotelMessages.note.hotelGetDidYouMean,
+        };
+      }
+      const atlas = await atlasHotelGetFallback(name, destination, input);
+      if (atlas) return atlas;
+      const live = await liveHotelGetFallback(name, destination, input);
+      if (live) return live;
+      return {
+        hotels: [],
+        did_you_mean: [],
+        note: destination
+          ? hotelMessages.note.hotelGetNotFound
+          : hotelMessages.note.hotelGetNeedCity,
       };
     }
     pickedHits = picked.hits;
@@ -1051,7 +1332,7 @@ export async function getTeamHotelFacts(input: {
 }): Promise<TeamHotelFactsResult> {
   return readStampedCache({
     key: [
-      "hotel-get-v6",
+      "hotel-get-v9",
       input.name?.trim().toLowerCase() ?? "",
       input.propertyId?.trim().toLowerCase() ?? "",
       input.entityId?.trim().toLowerCase() ?? "",
@@ -1098,7 +1379,7 @@ export async function getTeamPlaceNotes(
 ): Promise<TeamPlaceNotes> {
   return readStampedCache({
     key: [
-      "place-notes-v8",
+      "place-notes-v9",
       input.topic,
       input.cityHint?.trim().toLowerCase() ?? "",
       input.destination?.trim().toLowerCase() ?? "",

@@ -1,7 +1,9 @@
 import type { ToolCallRef, TripAgentHandlers, TripChange } from "@pureluxe/ai";
-import { AppError } from "@pureluxe/shared";
+import { AppError, hotelMessages } from "@pureluxe/shared";
 
 import {
+  hotelPlaceKey,
+  hotelPlaceMatches,
   acceptAndSelectQuoteFinal,
   addQuoteLines,
   addQuoteOptions,
@@ -70,6 +72,58 @@ function tripCityHint(detail: TripDetail | null): string | null {
   return cities[0] ?? null;
 }
 
+function tripStayCity(detail: TripDetail | null): string | null {
+  if (!detail) return null;
+  const stays =
+    detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+  const cities = [
+    ...new Set(
+      stays
+        .map((stay) => hotelPlaceKey(stay.city))
+        .filter((city) => city.length > 0),
+    ),
+  ];
+  if (cities.length !== 1) return null;
+  return stays.find((stay) => hotelPlaceKey(stay.city) === cities[0])?.city?.trim() || cities[0]!;
+}
+
+function tripStayCount(detail: TripDetail | null): number {
+  if (!detail) return 0;
+  const stays =
+    detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+  const cities = new Set(
+    stays.map((stay) => hotelPlaceKey(stay.city)).filter((city) => city.length > 0),
+  );
+  return cities.size;
+}
+
+async function tripChildAges(detail: TripDetail | null): Promise<number[] | undefined> {
+  if (!detail) return undefined;
+  const facts = await loadChildAgeFacts(detail);
+  const ages = detail.travellers
+    .filter((row) => row.party_role === "child" || row.party_role === "infant")
+    .map((row) => facts[row.client_id]?.age_on_arrival)
+    .filter((age): age is number => typeof age === "number" && Number.isFinite(age));
+  return ages.length > 0 ? ages : undefined;
+}
+
+function tripStayRooms(
+  detail: TripDetail | null,
+  destination: string | null,
+): number | undefined {
+  if (!detail) return undefined;
+  const stays =
+    detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+  const needle = destination?.trim() || null;
+  const matched = needle
+    ? stays.find((stay) => hotelPlaceMatches({ city: stay.city, destination: stay.city }, needle))
+    : stays.length === 1
+      ? stays[0]
+      : null;
+  const rooms = matched?.rooms;
+  return rooms != null && Number.isInteger(rooms) && rooms >= 1 ? rooms : undefined;
+}
+
 function isIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
@@ -85,13 +139,9 @@ function stayDatesForPlace(
   if (!detail) return null;
   const stays =
     detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
-  const needle = place?.trim().toLowerCase() || null;
+  const needle = place?.trim() || null;
   const matched = needle
-    ? stays.find((stay) => {
-        const city = stay.city?.trim().toLowerCase() ?? "";
-        if (!city) return false;
-        return city === needle || city.includes(needle) || needle.includes(city);
-      })
+    ? stays.find((stay) => hotelPlaceMatches({ city: stay.city, destination: stay.city }, needle))
     : null;
   const pick =
     matched ??
@@ -233,12 +283,28 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
     async findHotels(input) {
       const detail = await loadTripDetailForTools();
       const party = partyFromDetail(detail);
-      const stayDates = stayDatesForPlace(detail, input.destination ?? null);
+      const destination =
+        input.destination?.trim() || tripStayCity(detail) || null;
+      if (!destination && !input.name?.trim() && tripStayCount(detail) > 1) {
+        return {
+          hotels: [],
+          experiences: [],
+          did_you_mean: [],
+          also_matched: [],
+          from_price_unconfirmed: [],
+          note: hotelMessages.note.hotelFindNeedCity,
+        };
+      }
+      const stayDates = stayDatesForPlace(detail, destination);
+      const childAges = input.childAges ?? (await tripChildAges(detail));
       return findHotelsWithClientFit(
         {
           ...input,
-          adults: party.adults,
-          children: party.children,
+          destination: destination ?? undefined,
+          adults: input.adults ?? party.adults,
+          children: input.children ?? party.children,
+          childAges,
+          rooms: input.rooms ?? tripStayRooms(detail, destination),
           checkIn: input.checkIn ?? stayDates?.checkIn ?? null,
           checkOut: input.checkOut ?? stayDates?.checkOut ?? null,
           clientId: input.clientId,
@@ -256,13 +322,15 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
 
     async getHotel(input) {
       const detail = await loadTripDetailForTools();
-      const stayDates = stayDatesForPlace(detail, null);
+      const destination =
+        input.destination?.trim() || tripStayCity(detail) || undefined;
+      const stayDates = stayDatesForPlace(detail, destination ?? null);
       return getHotelWithClientFit(
         {
           name: input.name,
           propertyId: input.propertyId,
           entityId: input.entityId,
-          destination: input.destination,
+          destination,
           checkIn: input.checkIn ?? stayDates?.checkIn,
           checkOut: input.checkOut ?? stayDates?.checkOut,
           clientId: input.clientId,

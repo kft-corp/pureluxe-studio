@@ -115,6 +115,9 @@ export function resolveHotelFindFromPriceBasis(
   const children = statedChildren ?? DEFAULT_CHILDREN;
   const ages = validAges(input.childAges).slice(0, children);
   const childAgesMissing = children > 0 && ages.length < children;
+  const statedRooms = positiveCount(input.rooms);
+  const rooms =
+    statedRooms != null && statedRooms >= 1 ? Math.min(statedRooms, 7) : DEFAULT_ROOMS;
 
   return {
     check_in: dates.checkIn,
@@ -123,7 +126,7 @@ export function resolveHotelFindFromPriceBasis(
     adults,
     children,
     child_ages: ages,
-    rooms: DEFAULT_ROOMS,
+    rooms,
     dates_defaulted: datesDefaulted,
     party_defaulted: partyDefaulted,
     child_ages_missing: childAgesMissing,

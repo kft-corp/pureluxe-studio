@@ -113,7 +113,7 @@ function coercedMcpLimit() {
       return Number(value);
     }
     return value;
-  }, z.number().int().min(1).max(10).optional().describe("How many hotels to return. Default 10, max 10."));
+  }, z.number().int().min(1).max(10).optional().describe("How many hotels to return. Default 5, max 10."));
 }
 
 /**

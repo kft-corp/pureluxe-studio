@@ -27,7 +27,15 @@ export const TEAM_MCP_RESULT_SCHEMA = z
 
 const clientFitItemSchema = z
   .object({
-    kind: z.enum(["prefer", "avoid", "require", "diet", "mobility", "occupancy"]),
+    kind: z.enum([
+      "prefer",
+      "avoid",
+      "require",
+      "diet",
+      "mobility",
+      "occupancy",
+      "medication",
+    ]),
     label: z.string(),
   })
   .strict();

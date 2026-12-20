@@ -88,7 +88,8 @@ export async function findHotelsWithClientFit(
     ...input,
     adults,
     children,
-    childAges: ages.ages.length > 0 ? ages.ages : undefined,
+    childAges: ages.ages.length > 0 ? ages.ages : input.childAges,
+    rooms: input.rooms,
     ask: input.ask ?? ask,
     prefHints:
       input.prefHints ?? (prefHints.length > 0 ? prefHints : undefined),

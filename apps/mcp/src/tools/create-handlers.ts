@@ -63,6 +63,8 @@ import {
   type TeamClientBrief,
   type TripChangeContext,
   type TripDetail,
+  hotelPlaceKey,
+  hotelPlaceMatches,
 } from "@pureluxe/domain";
 import { AppError, hotelMessages, mcpMessages, mcpRateSourceLabel, placeMessages, type PlaceNoteTopic } from "@pureluxe/shared";
 
@@ -115,6 +117,17 @@ function partyFromDetail(detail: TripDetail | null) {
   };
 }
 
+/** Child ages for hotel_find from-prices. Does not change party counts. */
+async function tripChildAges(detail: TripDetail | null): Promise<number[] | undefined> {
+  if (!detail) return undefined;
+  const facts = await loadChildAgeFacts(detail);
+  const ages = detail.travellers
+    .filter((row) => row.party_role === "child" || row.party_role === "infant")
+    .map((row) => facts[row.client_id]?.age_on_arrival)
+    .filter((age): age is number => typeof age === "number" && Number.isFinite(age));
+  return ages.length > 0 ? ages : undefined;
+}
+
 function tripCityHint(detail: TripDetail | null): string | null {
   if (!detail) return null;
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
@@ -129,13 +142,9 @@ function stayDatesForPlace(
   if (!detail) return null;
   const stays =
     detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
-  const needle = place?.trim().toLowerCase() || null;
+  const needle = place?.trim() || null;
   const matched = needle
-    ? stays.find((stay) => {
-        const city = stay.city?.trim().toLowerCase() ?? "";
-        if (!city) return false;
-        return city === needle || city.includes(needle) || needle.includes(city);
-      })
+    ? stays.find((stay) => hotelPlaceMatches({ city: stay.city, destination: stay.city }, needle))
     : null;
   const pick =
     matched ??
@@ -169,11 +178,39 @@ function tripStayCity(detail: TripDetail | null): string | null {
   const cities = [
     ...new Set(
       stays
-        .map((stay) => stay.city?.trim() ?? "")
+        .map((stay) => hotelPlaceKey(stay.city))
         .filter((city) => city.length > 0),
     ),
   ];
-  return cities.length === 1 ? cities[0]! : null;
+  if (cities.length !== 1) return null;
+  return stays.find((stay) => hotelPlaceKey(stay.city) === cities[0])?.city?.trim() || cities[0]!;
+}
+
+function tripStayCount(detail: TripDetail | null): number {
+  if (!detail) return 0;
+  const stays =
+    detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+  const cities = new Set(
+    stays.map((stay) => hotelPlaceKey(stay.city)).filter((city) => city.length > 0),
+  );
+  return cities.size;
+}
+
+function tripStayRooms(
+  detail: TripDetail | null,
+  destination: string | null,
+): number | undefined {
+  if (!detail) return undefined;
+  const stays =
+    detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+  const needle = destination?.trim() || null;
+  const matched = needle
+    ? stays.find((stay) => hotelPlaceMatches({ city: stay.city, destination: stay.city }, needle))
+    : stays.length === 1
+      ? stays[0]
+      : null;
+  const rooms = matched?.rooms;
+  return rooms != null && Number.isInteger(rooms) && rooms >= 1 ? rooms : undefined;
 }
 
 async function withQuotePdfPreview(
@@ -354,33 +391,54 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
 
     async findHotels(input) {
       const detail = await loadDetail();
-      const stayDates = stayDatesForPlace(detail, input.destination ?? null);
+      const namedHotel = Boolean(input.name);
+      const destination =
+        input.destination?.trim() || tripStayCity(detail) || null;
+      const stayDates = stayDatesForPlace(detail, destination);
       const brief = await leadBrief(detail, input.clientId, {
         checkIn: input.checkIn ?? stayDates?.checkIn,
         checkOut: input.checkOut ?? stayDates?.checkOut,
       });
+      const tripAges = await tripChildAges(detail);
       const party = resolvePlanningParty({
-        stated: { adults: input.adults, children: input.children },
-        tripParty: partyFromDetail(detail),
+        stated: {
+          adults: input.adults,
+          children: input.children,
+          ages: input.childAges,
+        },
+        tripParty: { ...partyFromDetail(detail), ages: tripAges },
         brief,
       });
       const prefHints = prefHintsFromClientBrief(brief);
       const slice = clientFitSlice(brief, party);
+      if (!destination && !namedHotel && tripStayCount(detail) > 1) {
+        return {
+          hotels: [],
+          experiences: [],
+          did_you_mean: [],
+          also_matched: [],
+          from_price_unconfirmed: [],
+          note: hotelMessages.note.hotelFindNeedCity,
+          ...slice,
+        };
+      }
       const advisorNamedHotel = Boolean(input.name || input.similarTo || input.priceBandLike);
       const defaultTier =
         !input.tier && !advisorNamedHotel && input.skipOpenGds !== true
           ? hotelTierFromClientTier(brief?.tier.slug)
           : null;
       const ask =
-        [input.ask, input.destination, input.name, input.similarTo, input.priceBandLike]
+        [input.ask, destination, input.name, input.similarTo, input.priceBandLike]
           .filter(Boolean)
           .join(" ") || undefined;
       const search = {
         ...input,
-        limit: input.limit ?? 10,
+        destination,
+        limit: input.limit ?? 5,
         adults: party.adults,
         children: party.children,
-        childAges: party.ages,
+        childAges: input.childAges ?? party.ages,
+        rooms: input.rooms ?? tripStayRooms(detail, destination),
         ask: input.ask ?? ask,
         prefHints: input.prefHints ?? (prefHints.length > 0 ? prefHints : undefined),
         checkIn: input.checkIn ?? stayDates?.checkIn ?? null,

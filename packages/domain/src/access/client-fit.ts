@@ -1,5 +1,7 @@
 import type { HotelPriceTier, KbHotelGuideScoreFactors } from "@pureluxe/db";
 
+import { hotelMessages } from "@pureluxe/shared";
+
 import {
   isHotelFitPreference,
   meaningfulMobilityNotes,
@@ -17,7 +19,8 @@ export type ClientFitKind =
   | "require"
   | "diet"
   | "mobility"
-  | "occupancy";
+  | "occupancy"
+  | "medication";
 
 export type ClientFitStatus = "fits" | "watch" | "unconfirmed" | "none";
 
@@ -415,6 +418,8 @@ export function clientFitForHotel(
     hotel.partner,
     hotel.dining_notes,
     hotel.wellness_notes,
+    hotel.why,
+    hotel.choose_if,
     hotel.facts,
     ...(hotel.style_tags ?? []),
     ...(hotel.amenities ?? []),
@@ -427,7 +432,30 @@ export function clientFitForHotel(
   ]
     .filter(Boolean)
     .join(" ");
-  return confirmFitFromHotelMatrix(buildClientFit(text, context.hints), hotel);
+  return withMedicationWatch(
+    confirmFitFromHotelMatrix(buildClientFit(text, context.hints), hotel),
+    brief,
+  );
+}
+
+function medicationWatchLabel(brief: TeamClientBrief | null): string | null {
+  const notes = brief?.health?.medication_notes?.trim() ?? "";
+  return notes ? hotelMessages.note.medicationStayWatch : null;
+}
+
+/** Stay watch only. Never copies the medication text onto the hotel row. */
+function withMedicationWatch(
+  fit: ClientFitResult,
+  brief: TeamClientBrief | null,
+): ClientFitResult {
+  const label = medicationWatchLabel(brief);
+  if (!label) return fit;
+  if (fit.watch.some((item) => item.kind === "medication")) return fit;
+  const next = {
+    ...fit,
+    watch: [...fit.watch, { kind: "medication" as const, label }],
+  };
+  return { ...next, status: fitStatus(next) };
 }
 
 function factorAtLeast(
@@ -558,7 +586,7 @@ export function clientFitForPlace(
     options?.includeDiet === false
       ? context.hints.filter((hint) => hint.sentiment !== "diet")
       : context.hints;
-  return buildClientFit(text?.trim() || "", hints);
+  return withMedicationWatch(buildClientFit(text?.trim() || "", hints), brief);
 }
 
 export function clientFitForExperience(

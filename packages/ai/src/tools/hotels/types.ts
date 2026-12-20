@@ -211,6 +211,8 @@ export type HotelToolHandlers = {
     checkIn?: string | null;
     /** Stay check-out. Used for stay budget and live from-price. */
     checkOut?: string | null;
+    /** Rooms on this stay. Live from-price uses this count. Default 1. */
+    rooms?: number;
     /** Research mode: plan for this client without a trip. */
     clientId?: string;
   }) => Promise<HotelFindResult>;

@@ -76,6 +76,11 @@ export * from "./rate-helpers/room-match";
 export * from "./rate-helpers/price-math";
 export * from "./rate-helpers/resolve-open-hotel-for-rates";
 export * from "./rate-helpers/open-gds-fill";
+export {
+  hotelPlaceKey,
+  hotelPlaceMatches,
+  normalizeHotelPlace,
+} from "@pureluxe/db";
 export * from "./rate-helpers/find-hotels";
 export * from "./rate-helpers/hotel-find-dedupe";
 export * from "./rate-helpers/find-named-open-hotel";

@@ -183,6 +183,23 @@ export const hotelMessages = {
     hotelGetSmoking: (policy: string) => `Smoking: ${policy}.`,
     hotelGetIdRequirements: (text: string) => `ID: ${text}.`,
     hotelGetCouplePolicy: (text: string) => `Couple policy: ${text}.`,
+    hotelGetAtlasOnly:
+      "Stored Atlas notes are on file. This hotel is not linked for live pricing yet.",
+    hotelGetLiveSuggestion:
+      "This hotel came from a live suggestion. Stored contract rules are not on file.",
+    hotelGetNeedCity:
+      "Pass the city so the right hotel opens. Several cities can share this name.",
+    hotelGetIdWrongCity:
+      "That hotel is not in the city you passed. Pass the hotel city, or search by name.",
+    hotelFindNeedCity:
+      "This trip has more than one city. Pass the stay city for this hotel search.",
+    hotelFindNeedDestination:
+      "Add a destination, or name a hotel that has one, to suggest others.",
+    hotelFindNamedMiss: (name: string) => `No hotel matched "${name}".`,
+    hotelFindNamedMissInPlace: (name: string, place: string) =>
+      `No hotel matched "${name}" in ${place}.`,
+    medicationStayWatch:
+      "Medication on file — plan fridge, transfers, and pharmacy.",
   },
   error: {
     notFound: "That hotel could not be found.",

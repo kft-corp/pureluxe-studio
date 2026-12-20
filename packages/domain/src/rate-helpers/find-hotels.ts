@@ -12,6 +12,8 @@ import {
   listActiveContractPropertyIds,
   listPropertyPriceBands,
   listPropertySabreStatuses,
+  hotelPlaceKey,
+  normalizeHotelPlace,
   searchKbHotelsByName,
   searchPropertiesRanked,
   softChooseIfForParty,
@@ -105,7 +107,7 @@ function toFound(hit: PropertySearchHit): FoundHotel {
     shoppable: true,
     contracted: false,
     source: "rate_layer",
-    badge: "Contracted",
+    badge: "Open",
     ...emptyDecisionFields(),
     property_id: hit.id,
   };
@@ -127,7 +129,7 @@ function toFoundAtlas(
     shoppable: linked,
     contracted: false,
     source: "atlas",
-    badge: linked ? "Contracted" : "Preferred",
+    badge: linked ? "Open" : "Preferred",
     property_id: hit.property_id,
     sabre_hotel_code: null,
     area: hit.area,
@@ -321,7 +323,11 @@ async function applyShoppableFlags(hotels: FoundHotel[]): Promise<FoundHotel[]> 
       shoppable,
       contracted,
       sabre_hotel_code: sabreHotelCode,
-      badge: shoppable ? ("Contracted" as const) : ("Preferred" as const),
+      badge: contracted
+        ? ("Contracted" as const)
+        : shoppable
+          ? ("Open" as const)
+          : ("Preferred" as const),
       ...(sabreHotelCode
         ? { sabre_status: "mapped" as const }
         : sabreStatus
@@ -533,6 +539,14 @@ async function resolveNamedHotel(
     limit: 5,
   });
   if (hits.length === 0) return { hit: null, didYouMean: [] };
+  if (!destination?.trim() && namedCitiesDiffer(hits)) {
+    return {
+      hit: null,
+      didYouMean: hits.map((hit) =>
+        hit.city ? `${hit.name} (${hit.city})` : hit.name,
+      ),
+    };
+  }
 
   const top = hits[0]!;
   const second = hits[1];
@@ -564,6 +578,14 @@ async function resolveNamedAtlasHotel(
     limit: 5,
   });
   if (hits.length === 0) return { hit: null, didYouMean: [] };
+  if (!destination?.trim() && namedCitiesDiffer(hits)) {
+    return {
+      hit: null,
+      didYouMean: hits.map((hit) =>
+        hit.city ? `${hit.name} (${hit.city})` : hit.name,
+      ),
+    };
+  }
 
   const top = hits[0]!;
   const second = hits[1];
@@ -718,7 +740,7 @@ function utcToday(): string {
 
 function hotelFindCacheKey(input: FindHotelsInput): string {
   return [
-    "hotel-find-v14",
+    "hotel-find-v17",
     input.name?.trim().toLowerCase() ?? "",
     input.destination?.trim().toLowerCase() ?? "",
     input.tier ?? "",
@@ -742,6 +764,7 @@ function hotelFindCacheKey(input: FindHotelsInput): string {
     (input.prefHints ?? []).map((hint) => hint.trim().toLowerCase()).filter(Boolean).sort().join(","),
     input.checkIn?.trim() ?? "",
     input.checkOut?.trim() ?? "",
+    String(input.rooms ?? ""),
     utcToday(),
   ].join("|");
 }
@@ -829,9 +852,20 @@ async function hotelFindStamp(): Promise<string> {
   return `${catalog}|${discover}`;
 }
 
+function namedCitiesDiffer(
+  hits: Array<{ city?: string | null; destination?: string | null; country?: string | null }>,
+): boolean {
+  const cities = new Set(
+    hits
+      .map((hit) => hotelPlaceKey(hit.city ?? hit.destination))
+      .filter(Boolean),
+  );
+  return cities.size > 1;
+}
+
 async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult> {
   const limit = Math.min(Math.max(input.limit ?? DEFAULT_SUGGEST_LIMIT, 1), 10);
-  const destination = input.destination?.trim() || null;
+  const destination = normalizeHotelPlace(input.destination) || null;
   const name = input.name?.trim() || null;
   const similarTo = input.similarTo?.trim() || null;
   const priceBandLike = input.priceBandLike?.trim() || null;
@@ -995,8 +1029,8 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       did_you_mean: [],
       also_matched: [],
       note: destination
-        ? `No hotel matched "${name}" in ${destination}.`
-        : `No hotel matched "${name}".`,
+        ? hotelMessages.note.hotelFindNamedMissInPlace(name, destination)
+        : hotelMessages.note.hotelFindNamedMiss(name),
     };
   }
 
@@ -1025,7 +1059,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
           experiences: [],
           did_you_mean: [],
           also_matched: [],
-          note: `No hotel matched "${refName}".`,
+          note: hotelMessages.note.hotelFindNamedMiss(refName),
         };
       }
     }
@@ -1044,7 +1078,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
       experiences: [],
       did_you_mean: [],
       also_matched: [],
-      note: "Add a destination (or name a hotel that has one) to suggest others.",
+      note: hotelMessages.note.hotelFindNeedDestination,
     };
   }
 
