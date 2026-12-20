@@ -7,20 +7,24 @@ import {
   findAgentTool,
   redactSensitive,
   teamMcpTripIdMode,
-  toTeamMcpTripDetail,
+  toTeamMcpTripRead,
   toTeamTripFacts,
   type McpToolSpec,
 } from "@pureluxe/ai";
 import { loadMcpTeamMemberById, type ConnectorActor } from "@pureluxe/auth";
 import {
+  getTeamClientBrief,
   getTripDetail,
+  getTripPlanningStatus,
   getTripReadiness,
   listMyConnectorAccess,
   listOpenRateOffers,
   loadChildAgeFacts,
   pingTeamConnectorWithServices,
   readTeamConnectorMetrics,
+  type TeamClientBrief,
   type TripDetail,
+  type TripPlanningStatus,
 } from "@pureluxe/domain";
 import {
   AppError,
@@ -118,7 +122,9 @@ function idempotencyKey(
 type LoadedTripFacts = {
   trip: TripDetail;
   facts: ReturnType<typeof toTeamTripFacts>;
-  detail: ReturnType<typeof toTeamMcpTripDetail>;
+  detail: ReturnType<typeof toTeamMcpTripRead>;
+  planningPack: TeamClientBrief | null;
+  planningStatus: TripPlanningStatus;
 };
 
 async function loadTripFacts(
@@ -127,15 +133,33 @@ async function loadTripFacts(
 ): Promise<LoadedTripFacts> {
   const actor = { memberId };
   const detail = await getTripDetail(tripId, actor);
-  const [readiness, childAges, openRateOffers] = await Promise.all([
+  const [readiness, childAges, openRateOffers, planningPack, planningStatus] = await Promise.all([
     getTripReadiness(tripId, actor, detail),
     loadChildAgeFacts(detail),
     listOpenRateOffers(tripId),
+    detail.client?.id
+      ? getTeamClientBrief(detail.client.id, {
+          onDate: detail.trip.starts_on ?? detail.stays[0]?.check_in ?? null,
+          checkIn: detail.trip.starts_on ?? detail.stays[0]?.check_in ?? null,
+          checkOut: detail.trip.ends_on ?? detail.stays.at(-1)?.check_out ?? null,
+        })
+      : Promise.resolve(null),
+    getTripPlanningStatus(detail),
   ]);
+  const facts = toTeamTripFacts(detail, readiness, childAges, openRateOffers, planningStatus);
   return {
     trip: detail,
-    facts: toTeamTripFacts(detail, readiness, childAges, openRateOffers),
-    detail: toTeamMcpTripDetail(detail),
+    facts,
+    detail: toTeamMcpTripRead({
+      detail,
+      planningStatus,
+      planningPack,
+      stage: facts.stage ?? null,
+      readiness: facts.readiness ?? [],
+      openRateOffers,
+    }),
+    planningPack,
+    planningStatus,
   };
 }
 
@@ -159,9 +183,7 @@ function attachTripPayload(
     ...row,
     trip_id: typeof row.trip_id === "string" && row.trip_id ? row.trip_id : tripId,
     trip: saved.detail,
-    stage: saved.facts.stage ?? null,
-    next_step: saved.facts.next_step ?? null,
-    readiness: saved.facts.readiness ?? [],
+    planning_pack: saved.planningPack,
   };
 }
 
@@ -185,12 +207,8 @@ function teamMcpTripGetResult(
 ): Record<string, unknown> {
   return {
     ok: true,
-    trip_id: saved.facts.trip_id,
-    trip: saved.detail,
-    stage: saved.facts.stage ?? null,
-    next_step: saved.facts.next_step ?? null,
-    readiness: saved.facts.readiness ?? [],
-    open_rate_offers: saved.facts.open_rate_offers ?? [],
+    ...saved.detail,
+    planning_pack: saved.planningPack,
   };
 }
 
@@ -202,8 +220,11 @@ async function runAgentTool(
 ): Promise<{ result: unknown; tripId: string | null }> {
   const parsed = spec.inputSchema.safeParse(raw ?? {});
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
     throw new AppError({
-      userMessage: parsed.error.issues[0]?.message ?? mcpMessages.error.invalidRequest,
+      userMessage: issue
+        ? `${issue.path.join(".") || "input"}: ${issue.message}`
+        : mcpMessages.error.invalidRequest,
       code: "mcp.invalid_request",
       status: 400,
     });
@@ -229,14 +250,33 @@ async function runAgentTool(
     });
   }
 
+  const confirmed = input.confirmed === true || input.confirmed === "true";
+  if ((toolName === "trip_create" || toolName === "trip_open") && !confirmed) {
+    throw new AppError({
+      userMessage:
+        toolName === "trip_create"
+          ? mcpMessages.error.tripCreateConfirmRequired
+          : mcpMessages.error.tripOpenConfirmRequired,
+      code:
+        toolName === "trip_create"
+          ? "mcp.trip_create_confirm_required"
+          : "mcp.trip_open_confirm_required",
+      status: 400,
+    });
+  }
+
+  const withoutConfirm = (({ confirmed: _confirmedFlag, ...rest }) => rest)(input);
   const agentInput =
     tripMode === "none"
-      ? input
-      : (({ trip_id: _tripId, ...rest }) => rest)(input);
+      ? withoutConfirm
+      : (({ trip_id: _tripId, ...rest }) => rest)(withoutConfirm);
   const parsedAgent = agentTool.schema.safeParse(agentInput);
   if (!parsedAgent.success) {
+    const issue = parsedAgent.error.issues[0];
     throw new AppError({
-      userMessage: parsedAgent.error.issues[0]?.message ?? mcpMessages.error.invalidRequest,
+      userMessage: issue
+        ? `${issue.path.join(".") || "input"}: ${issue.message}`
+        : mcpMessages.error.invalidRequest,
       code: "mcp.invalid_request",
       status: 400,
     });

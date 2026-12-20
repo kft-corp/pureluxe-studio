@@ -20,6 +20,7 @@ import { reviseTripLeg } from "../stays/revise-trip-leg";
 import { setTripStay } from "../stays/set-trip-stay";
 import { markQuoteStale } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
+import { refreshTripAutoTitle } from "../trip/refresh-trip-title";
 import type { TripDetail } from "../trip/trip-detail";
 import { updateTrip } from "../trip/update-trip";
 import { sameStay, tripShapeOf, type TripShape, type TripShapeStay } from "./trip-shape";
@@ -225,5 +226,7 @@ export async function applyTripShape(
   if (Object.keys(finish).length > 0) detail = await updateTrip(tripId, finish, actor);
 
   detail = await applyHotels(tripId, detail, placed.stays, actor);
-  return applyTripFlags(tripId, detail, target);
+  detail = await applyTripFlags(tripId, detail, target);
+  await refreshTripAutoTitle(tripId);
+  return getTripDetail(tripId, actor);
 }

@@ -199,6 +199,27 @@ async function loadResultsForEvents(
   }));
 }
 
+/** Latest trip searches, newest first, including shops past the draft window. */
+export async function listLatestRateSearchesForTrip(
+  tripId: string,
+): Promise<StoredRateSearch[]> {
+  const supabase = getServiceClient();
+  const { data: events, error: eventError } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_events")
+      .select(EVENT_COLUMNS)
+      .eq("trip_id", tripId)
+      .order("created_at", { ascending: false })
+      .limit(40),
+  );
+
+  if (eventError) {
+    throw dbQueryError(eventError);
+  }
+
+  return loadResultsForEvents((events as unknown as RateSearchEvent[]) ?? []);
+}
+
 /** Every still-open trip search, newest first. */
 export async function listOpenRateSearchesForTrip(
   tripId: string,

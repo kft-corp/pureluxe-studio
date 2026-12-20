@@ -15,7 +15,6 @@ import {
   type TripLineItem,
 } from "@pureluxe/db";
 
-import { nextTripTitle } from "./trip-title";
 
 export type TripStaySnapshot = {
   leg_id: string;
@@ -156,6 +155,18 @@ function partyCount(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
+function stayHotelName(
+  city: string,
+  hotel: { property_id: string | null; property_name: string | null } | null,
+): string | null {
+  const name = hotel?.property_name?.trim() || null;
+  if (!name) return null;
+  if (!hotel?.property_id && name.toLowerCase() === city.trim().toLowerCase()) {
+    return null;
+  }
+  return name;
+}
+
 function stayFromLegAndHotel(
   leg: TripLeg,
   hotel: { property_id: string | null; property_name: string | null } | null,
@@ -167,7 +178,7 @@ function stayFromLegAndHotel(
     check_in: leg.check_in,
     check_out: leg.check_out,
     property_id: hotel?.property_id ?? null,
-    property_name: hotel?.property_name ?? null,
+    property_name: stayHotelName(leg.destination, hotel),
     destination_profile_id: leg.destination_profile_id,
     adults: party.adults,
     children: party.children,
@@ -393,13 +404,10 @@ async function tripWithClient(trip: Trip): Promise<Trip> {
   if (trip.primary_client_id) return trip;
   const linked = await findPrimaryTripClient(trip.id);
   if (!linked) return trip;
-  const client = await findClientById(linked.client_id);
-  const title = nextTripTitle(trip.title, { clientName: client?.display_name });
   const repaired = await dbUpdateTrip(trip.id, {
     primary_client_id: linked.client_id,
-    ...(title ? { title } : {}),
   });
-  return repaired ?? { ...trip, primary_client_id: linked.client_id, title: title ?? trip.title };
+  return repaired ?? { ...trip, primary_client_id: linked.client_id };
 }
 
 /** Studio aggregate for Trip Builder open-trip. */

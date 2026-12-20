@@ -71,7 +71,9 @@ export type TripFacts = {
     display_name: string;
     role: string;
     party_role: string;
-    /** Age on trip start / first check-in (stated age → client DOB → passport). Minors only. */
+    /** Full YYYY-MM-DD when known. Team door only. */
+    date_of_birth?: string | null;
+    /** Age on trip start / first check-in (stated age → client DOB → passport). */
     age_on_arrival?: number;
     /** True when travelling as a child/infant with no age or DOB on file. */
     dob_missing?: boolean;

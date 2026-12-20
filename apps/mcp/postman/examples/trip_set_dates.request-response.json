@@ -1,0 +1,224 @@
+{
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "name": "trip_set_dates",
+      "arguments": {
+        "trip_id": "2a6a9874-bf5e-4340-a64c-b72e148f4113",
+        "start": "2027-04-12",
+        "end": "2027-04-21"
+      }
+    }
+  },
+  "response": {
+    "ok": true,
+    "summary": "Dates set to 12 Apr – 21 Apr 2027",
+    "undo": true,
+    "trip_id": "2a6a9874-bf5e-4340-a64c-b72e148f4113",
+    "trip": {
+      "trip_id": "2a6a9874-bf5e-4340-a64c-b72e148f4113",
+      "title": "Rahul Singh · Tokyo · Kyoto",
+      "status": "building",
+      "version": 16,
+      "starts_on": "2027-04-12",
+      "ends_on": "2027-04-21",
+      "travellers_confirmed": true,
+      "legs_confirmed": true,
+      "sell_total": null,
+      "sell_currency": null,
+      "cost_total_internal": null,
+      "margin_internal": null,
+      "payment_status": "not_started",
+      "pricing_locked": false,
+      "client": {
+        "id": "11b1e45d-f7f8-4372-b4a3-a35d239f963b",
+        "display_name": "Rahul Singh",
+        "email": "rahul.singh@gmail.com",
+        "phone": "+919878675645",
+        "whatsapp": "+919878675645"
+      },
+      "travellers": [
+        {
+          "client_id": "11b1e45d-f7f8-4372-b4a3-a35d239f963b",
+          "display_name": "Rahul Singh",
+          "role": "primary",
+          "party_role": "adult",
+          "stated_age": null,
+          "date_of_birth": "2000-02-10",
+          "age_on_arrival": 27,
+          "family_role": null
+        }
+      ],
+      "family_suggestions": [],
+      "party": {
+        "adults": 1,
+        "children": 0,
+        "infants": 0,
+        "traveller_count": 1
+      },
+      "stay_count": 2,
+      "stays": [
+        {
+          "stay_index": 1,
+          "leg_id": "9b0c70dd-0f6d-4e7f-8cca-57975100425f",
+          "city": "Tokyo",
+          "check_in": "2027-04-12",
+          "check_out": "2027-04-16",
+          "nights": 4,
+          "adults": 1,
+          "children": 0,
+          "rooms_count": 1,
+          "property_id": null,
+          "hotel": null,
+          "destination_profile_id": null,
+          "hotel_chosen": false,
+          "rooms_saved": false,
+          "room_selected": false,
+          "party_matches_travellers": true,
+          "shop_status": "none",
+          "shop_current": false,
+          "searched_at": null,
+          "room_count_saved": 0,
+          "rooms": []
+        },
+        {
+          "stay_index": 2,
+          "leg_id": "b7d4fdb6-87b2-4ed3-8763-50b59cfab5ce",
+          "city": "Kyoto",
+          "check_in": "2027-04-16",
+          "check_out": "2027-04-19",
+          "nights": 3,
+          "adults": 1,
+          "children": 0,
+          "rooms_count": 1,
+          "property_id": null,
+          "hotel": null,
+          "destination_profile_id": null,
+          "hotel_chosen": false,
+          "rooms_saved": false,
+          "room_selected": false,
+          "party_matches_travellers": true,
+          "shop_status": "none",
+          "shop_current": false,
+          "searched_at": null,
+          "room_count_saved": 0,
+          "rooms": []
+        }
+      ],
+      "quote": {
+        "title": "Rahul Singh · Tokyo · Kyoto",
+        "intro": null,
+        "notes": null,
+        "highlights": [],
+        "sell_total": null,
+        "sell_currency": null,
+        "line_edits": {},
+        "document": null
+      },
+      "quote_status": {
+        "title": null,
+        "notes": null,
+        "sell_total": null,
+        "sell_currency": null,
+        "document_status": null,
+        "has_file": false
+      },
+      "pdf_status": {
+        "status": null,
+        "has_file": false,
+        "stale": false
+      },
+      "flags": {
+        "has_client": true,
+        "travellers_confirmed": true,
+        "legs_confirmed": true,
+        "hotel_chosen_on_all_stays": false,
+        "rooms_on_all_stays": false,
+        "room_selected": false,
+        "any_shop_open": false,
+        "any_shop_stale": false,
+        "any_shop_none": true,
+        "party_matches_stays": true,
+        "pdf_ready": false,
+        "pdf_stale": false,
+        "quote_has_file": false,
+        "passport_on_file": false,
+        "pricing_locked": false
+      },
+      "stage": "rates",
+      "next_action": "reshop_missing",
+      "readiness": [
+        "No passport on file for Rahul Singh."
+      ],
+      "open_rate_offers": []
+    },
+    "planning_pack": {
+      "id": "11b1e45d-f7f8-4372-b4a3-a35d239f963b",
+      "display_name": "Rahul Singh",
+      "email": "rahul.singh@gmail.com",
+      "phone": "+919878675645",
+      "whatsapp": "+919878675645",
+      "preferred_contact_method": "whatsapp",
+      "preferred_language": "hi",
+      "nationality": "IN",
+      "city_of_residence": "Mumbai",
+      "company": null,
+      "review_status": "approved",
+      "client_since": null,
+      "date_of_birth": "2000-02-10",
+      "age_on_arrival": 27,
+      "tier": {
+        "slug": "regular",
+        "label": "Regular"
+      },
+      "relationship_owner": {
+        "id": "a572bdef-099f-4266-b664-bd627515f8c6",
+        "name": "Vijay Jawalkar"
+      },
+      "counts": {
+        "preferences": 0,
+        "preferences_prefer": 0,
+        "preferences_avoid": 0,
+        "preferences_require": 0,
+        "documents": 0,
+        "documents_passport": 0,
+        "documents_visa": 0,
+        "documents_insurance": 0,
+        "documents_other": 0,
+        "family_members": 0,
+        "relationships": 0,
+        "bookings": 0,
+        "open_trips": 3
+      },
+      "family": null,
+      "preferences": [],
+      "health": null,
+      "documents": [],
+      "guest_notes": "Rahul prefers a quiet high-floor room with twin beds, Jain-friendly breakfast, and free cancellation. Avoid connecting rooms and party hotels. He likes Four Seasons-style city hotels and WhatsApp confirmations after 10:00 IST.",
+      "internal_notes": null,
+      "birthday_during_stay": false,
+      "birthday_on": null,
+      "important_dates": [
+        {
+          "label": "Birthday",
+          "date": "2000-02-10",
+          "recurring": true,
+          "during_stay": false,
+          "falls_on": null
+        }
+      ],
+      "heads_up": [
+        "Passport not on file for Rahul Singh."
+      ],
+      "missing_for_planning": [
+        "passport for Rahul Singh"
+      ],
+      "planning_ready_note": "Before quoting, check: passport for Rahul Singh.",
+      "last_booking_date": null,
+      "travellers": [],
+      "note": "For the trips or bookings themselves (hotels, dates, prices, status), call history_search_trips or history_search_bookings with this client_id. Later hotel / place / rates tools return a short fit slice only — do not expect the full planning pack again. internal_notes are advisor-only for trip planning in chat — never put them on a client quote or PDF. Use heads_up and planning_ready_note for advisor chat; never put them on a client PDF. important_dates with during_stay true (anniversary, etc.) are for amenity planning — not for the client PDF unless the advisor asks."
+    }
+  }
+}

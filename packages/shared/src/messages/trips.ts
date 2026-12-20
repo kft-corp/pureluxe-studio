@@ -30,6 +30,7 @@ export const tripMessages = {
     pricingLocked:
       "Pricing is locked on this trip. Reopen the quote on the trip page before changing it.",
     clientRequired: "Choose a client before setting the stay.",
+    travellersEmpty: "Add or remove at least one person.",
     hotelRequired: "Choose a hotel (or enter a hotel name) for the stay.",
     dateRange: "Check-out must be after check-in.",
     shiftDaysInvalid: "Move the trip by at least one day.",
@@ -101,5 +102,9 @@ export const tripMessages = {
     /** Partial multi-city quote — some stays still pending pricing. */
     quoteSendPricingPending:
       "Some stays still show pricing to follow. Mark as sent anyway?",
+  },
+  readiness: {
+    partyStayMismatch:
+      "Stay party does not match the travellers on this trip. Check adults and children before shopping or quoting.",
   },
 } as const;

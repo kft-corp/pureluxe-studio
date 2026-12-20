@@ -534,6 +534,7 @@ export {
   type InsertAgentTurnInput,
   expireRateSearches,
   findLatestRateSearch,
+  listLatestRateSearchesForTrip,
   listOpenRateSearchesForTrip,
   findRecentRateSearchesForTrip,
   findRateSearchByEventId,

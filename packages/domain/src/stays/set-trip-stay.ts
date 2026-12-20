@@ -1,13 +1,11 @@
 import {
   findActivePropertyById,
-  findClientById,
   findStayShellLineItem,
   findSelectedAccommodationLineItem,
   findTripById,
   findTripLegById,
   listTripLegs,
   listTripTravellers,
-  updateTrip as dbUpdateTrip,
   updateTripLeg,
   upsertFirstTripLeg,
   upsertStayShellLineItem,
@@ -25,14 +23,14 @@ import {
   assertNoUnconfirmedOverlap,
   cancelStayBooking,
   clearStaleQuotePricesForLeg,
+  markQuoteStale,
 } from "./stay-side-effects";
-import { refreshOptionsQuotePdfAfterChange } from "../options-quote/options-quote";
 import { syncTripCommercials } from "../pricing/sync-trip-commercials";
 import { closeTripRateSearches } from "../rate-helpers/rate-search-store";
 import { buildTripDetail, type TripDetail } from "../trip/trip-detail";
 import { syncTripHotelBooking } from "../pricing/sync-trip-booking";
 import { partyCounts } from "../party/trip-party";
-import { nextTripTitle } from "../trip/trip-title";
+import { refreshTripAutoTitle } from "../trip/refresh-trip-title";
 import { assertStayInsideTrip, tripWindow } from "../trip/trip-window";
 
 export type StayPropertyMatch = {
@@ -194,22 +192,8 @@ export async function setTripStay(
     rooms: input.rooms ?? null,
   });
 
-  let clientName: string | null = null;
-  if (trip.primary_client_id) {
-    const client = await findClientById(trip.primary_client_id);
-    clientName = client?.display_name ?? null;
-  }
-
-  const autoTitle = nextTripTitle(trip.title, {
-    clientName,
-    city,
-    hotel: hotelName,
-  });
-  if (autoTitle) {
-    await dbUpdateTrip(trip.id, { title: autoTitle });
-  }
-
-  await refreshOptionsQuotePdfAfterChange(trip.id, actor);
+  await refreshTripAutoTitle(trip.id);
+  await markQuoteStale(trip.id);
   await syncTripCommercials(trip.id);
   const fresh = (await findTripById(trip.id)) ?? trip;
   const detail = await buildTripDetail(fresh);

@@ -3,6 +3,8 @@
  * Contracted hotels use stored contract bands only.
  * Non-contracted hotels may take one light GetHotelAvail lowest nightly.
  * Never returns rooms, rate_ref, meal, or cancel tables.
+ * Hotel suggestions stay the priority: a slow from-price shop times out
+ * and the shortlist still returns.
  */
 import { findCurrencyForDestination } from "@pureluxe/db";
 import { hotelMessages } from "@pureluxe/shared";
@@ -32,12 +34,14 @@ const DEFAULT_ROOMS = 1;
 /** One GetHotelAvail batch. Keeps hotel_find from becoming a rate shop. */
 const LIVE_FROM_PRICE_CAP = 10;
 /** From-price must not hold the shortlist on a slow Sabre shop. */
-const LIVE_FROM_PRICE_TIMEOUT_MS = 20_000;
+const LIVE_FROM_PRICE_TIMEOUT_MS = 8_000;
 
 export type HotelFindFromPriceAttach = {
   hotels: FoundHotel[];
   basis: HotelFindFromPriceBasis;
   note: string | null;
+  timedOut: boolean;
+  liveFailed: boolean;
 };
 
 function isoDate(value: string | null | undefined): string | null {
@@ -76,7 +80,20 @@ function hotelCode(hotel: FoundHotel): string | null {
   return code ? code : null;
 }
 
-/** Resolve the stay and party used for hotel_find from-prices. Never invents child ages. */
+function codeKey(code: string): string {
+  return code.trim().toLowerCase().replace(/^0+/, "") || code.trim().toLowerCase();
+}
+
+function isTimeoutError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /abort|timeout/i.test(message);
+}
+
+/**
+ * Resolve the stay and party used for hotel_find from-prices.
+ * Passed client party and stay dates win. Missing dates or party use defaults.
+ * Never invents child ages.
+ */
 export function resolveHotelFindFromPriceBasis(
   input: FindHotelsInput,
 ): HotelFindFromPriceBasis {
@@ -110,6 +127,7 @@ export function resolveHotelFindFromPriceBasis(
     dates_defaulted: datesDefaulted,
     party_defaulted: partyDefaulted,
     child_ages_missing: childAgesMissing,
+    from_price_timed_out: false,
   };
 }
 
@@ -141,6 +159,7 @@ function quoteNightly(
 
 function quoteHotelCode(quote: { raw?: Record<string, unknown> | null }): string | null {
   const code = quote.raw?.sabre_hotel_code;
+  if (typeof code === "number" && Number.isFinite(code)) return String(code);
   if (typeof code !== "string") return null;
   const trimmed = code.trim();
   return trimmed ? trimmed : null;
@@ -150,12 +169,19 @@ async function shopLowestNightly(input: {
   codes: string[];
   basis: HotelFindFromPriceBasis;
   currency: string;
-}): Promise<Map<string, { amount: number; currency: string }>> {
+}): Promise<{
+  lowest: Map<string, { amount: number; currency: string }>;
+  timedOut: boolean;
+  failed: boolean;
+}> {
   const lowest = new Map<string, { amount: number; currency: string }>();
-  if (input.codes.length === 0) return lowest;
+  if (input.codes.length === 0) {
+    return { lowest, timedOut: false, failed: false };
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const sabre = getSabreConfig();
-    const response = await searchHotelRatesByCode({
+    const shop = searchHotelRatesByCode({
       hotelCodes: input.codes,
       checkIn: input.basis.check_in,
       checkOut: input.basis.check_out,
@@ -173,6 +199,12 @@ async function shopLowestNightly(input: {
           }
         : undefined,
     });
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("from-price timeout"));
+      }, LIVE_FROM_PRICE_TIMEOUT_MS);
+    });
+    const response = await Promise.race([shop, timeout]);
     const quotes = mapHotelRatesToQuotes({
       response,
       source: "gds_public",
@@ -184,16 +216,22 @@ async function shopLowestNightly(input: {
       const code = quoteHotelCode(quote);
       const nightly = quoteNightly(quote, input.basis.nights);
       if (!code || !nightly) continue;
-      const key = code.toLowerCase();
+      const key = codeKey(code);
       const current = lowest.get(key);
       if (!current || nightly.amount < current.amount) {
         lowest.set(key, nightly);
       }
     }
-  } catch {
-    return lowest;
+    return { lowest, timedOut: false, failed: false };
+  } catch (error) {
+    return {
+      lowest,
+      timedOut: isTimeoutError(error),
+      failed: true,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return lowest;
 }
 
 function liveFromPriceNote(amount: number, currency: string): string {
@@ -229,7 +267,7 @@ function applyLiveFromPrices(
   return hotels.map((hotel) => {
     if (hotel.contracted) return hotel;
     const code = hotelCode(hotel);
-    const nightly = code ? lowest.get(code.toLowerCase()) : undefined;
+    const nightly = code ? lowest.get(codeKey(code)) : undefined;
     if (!nightly) return { ...hotel, ...emptyHotelFindStartingPrice() };
     return {
       ...hotel,
@@ -244,6 +282,7 @@ function applyLiveFromPrices(
 /**
  * Attach from-prices for a capped hotel list.
  * Coverage probes skip the live Sabre shop.
+ * Missing dates or party still shop Sabre with defaults.
  */
 export async function attachHotelFindFromPrices(
   hotels: FoundHotel[],
@@ -261,10 +300,11 @@ export async function attachHotelFindFromPrices(
   const live =
     options?.live !== false &&
     input.skipOpenGds !== true &&
-    !basis.child_ages_missing &&
     isSabreConfigured();
 
   let priced = contracted;
+  let timedOut = false;
+  let liveFailed = false;
   if (live) {
     const codes: string[] = [];
     const seen = new Set<string>();
@@ -272,28 +312,41 @@ export async function attachHotelFindFromPrices(
       if (hotel.contracted) continue;
       const code = hotelCode(hotel);
       if (!code) continue;
-      const key = code.toLowerCase();
+      const key = codeKey(code);
       if (seen.has(key)) continue;
       if (codes.length >= LIVE_FROM_PRICE_CAP) continue;
       seen.add(key);
       codes.push(code);
     }
-    const lowest = await shopLowestNightly({ codes, basis, currency: shopCurrency });
-    priced = applyLiveFromPrices(contracted, lowest);
+    if (codes.length > 0) {
+      const shopped = await shopLowestNightly({ codes, basis, currency: shopCurrency });
+      timedOut = shopped.timedOut;
+      liveFailed = shopped.failed;
+      priced = applyLiveFromPrices(contracted, shopped.lowest);
+    } else {
+      priced = contracted.map((hotel) =>
+        hotel.contracted ? hotel : { ...hotel, ...emptyHotelFindStartingPrice() },
+      );
+    }
   } else {
     priced = contracted.map((hotel) =>
       hotel.contracted ? hotel : { ...hotel, ...emptyHotelFindStartingPrice() },
     );
   }
 
+  const anyFromPrice = priced.some(
+    (hotel) => hotel.starting_price != null && hotel.starting_price_note,
+  );
   const notes = [
-    hotelMessages.note.hotelFindFromPriceGuide,
+    anyFromPrice ? hotelMessages.note.hotelFindFromPriceGuide : null,
     basis.child_ages_missing ? hotelMessages.note.hotelFindChildAgesNeeded : null,
   ].filter(Boolean);
 
   return {
     hotels: priced,
-    basis,
+    basis: { ...basis, from_price_timed_out: timedOut },
     note: notes.join(" ") || null,
+    timedOut,
+    liveFailed,
   };
 }

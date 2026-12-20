@@ -1,0 +1,381 @@
+{
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "method": "tools/call",
+    "params": {
+      "name": "trip_set_client",
+      "arguments": {
+        "trip_id": "2a6a9874-bf5e-4340-a64c-b72e148f4113",
+        "client_id": "818dd839-c0af-4602-858c-171a34d81355",
+        "with_household": true
+      }
+    }
+  },
+  "response": {
+    "ok": true,
+    "summary": "Travellers set: Aarav Mehta with Ravi, Anika and Kiara (3 adults, 1 child)",
+    "undo": true,
+    "trip_id": "2a6a9874-bf5e-4340-a64c-b72e148f4113",
+    "trip": {
+      "trip_id": "2a6a9874-bf5e-4340-a64c-b72e148f4113",
+      "title": "Aarav Mehta · Tokyo · Kyoto",
+      "status": "building",
+      "version": 18,
+      "starts_on": "2027-04-12",
+      "ends_on": "2027-04-21",
+      "travellers_confirmed": true,
+      "legs_confirmed": true,
+      "sell_total": null,
+      "sell_currency": null,
+      "cost_total_internal": null,
+      "margin_internal": null,
+      "payment_status": "not_started",
+      "pricing_locked": false,
+      "client": {
+        "id": "818dd839-c0af-4602-858c-171a34d81355",
+        "display_name": "Aarav Mehta",
+        "email": null,
+        "phone": "+919876543210",
+        "whatsapp": null
+      },
+      "travellers": [
+        {
+          "client_id": "818dd839-c0af-4602-858c-171a34d81355",
+          "display_name": "Aarav Mehta",
+          "role": "primary",
+          "party_role": "adult",
+          "stated_age": null,
+          "date_of_birth": "2010-01-01",
+          "age_on_arrival": 17,
+          "family_role": "child"
+        },
+        {
+          "client_id": "395838fa-6d2d-4dc9-9a24-1a35d8513f1a",
+          "display_name": "Anika Mehta",
+          "role": "companion",
+          "party_role": "adult",
+          "stated_age": null,
+          "date_of_birth": null,
+          "age_on_arrival": null,
+          "family_role": "spouse"
+        },
+        {
+          "client_id": "f57f8607-e912-4f2e-9563-846a706d5035",
+          "display_name": "Kiara Mehta",
+          "role": "companion",
+          "party_role": "child",
+          "stated_age": null,
+          "date_of_birth": "2010-01-01",
+          "age_on_arrival": 17,
+          "family_role": "child"
+        },
+        {
+          "client_id": "aa4fe4fd-270b-4803-ae40-57fe46ae3e0d",
+          "display_name": "Ravi Mehta",
+          "role": "companion",
+          "party_role": "adult",
+          "stated_age": null,
+          "date_of_birth": null,
+          "age_on_arrival": null,
+          "family_role": "primary"
+        }
+      ],
+      "family_suggestions": [],
+      "party": {
+        "adults": 3,
+        "children": 1,
+        "infants": 0,
+        "traveller_count": 4
+      },
+      "stay_count": 2,
+      "stays": [
+        {
+          "stay_index": 1,
+          "leg_id": "9b0c70dd-0f6d-4e7f-8cca-57975100425f",
+          "city": "Tokyo",
+          "check_in": "2027-04-12",
+          "check_out": "2027-04-16",
+          "nights": 4,
+          "adults": 3,
+          "children": 1,
+          "rooms_count": 1,
+          "property_id": null,
+          "hotel": null,
+          "destination_profile_id": null,
+          "hotel_chosen": false,
+          "rooms_saved": false,
+          "room_selected": false,
+          "party_matches_travellers": true,
+          "shop_status": "none",
+          "shop_current": false,
+          "searched_at": null,
+          "room_count_saved": 0,
+          "rooms": []
+        },
+        {
+          "stay_index": 2,
+          "leg_id": "b7d4fdb6-87b2-4ed3-8763-50b59cfab5ce",
+          "city": "Kyoto",
+          "check_in": "2027-04-16",
+          "check_out": "2027-04-21",
+          "nights": 5,
+          "adults": 3,
+          "children": 1,
+          "rooms_count": 1,
+          "property_id": null,
+          "hotel": null,
+          "destination_profile_id": null,
+          "hotel_chosen": false,
+          "rooms_saved": false,
+          "room_selected": false,
+          "party_matches_travellers": true,
+          "shop_status": "none",
+          "shop_current": false,
+          "searched_at": null,
+          "room_count_saved": 0,
+          "rooms": []
+        }
+      ],
+      "quote": {
+        "title": "Aarav Mehta · Tokyo · Kyoto",
+        "intro": null,
+        "notes": null,
+        "highlights": [],
+        "sell_total": null,
+        "sell_currency": null,
+        "line_edits": {},
+        "document": null
+      },
+      "quote_status": {
+        "title": null,
+        "notes": null,
+        "sell_total": null,
+        "sell_currency": null,
+        "document_status": null,
+        "has_file": false
+      },
+      "pdf_status": {
+        "status": null,
+        "has_file": false,
+        "stale": false
+      },
+      "flags": {
+        "has_client": true,
+        "travellers_confirmed": true,
+        "legs_confirmed": true,
+        "hotel_chosen_on_all_stays": false,
+        "rooms_on_all_stays": false,
+        "room_selected": false,
+        "any_shop_open": false,
+        "any_shop_stale": false,
+        "any_shop_none": true,
+        "party_matches_stays": true,
+        "pdf_ready": false,
+        "pdf_stale": false,
+        "quote_has_file": false,
+        "passport_on_file": false,
+        "pricing_locked": false
+      },
+      "stage": "rates",
+      "next_action": "reshop_missing",
+      "readiness": [
+        "No passport on file for Aarav Mehta.",
+        "No passport on file for Anika Mehta.",
+        "No passport on file for Kiara Mehta.",
+        "Kiara Mehta will be 17 on arrival. Check the hotel's child age bands.",
+        "Ravi Mehta diet: pescatarian. Tell the hotel."
+      ],
+      "open_rate_offers": []
+    },
+    "planning_pack": {
+      "id": "818dd839-c0af-4602-858c-171a34d81355",
+      "display_name": "Aarav Mehta",
+      "email": null,
+      "phone": "+919876543210",
+      "whatsapp": null,
+      "preferred_contact_method": null,
+      "preferred_language": null,
+      "nationality": "IN",
+      "city_of_residence": "Mumbai",
+      "company": null,
+      "review_status": "approved",
+      "client_since": "2026-09-04",
+      "date_of_birth": "2010-01-01",
+      "age_on_arrival": 17,
+      "tier": {
+        "slug": "regular",
+        "label": "Regular"
+      },
+      "relationship_owner": null,
+      "counts": {
+        "preferences": 0,
+        "preferences_prefer": 0,
+        "preferences_avoid": 0,
+        "preferences_require": 0,
+        "documents": 0,
+        "documents_passport": 0,
+        "documents_visa": 0,
+        "documents_insurance": 0,
+        "documents_other": 0,
+        "family_members": 4,
+        "relationships": 0,
+        "bookings": 0,
+        "open_trips": 1
+      },
+      "family": {
+        "name": "Mehta",
+        "role": "child",
+        "is_primary": false,
+        "members": [
+          {
+            "display_name": "Ravi Mehta",
+            "role": "primary",
+            "is_primary": true
+          },
+          {
+            "display_name": "Anika Mehta",
+            "role": "spouse",
+            "is_primary": false
+          },
+          {
+            "display_name": "Aarav Mehta",
+            "role": "child",
+            "is_primary": false
+          },
+          {
+            "display_name": "Kiara Mehta",
+            "role": "child",
+            "is_primary": false
+          }
+        ]
+      },
+      "preferences": [],
+      "health": null,
+      "documents": [],
+      "guest_notes": null,
+      "internal_notes": "Minor — bookings under parents.",
+      "birthday_during_stay": false,
+      "birthday_on": null,
+      "important_dates": [
+        {
+          "label": "Birthday",
+          "date": "2014-03-07",
+          "recurring": true,
+          "during_stay": false,
+          "falls_on": null
+        }
+      ],
+      "heads_up": [
+        "Passport not on file for Aarav Mehta.",
+        "Passport not on file for Anika Mehta.",
+        "Passport not on file for Kiara Mehta."
+      ],
+      "missing_for_planning": [
+        "passport for Aarav Mehta",
+        "passport for Anika Mehta",
+        "passport for Kiara Mehta"
+      ],
+      "planning_ready_note": "Before quoting, check: passport for Aarav Mehta; passport for Anika Mehta; passport for Kiara Mehta.",
+      "last_booking_date": null,
+      "travellers": [
+        {
+          "client_id": "aa4fe4fd-270b-4803-ae40-57fe46ae3e0d",
+          "name": "Ravi Mehta",
+          "role": "primary",
+          "party_role": "adult",
+          "is_primary": true,
+          "date_of_birth": null,
+          "age_on_arrival": null,
+          "tier": {
+            "slug": "vip",
+            "label": "VIP"
+          },
+          "language": null,
+          "nationality": "IN",
+          "residence": "Mumbai",
+          "preferences": [
+            {
+              "category": "room",
+              "label": "Corner suite on high floor",
+              "sentiment": "prefer",
+              "type": "room",
+              "is_confirmed": true
+            }
+          ],
+          "dietary_restrictions": [
+            "pescatarian"
+          ],
+          "mobility_notes": null,
+          "medication_notes": null,
+          "share_with_hotels": true,
+          "documents": [
+            {
+              "document_type": "passport",
+              "status": "pending_review",
+              "expiry_date": "2030-05-12",
+              "issuing_country": "IN"
+            }
+          ],
+          "guest_notes": "Prefers quiet boutique properties and corner suites.",
+          "internal_notes": "Very detail-oriented on billing — confirm invoices early.",
+          "birthday_during_stay": false,
+          "birthday_on": null
+        },
+        {
+          "client_id": "395838fa-6d2d-4dc9-9a24-1a35d8513f1a",
+          "name": "Anika Mehta",
+          "role": "spouse",
+          "party_role": "adult",
+          "is_primary": false,
+          "date_of_birth": null,
+          "age_on_arrival": null,
+          "tier": {
+            "slug": "regular",
+            "label": "Regular"
+          },
+          "language": null,
+          "nationality": "IN",
+          "residence": "Mumbai",
+          "preferences": [],
+          "dietary_restrictions": [],
+          "mobility_notes": null,
+          "medication_notes": null,
+          "share_with_hotels": false,
+          "documents": [],
+          "guest_notes": "Travels with Ravi; prefers connecting rooms when with kids.",
+          "internal_notes": null,
+          "birthday_during_stay": false,
+          "birthday_on": null
+        },
+        {
+          "client_id": "f57f8607-e912-4f2e-9563-846a706d5035",
+          "name": "Kiara Mehta",
+          "role": "child",
+          "party_role": "child",
+          "is_primary": false,
+          "date_of_birth": "2010-01-01",
+          "age_on_arrival": 17,
+          "tier": {
+            "slug": "regular",
+            "label": "Regular"
+          },
+          "language": null,
+          "nationality": "IN",
+          "residence": "Mumbai",
+          "preferences": [],
+          "dietary_restrictions": [],
+          "mobility_notes": null,
+          "medication_notes": null,
+          "share_with_hotels": false,
+          "documents": [],
+          "guest_notes": null,
+          "internal_notes": "Minor — bookings under parents.",
+          "birthday_during_stay": false,
+          "birthday_on": null
+        }
+      ],
+      "note": "For the trips or bookings themselves (hotels, dates, prices, status), call history_search_trips or history_search_bookings with this client_id. Later hotel / place / rates tools return a short fit slice only — do not expect the full planning pack again. internal_notes are advisor-only for trip planning in chat — never put them on a client quote or PDF. Use heads_up and planning_ready_note for advisor chat; never put them on a client PDF. important_dates with during_stay true (anniversary, etc.) are for amenity planning — not for the client PDF unless the advisor asks."
+    }
+  }
+}

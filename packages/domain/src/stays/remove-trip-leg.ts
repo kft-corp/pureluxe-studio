@@ -4,6 +4,7 @@ import { AppError, tripMessages } from "@pureluxe/shared";
 import { requireEditableTrip } from "../access/require-assigned-trip";
 import { markQuoteStale, removeStayRecord } from "./stay-side-effects";
 import { closeTripRateSearches } from "../rate-helpers/rate-search-store";
+import { refreshTripAutoTitle } from "../trip/refresh-trip-title";
 import { buildTripDetail, type TripDetail } from "../trip/trip-detail";
 
 /** Remove one stay, cancel its pending booking, and clear its rate. */
@@ -33,6 +34,7 @@ export async function removeTripLeg(
 
   await removeStayRecord(trip.id, existing.id, actor);
   await markQuoteStale(trip.id);
+  await refreshTripAutoTitle(trip.id);
   await closeTripRateSearches(trip.id);
   const fresh = (await findTripById(trip.id)) ?? trip;
   return buildTripDetail(fresh);

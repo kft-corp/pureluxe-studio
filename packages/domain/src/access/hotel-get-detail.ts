@@ -62,6 +62,9 @@ function text(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
+const INTERNAL_HOTEL_ABOUT =
+  /\b(?:sabre cert smoke|property_supplier_codes|auto-discovered via sabre|named live lookup found no sabre|contracted seasons optional|japan priority seed|link atlas preferred|internal score|clients never see scores)\b/i;
+
 function publicAbout(value: string | null | undefined): string | null {
   const trimmed = text(value);
   if (!trimmed || PLACEHOLDER_NOTE.test(trimmed)) return null;
@@ -70,10 +73,14 @@ function publicAbout(value: string | null | undefined): string | null {
     .replace(/\bGuide proposed[^.;]*[.;]?/gi, " ")
     .replace(/\bquoted to clients\b[.;]?/gi, " ")
     .replace(/\bInternal score\b[^.]*\.?/gi, " ")
+    .replace(/\b\d+(?:\.\d+)?\s*\(\s*clients never see scores\s*\)/gi, " ")
+    .replace(INTERNAL_HOTEL_ABOUT, " ")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([.,;])/g, "$1")
+    .replace(/[;,:]\s*$/g, "")
     .trim();
-  return cleaned || null;
+  if (!cleaned || INTERNAL_HOTEL_ABOUT.test(cleaned)) return null;
+  return cleaned;
 }
 
 function uniqueLines(values: Array<string | null | undefined>): string[] {

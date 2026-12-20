@@ -15,7 +15,7 @@ import { markQuoteStale, removeStayRecord } from "../stays/stay-side-effects";
 import { syncTripHotelBooking } from "../pricing/sync-trip-booking";
 import { closeTripRateSearches } from "../rate-helpers/rate-search-store";
 import { buildTripDetail, type TripDetail } from "./trip-detail";
-import { nextTripTitle } from "./trip-title";
+import { refreshTripAutoTitle } from "./refresh-trip-title";
 import { stayInsideWindow, tripWindow } from "./trip-window";
 
 /** Patch trip shell fields; returns Studio detail. */
@@ -26,10 +26,8 @@ export async function updateTrip(
 ): Promise<TripDetail> {
   const existing = await requireEditableTrip(tripId, actor.memberId);
 
-  let clientName: string | null = null;
   if (input.primary_client_id) {
-    const client = await requireActiveClient(input.primary_client_id);
-    clientName = client.display_name;
+    await requireActiveClient(input.primary_client_id);
   }
 
   const patch: UpdateTripRecord = {};
@@ -41,9 +39,6 @@ export async function updateTrip(
   }
   if (input.title !== undefined) {
     patch.title = input.title;
-  } else if (clientName) {
-    const autoTitle = nextTripTitle(existing.title, { clientName });
-    if (autoTitle) patch.title = autoTitle;
   }
   if (input.status !== undefined) {
     patch.status = input.status;
@@ -129,6 +124,9 @@ export async function updateTrip(
 
   if (input.primary_client_id) {
     await setTripPrimaryClient(trip.id, input.primary_client_id);
+  }
+  if (input.primary_client_id && input.title === undefined) {
+    await refreshTripAutoTitle(trip.id);
   }
 
   if (input.starts_on && input.ends_on) {

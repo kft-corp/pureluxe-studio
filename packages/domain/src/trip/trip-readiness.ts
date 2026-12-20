@@ -11,8 +11,9 @@ import {
   type ClientPreference,
   type KbCountry,
 } from "@pureluxe/db";
-import { countryCodeFrom } from "@pureluxe/shared";
+import { countryCodeFrom, tripMessages } from "@pureluxe/shared";
 
+import { partyCounts } from "../party/trip-party";
 import { bestPassportDob, resolveChildAge } from "../party/resolve-child-age";
 import { getTripDetail } from "../trip/get-trip-detail";
 import type { TripDetail, TripStaySnapshot } from "../trip/trip-detail";
@@ -245,9 +246,26 @@ export async function getTripReadiness(
     ),
   );
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
-  return buildTripReadiness(
+  const lines = await buildTripReadiness(
     detail,
     stays,
     people.flatMap((person) => (person ? [person] : [])),
   );
+  return [...lines, ...partyStayMismatchLines(detail, stays)];
+}
+
+/** Stay occupancy that no longer matches the named travellers. */
+function partyStayMismatchLines(
+  detail: TripDetail,
+  stays: TripStaySnapshot[],
+): string[] {
+  if (detail.travellers.length === 0) return [];
+  const party = partyCounts(detail.travellers);
+  const children = party.children + party.infants;
+  const mismatch = stays.some(
+    (stay) =>
+      (stay.adults != null && stay.adults !== party.adults) ||
+      (stay.children != null && stay.children !== children),
+  );
+  return mismatch ? [tripMessages.readiness.partyStayMismatch] : [];
 }

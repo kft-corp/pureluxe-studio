@@ -383,7 +383,10 @@ function stripOtherPlaceNames(
       .replace(/\s+,/g, ",")
       .replace(/,\s*,/g, ",")
       .replace(/\s{2,}/g, " ")
-      .replace(/\s+([.,;])/g, "$1"),
+      .replace(/\s+([.,;])/g, "$1")
+      .replace(/\b(?:and|or|&)\s*$/i, "")
+      .replace(/[,:;]\s*$/g, "")
+      .replace(/\s{2,}/g, " "),
   );
 }
 

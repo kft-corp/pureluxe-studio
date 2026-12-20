@@ -98,6 +98,8 @@ export const rateMessages = {
   },
   error: {
     tripNotFound: "We couldn't find that trip.",
+    researchRateRef:
+      "That rate is from a research shop. Create or open the trip, shop again, then add from the trip shop.",
     legNotFound: "We couldn't find that trip leg.",
     lineItemNotFound: "We couldn't find that line item.",
     pasteEmpty: "Paste some quote text before saving.",

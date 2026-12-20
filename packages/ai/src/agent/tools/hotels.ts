@@ -225,12 +225,14 @@ export const hotelGetTool = defineDeskTool({
         .describe("Hotel name or part of it. Optional when property_id or entity_id is passed."),
       property_id: z
         .string()
-        .uuid()
+        .trim()
+        .min(1)
         .optional()
         .describe("Rate Layer hotel id from hotel_find. Loads that exact hotel."),
       entity_id: z
         .string()
-        .uuid()
+        .trim()
+        .min(1)
         .optional()
         .describe("Atlas hotel id. Used when property_id is not known."),
       destination: z
@@ -282,7 +284,7 @@ export const hotelFindTool = defineDeskTool({
   description: [
     "Find hotels by name (fuzzy), destination, proposed tier (Tier 1 / Tier 2 / Tier 3), similar to another hotel, or a similar price band.",
     "Results: Rate Layer shoppable hotels first (shoppable true when a live code or contract can price now; contracted true only when a Rate Layer contract is on file); Atlas preferred/guide hotels fill when Rate Layer is thin or empty (source atlas); on explicit suggest when preferred is still thin, open_gds fill may add live names via Sabre Hotel Search (min Sabre rating 4; sabre_hotel_code set; content-only — no stay dates; real party, rooms, and dates are confirmed on rates_search). coverage_check skips open_gds.",
-    "Use when the advisor names a hotel, asks for suggestions, wants others in the same tier, or says \"similar to X\". A saved stay is not required. A named hotel missing from the database can still return as a live suggestion when the city is known. When they name stay needs such as family friendly, spa, quiet, vegetarian, or wheelchair access, pass those needs in ask so ranking can match stored hotel notes. Omit ask when the ask is only a destination. When they give a budget, pass max_nightly or max_stay with budget_currency. Per night uses max_nightly. Per stay uses max_stay and needs check_in and check_out. Live from-prices shop in the hotel local currency, same as rates_search. Compare a budget only when the from-price currency matches. Do not convert. If the budget currency differs, still return hotels with from-prices. Pass check_in and check_out when known so live from-prices use those dates. Show starting_price_note when the tool returns it.",
+    "Use when the advisor names a hotel, asks for suggestions, wants others in the same tier, or says \"similar to X\". A saved stay is not required. A named hotel missing from the database can still return as a live suggestion when the city is known. When they name stay needs such as family friendly, spa, quiet, vegetarian, or wheelchair access, pass those needs in ask so ranking can match stored hotel notes. Omit ask when the ask is only a destination. When they give a budget, pass max_nightly or max_stay with budget_currency. Per night uses max_nightly. Per stay uses max_stay and needs check_in and check_out. Live from-prices shop in the hotel local currency, same as rates_search. Compare a budget only when the from-price currency matches. Do not convert. If the budget currency differs, still return hotels with from-prices. Pass check_in and check_out when known so live from-prices use those dates. Show starting_price_note when the tool returns it. From-price is optional. If dates or party are missing, from-prices use defaults and still shop Sabre. If no from-price comes back, still return the hotel shortlist.",
     "Coverage check (founder #16): after dates/stays are set, before asking hotel-in-mind / suggest — pass destination + coverage_check true (limit 1) for each stay city. Silent in the UI; preferred/contracted only (no live open-GDS fill). If hotels empty: follow the tool note — no preferred list yet; offer live suggestions OR a hotel name OR a paste quote (do not say no hotels exist at all; do not list names). If hotels returned but note says rates aren't shoppable / paste needed: ask for a paste quote early for that stay (multi-city incomplete quote) — do not wait until send; do not list names. If shoppable hotels returned: do NOT list hotel names; only ask in plain text whether they have a hotel in mind or want suggestions. List hotels only on explicit suggest/find (coverage_check false) — that path may add live options when preferred is thin; shoppable picks are ranked first.",
     "For \"similar\" / \"same tier\" / \"same price range\", pass similar_to or tier so results stay in that band — do not list cheaper out-of-tier hotels from general knowledge.",
     "Do not use for hotel rules or charges (hotel_get), place notes (place_get_notes), or room prices (rates tools).",

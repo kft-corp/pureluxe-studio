@@ -160,6 +160,7 @@ export {
   listTeamMcpTools,
   teamMcpTripIdMode,
   toTeamMcpTripDetail,
+  toTeamMcpTripRead,
   toTeamTripFacts,
   type McpToolSpec,
 } from "./mcp";

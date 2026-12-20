@@ -122,6 +122,7 @@ const hotelFindOutputSchema = z
         dates_defaulted: z.boolean(),
         party_defaulted: z.boolean(),
         child_ages_missing: z.boolean(),
+        from_price_timed_out: z.boolean().optional(),
       })
       .nullable()
       .optional(),
@@ -283,11 +284,17 @@ const tripGetOutputSchema = z
   .object({
     ok: z.literal(true).optional(),
     trip_id: z.string().uuid().optional(),
-    trip: z.unknown().optional(),
+    title: z.string().nullable().optional(),
+    stay_count: z.number().optional(),
+    stays: z.array(z.unknown()).optional(),
+    flags: z.unknown().optional(),
+    next_action: z.string().nullable().optional(),
     stage: z.string().nullable().optional(),
-    next_step: z.string().nullable().optional(),
     readiness: z.array(z.string()).optional(),
     open_rate_offers: z.array(z.unknown()).optional(),
+    planning_pack: z.unknown().optional(),
+    quote_status: z.unknown().optional(),
+    pdf_status: z.unknown().optional(),
     error: z.string().optional(),
   })
   .passthrough();

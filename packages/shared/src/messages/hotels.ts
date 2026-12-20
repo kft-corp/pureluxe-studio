@@ -175,6 +175,8 @@ export const hotelMessages = {
       "From-price is a guide, not a room quote.",
     hotelFindChildAgesNeeded:
       "Child ages are needed before a live from-price can include children.",
+    hotelFindBudgetSkippedNoPrice:
+      "Budget was not applied because no comparable from-price came back.",
     hotelGetMinAge: (age: number) => `Minimum age ${age}.`,
     hotelGetPetsAllowed: "Pets allowed.",
     hotelGetPetsNotAllowed: "Pets not allowed.",

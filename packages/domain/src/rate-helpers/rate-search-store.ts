@@ -7,6 +7,7 @@ import {
   findRateSearchByEventId,
   findRateSearchResultById,
   insertRateSearch,
+  listLatestRateSearchesForTrip,
   listOpenRateSearchesForTrip,
   type RateSearchEventStatus,
   type RateSearchResult,
@@ -59,20 +60,30 @@ function stayShopKey(search: StoredRateSearch): string {
   ].join("|");
 }
 
-/** Newest open shop for each stay. Older shops on the same stay stay closed for follow-up. */
-export async function listOpenStayRateSearches(
-  tripId: string,
-): Promise<StoredRateSearch[]> {
-  const open = await listOpenRateSearchesForTrip(tripId);
+function newestStayShops(searches: StoredRateSearch[]): StoredRateSearch[] {
   const seen = new Set<string>();
   const stays: StoredRateSearch[] = [];
-  for (const search of open) {
+  for (const search of searches) {
     const key = stayShopKey(search);
     if (seen.has(key)) continue;
     seen.add(key);
     stays.push(search);
   }
   return stays;
+}
+
+/** Newest open shop for each stay. Older shops on the same stay stay closed for follow-up. */
+export async function listOpenStayRateSearches(
+  tripId: string,
+): Promise<StoredRateSearch[]> {
+  return newestStayShops(await listOpenRateSearchesForTrip(tripId));
+}
+
+/** Newest shop for each stay, including shops past the draft window. */
+export async function listLatestStayRateSearches(
+  tripId: string,
+): Promise<StoredRateSearch[]> {
+  return newestStayShops(await listLatestRateSearchesForTrip(tripId));
 }
 
 /** Stay that owns this shop: unique dates first, then unique city. */

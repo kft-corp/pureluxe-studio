@@ -70,7 +70,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.57`.\nMust run after `ping` before Stage 2 tools."
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.63`.\nMust run after `ping` before Stage 2 tools."
           },
           "response": []
         }
@@ -556,7 +556,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 20,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_get\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Paste a `trip_id` from `history_search_trips` into `tripId`.\nDo not call `trip_open` first.\nExpect `ok: true`, `trip` with client, travellers, stays, rates, quote, plus `stage`, `next_step`, `readiness`, `open_rate_offers`."
+            "description": "Paste a `trip_id` from `history_search_trips` into `tripId`.\nDo not call `trip_open` first.\nExpect `ok: true`, `title`, `client`, travellers (`date_of_birth`, `age_on_arrival`), `party`, `stay_count`, `stays[]` with rooms, `flags`, `next_action`, `readiness`, `open_rate_offers`, `planning_pack`, `quote_status`, `pdf_status`. No passport numbers.\nAged shops are `stale`. A stay with no chosen hotel has `hotel_chosen` false."
           },
           "response": []
         },
@@ -571,10 +571,10 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_open\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_open\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"confirmed\": true\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Use only when you want to continue / work on the trip.\nExpect the same full saved-trip payload as `trip_get`."
+            "description": "Use only when you want to continue / work on the trip.\nPass `confirmed: true` after you decide to open it. Without `confirmed`, the call returns `need_input` and does not open.\nExpect the same full saved-trip payload as `trip_get`."
           },
           "response": []
         },

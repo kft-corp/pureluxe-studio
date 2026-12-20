@@ -106,7 +106,9 @@ export function changeTripShape(
 ): Promise<TripChangeResult> {
   return withTripChange(context, async (before) => {
     const { target, summary } = plan(before);
-    if (sameShape(tripShapeOf(before), target)) return { summary, undoable: false, after: null };
+    if (sameShape(tripShapeOf(before), target)) {
+      return { summary: `Unchanged. ${summary}`, undoable: false, after: null };
+    }
     return {
       summary,
       undoable: true,

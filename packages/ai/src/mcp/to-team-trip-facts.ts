@@ -1,4 +1,9 @@
-import type { ChildAgeFact, TripDetail, TripRateSnapshot } from "@pureluxe/domain";
+import type {
+  ChildAgeFact,
+  TripDetail,
+  TripPlanningStatus,
+  TripRateSnapshot,
+} from "@pureluxe/domain";
 import type { OpenRateOffer } from "@pureluxe/domain/brain";
 
 import { mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
@@ -49,12 +54,56 @@ function stayFact(
   };
 }
 
-/** Map trip aggregate to lean facts for team doors. Passport numbers and DOB stay out. */
+function stayHasPricedRooms(
+  stay: TripDetail["stays"][number],
+  detail: TripDetail,
+): boolean {
+  return detail.rates.candidates.some(
+    (rate) => rate.leg_id === stay.leg_id && rate.sell_amount != null,
+  );
+}
+
+function teamNextStep(
+  facts: TripFacts,
+  detail: TripDetail,
+  planningStatus?: TripPlanningStatus,
+): string {
+  if (planningStatus?.pdf.stale) return mcpMessages.nextStep.stalePdf;
+  const shops = planningStatus?.shops ?? [];
+  if (shops.some((shop) => shop.status === "stale")) {
+    return mcpMessages.nextStep.reshopStale;
+  }
+  const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+  const unfinished = stays.filter((stay) => !stayHasPricedRooms(stay, detail));
+  if (
+    unfinished.length > 0 &&
+    shops.some((shop) => shop.status === "none" || shop.status === "stale")
+  ) {
+    return mcpMessages.nextStep.reshopMissing;
+  }
+
+  const quoteReady =
+    facts.quote.document_status === "ready" && facts.quote.has_file === true;
+  const quoteOpen =
+    facts.status !== "quote_sent" &&
+    facts.status !== "waiting_on_client" &&
+    facts.status !== "booking" &&
+    facts.status !== "confirmed" &&
+    facts.status !== "completed";
+
+  if (quoteReady && quoteOpen && unfinished.length === 0) {
+    return mcpMessages.quoteReview.reviewPdf;
+  }
+  return resolveNextStep(facts);
+}
+
+/** Map trip aggregate to lean facts for team doors. Passport numbers stay out. */
 export function toTeamTripFacts(
   detail: TripDetail,
   readiness?: string[],
   childAges?: Record<string, ChildAgeFact>,
   openRateOffers?: OpenRateOffer[],
+  planningStatus?: TripPlanningStatus,
 ): TripFacts {
   const selected = detail.rates.selected;
   const stays = (detail.stays.length > 0
@@ -97,6 +146,7 @@ export function toTeamTripFacts(
         display_name: person.display_name,
         role: person.role,
         party_role: person.party_role,
+        date_of_birth: person.date_of_birth,
         ...(ages?.age_on_arrival != null ? { age_on_arrival: ages.age_on_arrival } : {}),
         ...(ages?.dob_missing ? { dob_missing: true } : {}),
       };
@@ -154,21 +204,9 @@ export function toTeamTripFacts(
     readiness,
   };
 
-  const quoteReady =
-    facts.quote.document_status === "ready" && facts.quote.has_file === true;
-  const quoteOpen =
-    facts.status !== "quote_sent" &&
-    facts.status !== "waiting_on_client" &&
-    facts.status !== "booking" &&
-    facts.status !== "confirmed" &&
-    facts.status !== "completed";
-
   return {
     ...facts,
     stage: resolveTripStage(facts),
-    next_step:
-      quoteReady && quoteOpen
-        ? mcpMessages.quoteReview.reviewPdf
-        : resolveNextStep(facts),
+    next_step: teamNextStep(facts, detail, planningStatus),
   };
 }

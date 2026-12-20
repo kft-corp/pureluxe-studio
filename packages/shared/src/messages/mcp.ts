@@ -40,6 +40,12 @@ export const mcpMessages = {
       "Use dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
     startRequired:
       "Call ping with check_services true, then list_my_access, before any other connector tool.",
+    tripCreateConfirmRequired:
+      "Confirm with the advisor before creating this trip.",
+    tripOpenConfirmRequired:
+      "Confirm with the advisor before opening this trip.",
+    researchRateRef:
+      "That rate is from a research shop. Create or open the trip, shop again, then add from the trip shop.",
   },
   quoteReview: {
     missingTitle: "The quote has no title yet.",
@@ -55,6 +61,11 @@ export const mcpMessages = {
     dietMayAppearOnPdf:
       "Client diet notes may appear on the quote as a request the traveller already owns. Do not print hotel-share status, passport, visa, or other Before booking lines on the client PDF.",
     reviewPdf: "Review the options quote PDF",
+  },
+  nextStep: {
+    stalePdf: "The stored quote PDF is out of date. Search rates again, then review the quote.",
+    reshopStale: "Search rates again. The last shop is no longer current.",
+    reshopMissing: "Search rates for the stays that still need rooms.",
   },
   quotePdf: {
     defaultTitle: "Hotel options",
@@ -117,9 +128,21 @@ export const mcpMessages = {
     priceCheck: "Name the quoted hotel and room, add the room to the quote, or choose the client's room first.",
     paste: "Ask for the stay city and dates, or a clearer pasted supplier quote.",
     hostInvalid: "Name the missing or invalid field and ask for the value from the last tool result.",
+    legOutside:
+      "Say those stays would sit outside the new dates. Set the stays together with the dates using trip_set_stays. Do not invent dates.",
+    leadRequired: "Set the lead client first with trip_set_client, then retry.",
+    leadStays:
+      "The lead stays on the trip. Change the lead with trip_set_client, or leave this person on the trip.",
+    travellersEmpty: "Ask which person to add or remove. Do not invent a traveller.",
     removeTarget: "Ask which quote room to remove, using option_id or rate_ref when two rooms share a name.",
     startRequired:
       "Call ping with check_services true, then list_my_access, then retry this tool.",
+    tripCreateConfirm:
+      "Ask the advisor to confirm creating this trip. After they confirm, call trip_create again with confirmed true.",
+    tripOpenConfirm:
+      "Ask the advisor to confirm opening this trip. After they confirm, call trip_open again with confirmed true.",
+    researchRateRef:
+      "Create or open the trip, shop rates again on that trip, then add rooms from the new trip shop. Do not attach a research rate_ref.",
   },
 } as const;
 
@@ -168,6 +191,9 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
   if (code === "mcp.client_id_required") return mcpMessages.negative.clientId;
   if (code === "mcp.child_ages_required") return mcpMessages.negative.childAges;
   if (code === "mcp.start_required") return mcpMessages.negative.startRequired;
+  if (code === "mcp.trip_create_confirm_required") return mcpMessages.negative.tripCreateConfirm;
+  if (code === "mcp.trip_open_confirm_required") return mcpMessages.negative.tripOpenConfirm;
+  if (code === "trips.research_rate_ref") return mcpMessages.negative.researchRateRef;
   if (code === "mcp.metrics_window_invalid" || code === "mcp.invalid_request") {
     return code === "mcp.metrics_window_invalid"
       ? mcpMessages.negative.metricsWindow
@@ -176,6 +202,10 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
   if (code === "mcp.dates_invalid" || code === "trips.dates_invalid" || code === "trips.dates_required") {
     return mcpMessages.negative.datesInvalid;
   }
+  if (code === "trips.leg_outside") return mcpMessages.negative.legOutside;
+  if (code === "trips.client_required") return mcpMessages.negative.leadRequired;
+  if (code === "trips.traveller_is_lead") return mcpMessages.negative.leadStays;
+  if (code === "trips.travellers_empty") return mcpMessages.negative.travellersEmpty;
   if (code === "mcp.rooms_required") return mcpMessages.negative.researchRooms;
   if (code === "mcp.stay_rooms_required") return mcpMessages.negative.stayRooms;
   if (code === "mcp.rate_search_input") return mcpMessages.negative.rateSearchInput;

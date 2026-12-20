@@ -111,6 +111,15 @@ function matchesText(text: string, label: string): boolean {
   return parts.length > 0 && parts.some((part) => haystack.includes(part));
 }
 
+/** Diet confirms only on the full stored label, or every significant token. */
+function matchesDietText(text: string, label: string): boolean {
+  const haystack = text.toLowerCase();
+  const needle = label.toLowerCase();
+  if (haystack.includes(needle)) return true;
+  const parts = tokens(label);
+  return parts.length > 0 && parts.every((part) => haystack.includes(part));
+}
+
 function householdDietLines(brief: TeamClientBrief): string[] {
   const seen = new Set<string>();
   const lines: string[] = [];
@@ -342,7 +351,10 @@ function buildClientFit(text: string, hints: ClientFitHint[]): ClientFitResult {
   const unconfirmed: ClientFitItem[] = [];
   for (const hint of hints) {
     const item: ClientFitItem = { kind: hint.sentiment, label: hint.label };
-    const matched = matchesText(text, hint.label);
+    const matched =
+      hint.sentiment === "diet"
+        ? matchesDietText(text, hint.label)
+        : matchesText(text, hint.label);
     if (hint.sentiment === "avoid") {
       if (matched) watch.push(item);
       continue;
@@ -400,8 +412,6 @@ export function clientFitForHotel(
     hotel.name,
     hotel.city,
     hotel.area,
-    hotel.why,
-    hotel.choose_if,
     hotel.partner,
     hotel.dining_notes,
     hotel.wellness_notes,

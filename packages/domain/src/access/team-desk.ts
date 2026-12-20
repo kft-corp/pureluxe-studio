@@ -824,6 +824,9 @@ async function resolveHotelGetById(input: {
   const propertyId = input.propertyId?.trim() || null;
   const entityId = input.entityId?.trim() || null;
   if (propertyId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(propertyId)) {
+      return null;
+    }
     const property = await findActivePropertyById(propertyId);
     if (!property) return null;
     return {
@@ -835,6 +838,9 @@ async function resolveHotelGetById(input: {
     };
   }
   if (!entityId) return null;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entityId)) {
+    return null;
+  }
   const entity = await findActiveKbEntityById(entityId);
   if (!entity || entity.entity_type !== "hotel" || !entity.property_id) return null;
   const property = await findActivePropertyById(entity.property_id);
@@ -1045,7 +1051,7 @@ export async function getTeamHotelFacts(input: {
 }): Promise<TeamHotelFactsResult> {
   return readStampedCache({
     key: [
-      "hotel-get-v5",
+      "hotel-get-v6",
       input.name?.trim().toLowerCase() ?? "",
       input.propertyId?.trim().toLowerCase() ?? "",
       input.entityId?.trim().toLowerCase() ?? "",
@@ -1092,7 +1098,7 @@ export async function getTeamPlaceNotes(
 ): Promise<TeamPlaceNotes> {
   return readStampedCache({
     key: [
-      "place-notes-v7",
+      "place-notes-v8",
       input.topic,
       input.cityHint?.trim().toLowerCase() ?? "",
       input.destination?.trim().toLowerCase() ?? "",

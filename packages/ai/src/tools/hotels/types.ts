@@ -137,6 +137,7 @@ export type HotelFindResult = {
     dates_defaulted: boolean;
     party_defaulted: boolean;
     child_ages_missing: boolean;
+    from_price_timed_out: boolean;
   } | null;
   note: string | null;
   client_selected?: boolean;

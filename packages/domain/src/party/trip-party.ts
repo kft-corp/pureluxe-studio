@@ -9,20 +9,18 @@ import {
   upsertTripCompanion,
   type TripPartyRole,
   type TripTravellerRow,
-  type UpdateTripRecord,
 } from "@pureluxe/db";
 import { AppError, tripMessages } from "@pureluxe/shared";
 
 import { requireActiveClient } from "../clients/require-active-client";
 
 import { requireEditableTrip } from "../access/require-assigned-trip";
-import { refreshOptionsQuotePdfAfterChange } from "../options-quote/options-quote";
 import { syncTripCommercials } from "../pricing/sync-trip-commercials";
 import { syncTripHotelBooking } from "../pricing/sync-trip-booking";
-import { clearStaleQuotePricesForLeg } from "../stays/stay-side-effects";
+import { clearStaleQuotePricesForLeg, markQuoteStale } from "../stays/stay-side-effects";
 import { closeTripRateSearches } from "../rate-helpers/rate-search-store";
 import { buildTripDetail, type TripDetail } from "../trip/trip-detail";
-import { nextTripTitle } from "../trip/trip-title";
+import { refreshTripAutoTitle } from "../trip/refresh-trip-title";
 
 export function partyCounts(rows: Array<{ party_role: TripPartyRole }>): {
   adults: number;
@@ -70,7 +68,7 @@ async function applyPartyToStays(
     }
   }
   if (changed) {
-    await refreshOptionsQuotePdfAfterChange(tripId, actor);
+    await markQuoteStale(tripId);
     await syncTripCommercials(tripId);
   }
 }
@@ -114,10 +112,8 @@ export async function changeTripLead(
   }
 
   await setTripPrimaryClient(trip.id, client.id);
-  const patch: UpdateTripRecord = { primary_client_id: client.id };
-  const title = nextTripTitle(trip.title, { clientName: client.display_name });
-  if (title) patch.title = title;
-  await dbUpdateTrip(trip.id, patch);
+  await dbUpdateTrip(trip.id, { primary_client_id: client.id });
+  await refreshTripAutoTitle(trip.id);
 
   if (trip.travellers_confirmed_at) {
     await applyPartyToStays(trip.id, await listTripTravellers(trip.id), actor);

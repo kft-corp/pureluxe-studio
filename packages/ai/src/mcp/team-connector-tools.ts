@@ -116,21 +116,62 @@ function coercedMcpLimit() {
   }, z.number().int().min(1).max(10).optional().describe("How many hotels to return. Default 10, max 10."));
 }
 
+/**
+ * Keep field docs for tools/list, but let the handler return recoverable JSON
+ * when a required field is missing or invalid. The SDK otherwise rejects those
+ * calls as plain "Input validation error" text.
+ */
+function loosenMcpInput(schema: ZodTypeAny): ZodTypeAny {
+  const object = unwrapObject(schema);
+  if (!object) return schema;
+  const shape: Record<string, ZodTypeAny> = {};
+  for (const [key, value] of Object.entries(object.shape)) {
+    const field = value as ZodTypeAny & { description?: string };
+    shape[key] = field.description
+      ? z.unknown().optional().describe(field.description)
+      : z.unknown().optional();
+  }
+  return z.object(shape).passthrough();
+}
+
 function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
   const withId = withTripId(schema, tripIdMode(name));
   if (name === "hotel_get" || name === "place_get_notes") {
     const object = unwrapObject(withId);
-    if (!object) return withId;
-    return object.strict();
+    if (!object) return loosenMcpInput(withId);
+    return loosenMcpInput(object.strict());
   }
-  if (name !== "hotel_find") return withId;
+  if (name === "trip_create" || name === "trip_open") {
+    const object = unwrapObject(withId);
+    if (!object) return loosenMcpInput(withId);
+    return loosenMcpInput(
+      object
+        .extend({
+          confirmed: z.preprocess(
+            (value) => value === true || value === "true",
+            z
+              .boolean()
+              .optional()
+              .describe(
+                name === "trip_create"
+                  ? "true only after the advisor confirms they want this trip created."
+                  : "true only after the advisor confirms they want this trip opened.",
+              ),
+          ),
+        })
+        .strict(),
+    );
+  }
+  if (name !== "hotel_find") return loosenMcpInput(withId);
   const object = unwrapObject(withId);
-  if (!object) return withId;
-  return object
-    .extend({
-      limit: coercedMcpLimit(),
-    })
-    .strict();
+  if (!object) return loosenMcpInput(withId);
+  return loosenMcpInput(
+    object
+      .extend({
+        limit: coercedMcpLimit(),
+      })
+      .strict(),
+  );
 }
 
 const NEGATIVE_RESULT =

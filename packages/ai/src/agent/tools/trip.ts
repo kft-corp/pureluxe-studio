@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { tripMessages } from "@pureluxe/shared";
+
 import type { TripFacts } from "../../types";
 
 import { defineAgentTool } from "./define-tool";
@@ -99,7 +101,9 @@ export const tripSetTravellersTool = defineAgentTool({
   mode: "write",
   progress: () => "Updating travellers…",
   run: async (input, handlers, call) => {
-    if (input.add.length + input.remove.length === 0) return { error: "Add or remove at least one person." };
+    if (input.add.length + input.remove.length === 0) {
+      return { error: tripMessages.error.travellersEmpty, code: "trips.travellers_empty" };
+    }
     return handlers.setTravellers(
       {
         add: input.add.map((person) => {

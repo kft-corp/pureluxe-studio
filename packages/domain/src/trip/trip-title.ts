@@ -4,18 +4,41 @@ export const NEW_TRIP_TITLE = "New trip";
 export type TripTitleParts = {
   clientName?: string | null;
   city?: string | null;
+  /** Stay cities in trip order. Multi-city titles name every city. */
+  cities?: Array<string | null | undefined> | null;
   hotel?: string | null;
 };
 
+function uniqueCities(parts: TripTitleParts): string[] {
+  const fromList = (parts.cities ?? [])
+    .map((city) => city?.trim() || "")
+    .filter(Boolean);
+  const source = fromList.length > 0 ? fromList : [parts.city?.trim() || ""].filter(Boolean);
+  const seen = new Set<string>();
+  const cities: string[] = [];
+  for (const city of source) {
+    const key = city.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cities.push(city);
+  }
+  return cities;
+}
+
+function placeLabel(parts: TripTitleParts): string | null {
+  const cities = uniqueCities(parts);
+  if (cities.length > 0) return cities.join(" · ");
+  return parts.hotel?.trim() || null;
+}
+
 /**
  * Build an auto trip title.
- * Prefer Client · City, else Client · Hotel, else Client, else place, else "New trip".
+ * Prefer Client · City, or Client · City · City for multi-city.
+ * Else Client · Hotel, else Client, else place, else "New trip".
  */
 export function buildTripAutoTitle(parts: TripTitleParts): string {
   const client = parts.clientName?.trim() || null;
-  const city = parts.city?.trim() || null;
-  const hotel = parts.hotel?.trim() || null;
-  const place = city || hotel;
+  const place = placeLabel(parts);
 
   if (client && place) return `${client} · ${place}`;
   if (client) return client;
@@ -37,8 +60,12 @@ function shouldReplaceTripTitle(
     return true;
   }
 
-  const place = parts.city?.trim() || parts.hotel?.trim() || null;
+  const place = placeLabel(parts);
   if (place && cur === place) return true;
+  // Auto titles are "{lead} · {cities}". A lead change must still replace that form.
+  if (place && cur.endsWith(` · ${place}`)) return true;
+  const city = parts.city?.trim() || null;
+  if (city && cur === city) return true;
 
   return false;
 }

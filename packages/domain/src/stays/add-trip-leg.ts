@@ -5,6 +5,7 @@ import { requireEditableTrip } from "../access/require-assigned-trip";
 import { assertNoUnconfirmedOverlap, markQuoteStale } from "./stay-side-effects";
 import { closeTripRateSearches } from "../rate-helpers/rate-search-store";
 import { buildTripDetail, type TripDetail } from "../trip/trip-detail";
+import { refreshTripAutoTitle } from "../trip/refresh-trip-title";
 import { assertStayInsideTrip } from "../trip/trip-window";
 
 /**
@@ -44,6 +45,7 @@ export async function addTripLeg(
   });
 
   await markQuoteStale(trip.id);
+  await refreshTripAutoTitle(trip.id);
   await closeTripRateSearches(trip.id);
   const fresh = (await findTripById(trip.id)) ?? trip;
   return {

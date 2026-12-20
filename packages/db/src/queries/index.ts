@@ -123,6 +123,7 @@ export {
   findContractOfferMatch,
   findPropertyByExternalKey,
   findLatestRateSearch,
+  listLatestRateSearchesForTrip,
   listOpenRateSearchesForTrip,
   findRecentRateSearchesForTrip,
   findRateAddonMatch,

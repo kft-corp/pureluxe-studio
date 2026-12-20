@@ -11,6 +11,12 @@ export { isQuoteAccepted, isQuoteWithClient, isTripClosed } from "../access/trip
 export { requireActiveClient } from "../clients/require-active-client";
 export { createTrip } from "./create-trip";
 export { getTripDetail } from "./get-trip-detail";
+export { refreshTripAutoTitle } from "./refresh-trip-title";
+export {
+  getTripPlanningStatus,
+  type TripPlanningStatus,
+  type TripStayShopStatus,
+} from "./trip-planning-status";
 export { listTripBuilderTrips, type TripListItem, type TripListResult } from "./list-trips";
 export { updateTrip } from "./update-trip";
 export { shiftTripDates } from "./shift-trip-dates";

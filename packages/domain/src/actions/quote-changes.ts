@@ -528,25 +528,23 @@ async function resolveOffer(
 
   if (option.rateRef) {
     const stored = await loadStoredRateOption(option.rateRef);
-    if (stored?.tripId && stored.tripId !== tripId) return null;
-    if (stored?.searchedAt && !isRateShopOpenForDraft(stored.searchedAt)) {
+    if (!stored || stored.tripId !== tripId) return null;
+    if (stored.searchedAt && !isRateShopOpenForDraft(stored.searchedAt)) {
       return null;
     }
-    if (stored) {
-      if (namedStay && !shopBelongsToStay(stored, namedStay)) {
-        throw new AppError({
-          userMessage: rateMessages.error.quoteStayMismatch(option.hotel),
-          code: "trips.quote_stay_mismatch",
-          status: 409,
-        });
-      }
-      return {
-        rateOption: stored.option,
-        resultId: stored.result.id,
-        legId: namedStay?.leg_id ?? stored.legId,
-        destinationText: stored.destinationText,
-      };
+    if (namedStay && !shopBelongsToStay(stored, namedStay)) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteStayMismatch(option.hotel),
+        code: "trips.quote_stay_mismatch",
+        status: 409,
+      });
     }
+    return {
+      rateOption: stored.option,
+      resultId: stored.result.id,
+      legId: namedStay?.leg_id ?? stored.legId,
+      destinationText: stored.destinationText,
+    };
   }
   const matched = await findStoredRateByHotelRoom(
     tripId,
@@ -735,9 +733,22 @@ export function addQuoteOptions(
       false,
     );
 
+    // Research or foreign rate_ref must not silently remap onto this trip.
+    const researchRefs = input.options.filter(
+      (row) =>
+        Boolean(row.rateRef) && missing.includes(`${row.hotel} · ${row.room}`),
+    );
+    if (researchRefs.length > 0) {
+      throw new AppError({
+        userMessage: rateMessages.error.researchRateRef,
+        code: "trips.research_rate_ref",
+        status: 409,
+      });
+    }
+
     // Chat-only recovery: stale/missing shop → one silent re-search → remap once.
     let didRefresh = false;
-    if (missing.length > 0) {
+    if (missing.length > 0 && researchRefs.length === 0) {
       const hotels = [
         ...new Set(
           input.options

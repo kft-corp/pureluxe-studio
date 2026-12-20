@@ -80,6 +80,30 @@ function isIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
+/** Research shops are a look only. Quote attach needs a trip shop rate_ref. */
+function stripResearchRateRefs<T>(hotels: T[], savedOnTrip: boolean): T[] {
+  if (savedOnTrip) return hotels;
+  return hotels.map((hotel) => {
+    if (!hotel || typeof hotel !== "object") return hotel;
+    const row = hotel as Record<string, unknown>;
+    const rooms = Array.isArray(row.rooms)
+      ? row.rooms.map((group) => {
+          if (!group || typeof group !== "object") return group;
+          const groupRow = group as Record<string, unknown>;
+          const rates = Array.isArray(groupRow.rates)
+            ? groupRow.rates.map((rate) =>
+                rate && typeof rate === "object"
+                  ? { ...(rate as Record<string, unknown>), rate_ref: null }
+                  : rate,
+              )
+            : groupRow.rates;
+          return { ...groupRow, rates, rate_ref: null };
+        })
+      : row.rooms;
+    return { ...row, rooms, rate_ref: null } as T;
+  });
+}
+
 function partyFromDetail(detail: TripDetail | null) {
   const travellers = detail?.travellers ?? [];
   if (travellers.length === 0) return { adults: undefined, children: undefined };
@@ -637,7 +661,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       if (!tripId && !brief) {
         return {
           ...mcpResult,
-          hotels: slimTeamMcpRateSearchHotels(packedHotels),
+          hotels: stripResearchRateRefs(slimTeamMcpRateSearchHotels(packedHotels), false),
           ...slice,
           client_context: null,
         };
@@ -648,8 +672,9 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           ...hotel,
           options: hotel.options.map((option) => ({
             ...option,
-            rate_ref:
-              ("rate_ref" in option && option.rate_ref) || null,
+            rate_ref: tripId
+              ? ("rate_ref" in option && option.rate_ref) || null
+              : null,
             ...clientFitForRoom(option, brief, party),
           })),
           rooms: Array.isArray(hotel.rooms)
@@ -677,7 +702,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         ...(researchAges?.source === "client_file"
           ? { child_ages_source: "client_file" }
           : {}),
-        hotels: slimTeamMcpRateSearchHotels(fittedHotels),
+        hotels: stripResearchRateRefs(slimTeamMcpRateSearchHotels(fittedHotels), Boolean(tripId)),
       };
     },
 
@@ -706,19 +731,12 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       };
     },
 
-    setClient: async (input) =>
-      withPdfIfQuoteChanged(await setTripClient(change("trip_set_client", input), input), false),
+    setClient: async (input) => setTripClient(change("trip_set_client", input), input),
     setTravellers: async (input) =>
-      withPdfIfQuoteChanged(
-        await setTripTravellers(change("trip_set_travellers", input), input),
-        false,
-      ),
-    setDates: async (input) =>
-      withPdfIfQuoteChanged(await setTripDates(change("trip_set_dates", input), input), false),
-    setStays: async (input) =>
-      withPdfIfQuoteChanged(await setTripStays(change("trip_set_stays", input), input), false),
-    removeStay: async (input) =>
-      withPdfIfQuoteChanged(await removeTripStay(change("trip_remove_stay", input), input), false),
+      setTripTravellers(change("trip_set_travellers", input), input),
+    setDates: async (input) => setTripDates(change("trip_set_dates", input), input),
+    setStays: async (input) => setTripStays(change("trip_set_stays", input), input),
+    removeStay: async (input) => removeTripStay(change("trip_remove_stay", input), input),
     shiftDates: async (input) =>
       withPdfIfQuoteChanged(await shiftTrip(change("trip_shift_dates", input), input), false),
     undo: async () => withPdfIfQuoteChanged(await undoTripChange(change("trip_undo", {})), false),

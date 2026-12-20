@@ -123,6 +123,7 @@ export {
 export {
   expireRateSearches,
   findLatestRateSearch,
+  listLatestRateSearchesForTrip,
   listOpenRateSearchesForTrip,
   findRecentRateSearchesForTrip,
   findRateSearchByEventId,

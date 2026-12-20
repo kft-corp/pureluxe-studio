@@ -718,7 +718,7 @@ function utcToday(): string {
 
 function hotelFindCacheKey(input: FindHotelsInput): string {
   return [
-    "hotel-find-v13",
+    "hotel-find-v14",
     input.name?.trim().toLowerCase() ?? "",
     input.destination?.trim().toLowerCase() ?? "",
     input.tier ?? "",
@@ -761,6 +761,63 @@ async function withHotelFindFromPrices(
     hotels: attached.hotels,
     starting_price_basis: attached.basis,
     note: [result.note, attached.note].filter(Boolean).join(" ") || null,
+  };
+}
+
+function stripHotelFindFromPriceNotes(note: string | null | undefined): string | null {
+  const drop = [
+    hotelMessages.note.hotelFindFromPriceGuide,
+    hotelMessages.note.hotelFindChildAgesNeeded,
+    hotelMessages.note.hotelFindBudgetSkippedNoPrice,
+  ];
+  let next = note?.trim() ?? "";
+  for (const line of drop) {
+    next = next.split(line).join(" ");
+  }
+  next = next.replace(/\s{2,}/g, " ").trim();
+  return next || null;
+}
+
+/** Retry a timed-out from-price shop. Hotel suggestions stay even if prices miss. */
+async function retryTimedOutHotelFindPrices(
+  result: FindHotelsResult,
+  input: FindHotelsInput,
+): Promise<FindHotelsResult> {
+  if (result.hotels.length === 0) return result;
+  if (result.starting_price_basis?.from_price_timed_out !== true) return result;
+  const parsedBudget = parseHotelFindBudget(input);
+  const budget = parsedBudget.ok ? parsedBudget.budget : null;
+  const priced = await withHotelFindFromPrices(
+    { ...result, note: stripHotelFindFromPriceNotes(result.note) },
+    input,
+    budget?.currency ?? null,
+  );
+  if (!budget || priced.starting_price_basis?.from_price_timed_out) {
+    if (budget && priced.starting_price_basis?.from_price_timed_out) {
+      return {
+        ...priced,
+        note:
+          [priced.note, hotelMessages.note.hotelFindBudgetSkippedNoPrice]
+            .filter(Boolean)
+            .join(" ") || null,
+      };
+    }
+    return priced;
+  }
+  const budgeted = filterHotelsByBudget(priced.hotels, budget);
+  const mismatchNote = budgeted.currencyMismatch
+    ? hotelMessages.note.hotelFindBudgetCurrencyMismatch(
+        budgeted.currencyMismatch,
+        budget.currency,
+      )
+    : null;
+  const budgetNote = hotelFindBudgetNote(budgeted.unconfirmed, budgeted.hotels.length === 0);
+  return {
+    ...priced,
+    hotels: budgeted.hotels,
+    from_price_unconfirmed: budgeted.unconfirmed,
+    note:
+      [priced.note, budgetNote, mismatchNote].filter(Boolean).join(" ") || null,
   };
 }
 
@@ -1071,6 +1128,8 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   const ranked = sortShortlist(flagged, party, stayNeeds);
   let fromPriceBasis: FindHotelsResult["starting_price_basis"] = null;
   let fromPriceNote: string | null = null;
+  let fromPriceTimedOut = false;
+  let fromPriceLiveFailed = false;
   let priced = ranked;
   if (budget) {
     const window = ranked.slice(0, 10);
@@ -1084,8 +1143,11 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
     priced = attached.hotels;
     fromPriceBasis = attached.basis;
     fromPriceNote = attached.note;
+    fromPriceTimedOut = attached.timedOut;
+    fromPriceLiveFailed = attached.liveFailed;
   }
-  const budgeted = budget
+  const skipBudgetFilter = Boolean(budget && (fromPriceTimedOut || fromPriceLiveFailed));
+  const budgeted = budget && !skipBudgetFilter
     ? filterHotelsByBudget(priced, budget)
     : { hotels: priced, unconfirmed: [] as string[], currencyMismatch: null };
   const pool = budgeted.hotels;
@@ -1102,7 +1164,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
         party,
         stayNeeds,
       );
-  const pickedBudget = budget
+  const pickedBudget = budget && !skipBudgetFilter
     ? filterHotelsByBudget(picked.hotels, budget)
     : { hotels: picked.hotels, unconfirmed: [] as string[], currencyMismatch: null };
   const hotels = pickedBudget.hotels;
@@ -1163,9 +1225,12 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   } else if (anyShoppable) {
     note = rateMessages.find.shoppableOnly;
   }
-  const budgetNote = budget ? hotelFindBudgetNote(unconfirmed, false) : null;
-  if (budgetNote || mismatchNote) {
-    note = [note, budgetNote, mismatchNote].filter(Boolean).join(" ");
+  const budgetNote = budget && !skipBudgetFilter ? hotelFindBudgetNote(unconfirmed, false) : null;
+  const budgetSkipNote = skipBudgetFilter
+    ? hotelMessages.note.hotelFindBudgetSkippedNoPrice
+    : null;
+  if (budgetNote || mismatchNote || budgetSkipNote) {
+    note = [note, budgetNote, mismatchNote, budgetSkipNote].filter(Boolean).join(" ");
   }
 
   const shortlist = await attachExperiences(
@@ -1203,7 +1268,7 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
     ask: input.ask ?? null,
     prefHints: input.prefHints ?? null,
   });
-  return readStampedCache({
+  const cached = await readStampedCache({
     key: hotelFindCacheKey(input),
     stamp: hotelFindStamp,
     maxAgeMs: CACHE_TTL_HOTEL_MS,
@@ -1220,4 +1285,5 @@ export async function findHotels(input: FindHotelsInput): Promise<FindHotelsResu
       };
     },
   });
+  return retryTimedOutHotelFindPrices(cached, input);
 }

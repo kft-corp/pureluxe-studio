@@ -157,4 +157,5 @@ export type HotelFindFromPriceBasis = {
   dates_defaulted: boolean;
   party_defaulted: boolean;
   child_ages_missing: boolean;
+  from_price_timed_out: boolean;
 };
