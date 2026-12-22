@@ -45,6 +45,8 @@ export type TeamRateOption = {
   room_type: string | null;
   bed: string | null;
   view: string | null;
+  /** Size from Sabre room text, such as 34 m² / 366 sq ft. */
+  room_size: string | null;
   room_description: string | null;
   room_amenities: string[];
   accessible_room: boolean | null;
@@ -132,6 +134,7 @@ export type TeamRateRoomGroup = {
   room_type: string | null;
   bed: string | null;
   view: string | null;
+  room_size: string | null;
   room_amenities: string[];
   accessible_room: boolean | null;
   default_meal: string | null;
@@ -455,12 +458,69 @@ export function teamRateRoomLabel(option: {
   return option.room_name?.trim() || option.room_type?.trim() || "Room";
 }
 
+function titleCaseRoomCategory(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+/**
+ * Hotel category from Sabre room text, such as Hyde Park Suite.
+ * RoomType alone collapses Belgravia and Hyde Park when bed and view match.
+ */
+export function hotelRoomCategoryName(
+  roomDescription: string | null | undefined,
+): string | null {
+  const text = roomDescription?.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  const match = text.match(
+    /\b((?:[A-Za-z0-9][A-Za-z0-9' ]{0,48}?)(?:Junior Suite|Suite|Room))\b/i,
+  );
+  const raw = match?.[1]?.trim() ?? "";
+  if (!raw || raw.length < 4 || raw.length > 48) return null;
+  if (/^(CONNECTING|ACCESSIBLE)\b/i.test(raw)) return null;
+  return titleCaseRoomCategory(raw);
+}
+
+/**
+ * Room size from Sabre room text. Uses only figures Sabre wrote.
+ */
+export function hotelRoomSize(
+  roomDescription: string | null | undefined,
+): string | null {
+  const text = roomDescription?.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  const both = text.match(
+    /(\d+(?:\.\d+)?)\s*(?:M2|SQM|SQ\.?\s*M)\s*[-/]?\s*(\d+(?:\.\d+)?)\s*(?:FT2|SQFT|SQ\.?\s*FT)/i,
+  );
+  if (both?.[1] && both[2]) return `${both[1]} m² / ${both[2]} sq ft`;
+  const metric = text.match(/(\d+(?:\.\d+)?)\s*(?:M2|SQM|SQ\.?\s*M)\b/i);
+  const imperial = text.match(/(\d+(?:\.\d+)?)\s*(?:FT2|SQFT|SQ\.?\s*FT)\b/i);
+  if (metric?.[1] && imperial?.[1]) return `${metric[1]} m² / ${imperial[1]} sq ft`;
+  if (metric?.[1]) return `${metric[1]} m²`;
+  if (imperial?.[1]) return `${imperial[1]} sq ft`;
+  return null;
+}
+
+/** Sabre lists bed choices. Show them as or, not as beds in the same room. */
+export function shownBedChoice(bed: string | null | undefined): string | null {
+  const text = bed?.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  if (/\bor\b/i.test(text)) return text;
+  const parts = text
+    .split(/\s*,\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length > 1 ? parts.join(" or ") : text;
+}
+
 function groupKey(option: TeamRateOption): string {
   return [
     (option.property_name ?? "").trim().toLowerCase(),
-    (option.room_type ?? option.room_name ?? "room").trim().toLowerCase(),
+    (option.room_name ?? option.room_type ?? "room").trim().toLowerCase(),
     (option.bed ?? "").trim().toLowerCase(),
     (option.view ?? "").trim().toLowerCase(),
+    (option.room_size ?? "").trim().toLowerCase(),
   ].join("|");
 }
 
@@ -472,7 +532,7 @@ export function teamRateOptionFromNormalized(
   const raw = rawOf(option);
   // Keep Sabre RoomType separate from the returned room name.
   const roomType = asRawString(raw.room_type);
-  const bed = asRawString(raw.bed_type);
+  const bed = shownBedChoice(asRawString(raw.bed_type));
   const view = asRawString(raw.room_view);
   const roomAmenities = asRawStringList(raw.room_amenities);
   const programme = asRawString(raw.programme);
@@ -480,12 +540,15 @@ export function teamRateOptionFromNormalized(
     asRawString(raw.rate_plan_type_description) ?? asRawString(raw.rate_plan_type);
   const ratePlanName = asRawString(raw.rate_plan_name);
   const mappedRoom = option.room_name?.trim() ?? "";
+  const roomDescription = asRawString(raw.room_description);
+  const categoryRoom = hotelRoomCategoryName(roomDescription);
   const roomName =
-    mappedRoom &&
+    categoryRoom ||
+    (mappedRoom &&
     ratePlanName &&
     mappedRoom.toLowerCase() === ratePlanName.toLowerCase()
       ? roomType || mappedRoom
-      : option.room_name;
+      : option.room_name);
   const ratePlanDescription = asRawString(raw.rate_plan_description);
   const prepaid = asRawBool(raw.prepaid);
   const paymentTiming = asRawString(raw.payment_timing);
@@ -507,7 +570,8 @@ export function teamRateOptionFromNormalized(
     room_type: roomType,
     bed,
     view,
-    room_description: asRawString(raw.room_description),
+    room_size: hotelRoomSize(roomDescription),
+    room_description: roomDescription,
     room_amenities: roomAmenities,
     accessible_room: asRawBool(raw.accessible_room),
     board: option.board,
@@ -636,7 +700,7 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
       if (meal !== 0) return meal;
       return a.cost_internal - b.cost_internal;
     });
-    const categoryName = base.room_type?.trim() || base.room_name;
+    const categoryName = base.room_name?.trim() || base.room_type;
     return {
       room_name: categoryName,
       room_label: teamRateRoomLabel({
@@ -646,6 +710,7 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
       room_type: base.room_type,
       bed: base.bed,
       view: base.view,
+      room_size: base.room_size,
       room_amenities: base.room_amenities,
       accessible_room: base.accessible_room,
       default_meal: defaultMeal,
@@ -913,10 +978,10 @@ export function packTeamRateHotel(input: {
     const match = filtered.find((option) => {
       if (used.has(option)) return false;
       if (shown.rate_ref && option.rate_ref) return option.rate_ref === shown.rate_ref;
-      const optionRoom = (option.room_type ?? option.room_name ?? "")
+      const optionRoom = (option.room_name ?? option.room_type ?? "")
         .trim()
         .toLowerCase();
-      const shownRoom = (group.room_type ?? group.room_name ?? shown.room_name ?? "")
+      const shownRoom = (group.room_name ?? group.room_type ?? shown.room_name ?? "")
         .trim()
         .toLowerCase();
       return (
@@ -1131,7 +1196,16 @@ function shownMcpRoomRate(
     (typeof group.room_type === "string" && group.room_type.trim()) ||
     (typeof rate.room_type === "string" && rate.room_type.trim()) ||
     "";
-  const roomName = shownCategoryRoomName(rateRoom, planName, roomType, groupRoom);
+  const roomDescription =
+    typeof rate.room_description === "string" ? rate.room_description : null;
+  const roomName =
+    hotelRoomCategoryName(roomDescription) ||
+    shownCategoryRoomName(rateRoom, planName, roomType, groupRoom);
+  const roomSize =
+    (typeof rate.room_size === "string" && rate.room_size.trim()) ||
+    hotelRoomSize(roomDescription) ||
+    (typeof group.room_size === "string" && group.room_size.trim()) ||
+    null;
   const stayTotal =
     typeof rate.stay_total === "number"
       ? rate.stay_total
@@ -1154,8 +1228,13 @@ function shownMcpRoomRate(
   const row = omitEmptyFields({
     room_name: roomName,
     room_type: roomType || null,
-    bed: group.bed ?? rate.bed ?? null,
+    bed: shownBedChoice(
+      (typeof group.bed === "string" && group.bed) ||
+        (typeof rate.bed === "string" && rate.bed) ||
+        null,
+    ),
     view: group.view ?? rate.view ?? null,
+    room_size: roomSize,
     rate_ref: rate.rate_ref,
     stay_leg_id: rate.stay_leg_id,
     stay_total: stayTotal,
@@ -1281,12 +1360,16 @@ export function overlayConfirmedShownRow(
   const storedRoom = asShownString(shown.room_name) ?? option.room_name;
   const planName = asShownString(shown.rate_plan_name) ?? option.rate_plan_name;
   const roomType = asShownString(shown.room_type) ?? option.room_type;
+  const categoryRoom = hotelRoomCategoryName(
+    asShownString(shown.room_description) ?? option.room_description,
+  );
   const roomName =
-    storedRoom &&
+    categoryRoom ||
+    (storedRoom &&
     planName &&
     storedRoom.toLowerCase() === planName.toLowerCase()
       ? roomType || storedRoom
-      : storedRoom;
+      : storedRoom);
   const meal =
     shownMealFromRate({
       meal: asShownString(shown.meal) ?? option.meal,
@@ -1317,8 +1400,12 @@ export function overlayConfirmedShownRow(
         ? roomName
         : (asShownString(shown.room_label) ?? roomName ?? option.room_label),
     room_type: asShownString(shown.room_type) ?? option.room_type,
-    bed: asShownString(shown.bed) ?? option.bed,
+    bed: shownBedChoice(asShownString(shown.bed) ?? option.bed),
     view: asShownString(shown.view) ?? option.view,
+    room_size:
+      asShownString(shown.room_size) ??
+      hotelRoomSize(asShownString(shown.room_description) ?? option.room_description) ??
+      option.room_size,
     room_description: asShownString(shown.room_description) ?? option.room_description,
     board: meal,
     meal,
@@ -1411,13 +1498,22 @@ function shownMcpHotelRooms(hotel: McpRateSearchHotel): unknown {
           typeof rate.rate_plan_name === "string" ? rate.rate_plan_name.trim() : "";
         return Boolean(plan && groupRoom && plan.toLowerCase() === groupRoom.toLowerCase());
       });
-      const categoryName = planNamedGroup ? groupType || groupRoom : groupRoom || groupType;
+      const categoryName = planNamedGroup ? groupRoom || groupType : groupRoom || groupType;
       const shownRoomName = categoryName || group.room_name;
+      const firstRate = rates[0];
       const shown = omitEmptyFields({
         room_name: shownRoomName,
         room_type: groupType || group.room_type,
-        bed: group.bed,
+        bed: shownBedChoice(typeof group.bed === "string" ? group.bed : null),
         view: group.view,
+        room_size:
+          (typeof group.room_size === "string" && group.room_size.trim()) ||
+          (typeof firstRate?.room_size === "string" && firstRate.room_size.trim()) ||
+          hotelRoomSize(
+            typeof firstRate?.room_description === "string"
+              ? firstRate.room_description
+              : null,
+          ),
         client_fit: group.client_fit,
         recommended_for_client: group.recommended_for_client,
       });
@@ -1452,10 +1548,18 @@ export function slimMcpHotelFacts(facts: unknown): Record<string, unknown> | nul
   return {
     hotel: row.hotel ?? null,
     sabre_hotel_code: row.sabre_hotel_code ?? null,
+    chain_name: row.chain_name ?? null,
+    brand_name: row.brand_name ?? null,
+    rating: row.rating ?? null,
     address: row.address ?? null,
     city: row.city ?? null,
+    phone: row.phone ?? null,
     check_in_time: row.check_in_time ?? null,
     check_out_time: row.check_out_time ?? null,
+    amenities: Array.isArray(row.amenities) ? row.amenities : [],
+    cancellation_policy: row.cancellation_policy ?? null,
+    guarantee_policy: row.guarantee_policy ?? null,
+    deposit_policy: row.deposit_policy ?? null,
     currency: row.currency ?? null,
     rate_from: row.rate_from ?? null,
     rate_to: row.rate_to ?? null,

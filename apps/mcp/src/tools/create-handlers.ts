@@ -744,8 +744,9 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           ratePrograms: input.ratePrograms,
           includeNegotiated: input.includeNegotiated,
           compareGds: input.compareGds,
-          compact: input.compact === true,
-          refundableOnly: input.refundableOnly,
+          // Old get_hotel_details returns every room and plan. Host filters.
+          compact: false,
+          refundableOnly: false,
           includeOptions: true,
         },
         actor,

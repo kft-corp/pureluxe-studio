@@ -246,6 +246,7 @@ const ratesSearchOutputSchema = z
                     room_type: z.string().nullable().optional(),
                     bed: z.string().nullable().optional(),
                     view: z.string().nullable().optional(),
+                    room_size: z.string().nullable().optional(),
                     meal: z.string().nullable().optional(),
                     stay_total: z.number().optional(),
                     currency: z.string().optional(),
@@ -277,6 +278,7 @@ const ratesSearchOutputSchema = z
                     room_type: z.string().nullable().optional(),
                     bed: z.string().nullable().optional(),
                     view: z.string().nullable().optional(),
+                    room_size: z.string().nullable().optional(),
                     client_fit: clientFitSchema.optional(),
                     recommended_for_client: z.boolean().optional(),
                     rates: z

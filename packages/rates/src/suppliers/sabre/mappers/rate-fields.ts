@@ -1231,7 +1231,7 @@ function pickBedType(room: Record<string, unknown>): string | null {
       labels.push(text);
     }
   }
-  if (labels.length > 0) return labels.join(", ");
+  if (labels.length > 0) return labels.join(" or ");
   return asString(room.BedType) ?? asString(room.BedTypeDescription);
 }
 

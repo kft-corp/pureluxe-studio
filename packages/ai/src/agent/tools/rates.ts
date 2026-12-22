@@ -265,13 +265,13 @@ export const ratesSearchTool = defineAgentTool({
         .boolean()
         .optional()
         .describe(
-          "Compact mode (default false on MCP): false returns every room and every plan. Set true only when the advisor wants the lowest refundable rate per room category.",
+          "MCP ignores this and returns every room and every plan, like old get_hotel_details. Studio may still compact.",
         ),
       refundable_only: z
         .boolean()
         .optional()
         .describe(
-          "Filter to refundable rates only (defaults to true in compact mode, false in full mode).",
+          "MCP ignores this and returns refundable and non-refundable plans. The host filters refundable rows after the shop.",
         ),
       traveller_ids: z
         .array(z.string().uuid())
