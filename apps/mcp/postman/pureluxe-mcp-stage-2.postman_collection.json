@@ -72,7 +72,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.88`.\nMust run after `ping` before Stage 2 tools."
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.90`.\nMust run after `ping` before Stage 2 tools."
           },
           "response": []
         }
