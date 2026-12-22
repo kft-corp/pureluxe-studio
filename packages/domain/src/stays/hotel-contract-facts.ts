@@ -1,5 +1,7 @@
 import {
+  findActiveKbEntityByPropertyId,
   findActivePropertyById,
+  findKbHotelStayInfo,
   listActiveContractOffersForStay,
   listActivePropertyContractsForProperty,
   listActiveRateAddonsForStay,
@@ -13,6 +15,7 @@ import {
 } from "@pureluxe/db";
 import {
   readContractPolicies,
+  type NormalizedRateOption,
   type PolicyRuleV2,
 } from "@pureluxe/rates";
 
@@ -24,6 +27,9 @@ export type HotelStayFacts = {
   contractCount: number;
   checkInTime: string | null;
   checkOutTime: string | null;
+  address: string | null;
+  phone: string | null;
+  city: string | null;
   /** Advisor chat. Omits bank account numbers. */
   chatBrief: string | null;
   /** Studio-only booking note, including payout when the contract has it. */
@@ -401,6 +407,12 @@ export async function loadHotelStayFacts(input: {
   contractId: string | null;
 }): Promise<HotelStayFacts | null> {
   const property = await findActivePropertyById(input.propertyId);
+  const entity = await findActiveKbEntityByPropertyId(input.propertyId);
+  const stayInfo = entity ? await findKbHotelStayInfo(entity.id) : null;
+  const address = [entity?.address_line_1, entity?.address_line_2]
+    .map((line) => line?.trim())
+    .filter((line): line is string => Boolean(line))
+    .join(", ");
   const allContracts = await listActivePropertyContractsForProperty(input.propertyId);
   const dated =
     input.checkIn && input.checkOut
@@ -427,6 +439,8 @@ export async function loadHotelStayFacts(input: {
     checkInTime = checkInTime ?? times.checkIn;
     checkOutTime = checkOutTime ?? times.checkOut;
   }
+  checkInTime = checkInTime ?? clockTime(stayInfo?.check_in_time ?? null);
+  checkOutTime = checkOutTime ?? clockTime(stayInfo?.check_out_time ?? null);
 
   const addons =
     input.checkIn && input.checkOut
@@ -499,6 +513,9 @@ export async function loadHotelStayFacts(input: {
     contractCount: allContracts.length,
     checkInTime,
     checkOutTime,
+    address: address || null,
+    phone: property?.general_phone?.trim() || null,
+    city: property?.city?.trim() || null,
     chatBrief: [intro, ...chatBlocks].filter(Boolean).join("\n\n") || null,
     recordNotes: recordBlocks.join("\n\n") || null,
     paymentLines,
@@ -515,6 +532,89 @@ export async function loadHotelStayFacts(input: {
     // MVP (#29): never surface hotel commission / min markup as pricing guidance.
     markup: null,
   };
+}
+
+function joinFactLines(lines: string[]): string | null {
+  const text = lines.map((line) => line.trim()).filter(Boolean).join(" ");
+  return text || null;
+}
+
+function rawRecord(option: NormalizedRateOption): Record<string, unknown> {
+  return option.raw && typeof option.raw === "object" ? option.raw : {};
+}
+
+function rawText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Copy stored hotel and contract facts onto shopped rows.
+ * Contracted / pasted rows get payment, cancel, benefits, and terms from the contract.
+ * Hotel address and times go on every row so hotel_facts can read them.
+ */
+export function applyStayFactsToRateOptions(
+  options: NormalizedRateOption[],
+  facts: HotelStayFacts | null,
+): NormalizedRateOption[] {
+  if (!facts) return options;
+  const payment = joinFactLines(facts.paymentLines);
+  const cancellation = joinFactLines(facts.cancellationLines);
+  const terms = joinFactLines([
+    ...facts.offers,
+    ...facts.stayRules,
+    ...facts.contractTerms,
+    facts.contract?.notes?.trim() || "",
+  ]);
+  return options.map((option) => {
+    const raw = rawRecord(option);
+    const offline =
+      option.rate_source_code === "offline_contracted" ||
+      option.rate_source_code === "offline_manual";
+    const benefits =
+      Array.isArray(raw.benefits) && raw.benefits.length > 0
+        ? raw.benefits
+        : option.inclusions.length > 0
+          ? option.inclusions
+          : option.rate_source_code === "offline_contracted"
+            ? facts.benefitLines
+            : [];
+    return {
+      ...option,
+      payment_summary: offline
+        ? option.payment_summary ?? payment
+        : option.payment_summary,
+      cancellation_summary: offline
+        ? option.cancellation_summary ?? cancellation
+        : option.cancellation_summary,
+      inclusions:
+        option.inclusions.length > 0
+          ? option.inclusions
+          : option.rate_source_code === "offline_contracted"
+            ? facts.benefitLines
+            : option.inclusions,
+      raw: {
+        ...raw,
+        hotel_address: rawText(raw.hotel_address) ?? facts.address,
+        hotel_city: rawText(raw.hotel_city) ?? facts.city,
+        hotel_phone: rawText(raw.hotel_phone) ?? facts.phone,
+        hotel_check_in_time: rawText(raw.hotel_check_in_time) ?? facts.checkInTime,
+        hotel_check_out_time:
+          rawText(raw.hotel_check_out_time) ?? facts.checkOutTime,
+        hotel_cancellation_policy:
+          rawText(raw.hotel_cancellation_policy) ?? cancellation,
+        ...(offline
+          ? {
+              benefits,
+              rate_terms: rawText(raw.rate_terms) ?? terms,
+              tax_inclusive:
+                raw.tax_inclusive ?? raw.taxes_included ?? null,
+              taxes_included:
+                raw.taxes_included ?? raw.tax_inclusive ?? null,
+            }
+          : {}),
+      },
+    };
+  });
 }
 
 /** Wording that belongs on the studio file, not on a quote the client reads. */

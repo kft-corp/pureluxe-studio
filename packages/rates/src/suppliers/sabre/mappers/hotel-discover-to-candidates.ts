@@ -1,4 +1,4 @@
-import { asArray, asRecord, asString } from "../helpers";
+import { asArray, asRecord, asString, shoppingSabreHotelCode } from "../helpers";
 import { extractHotelAdvisorFacts } from "./rate-fields";
 
 /** Open-GDS discover hit — code + name + advisor facts (never a properties row). */
@@ -41,7 +41,7 @@ export function mapHotelDiscoverToCandidates(
     if (!hotel) continue;
 
     const hotelInfo = asRecord(hotel.HotelInfo) ?? hotel;
-    const hotelCode = asString(hotelInfo.HotelCode);
+    const hotelCode = shoppingSabreHotelCode(hotelInfo);
     const hotelName = asString(hotelInfo.HotelName);
     if (!hotelCode || !hotelName) continue;
 

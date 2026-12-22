@@ -34,10 +34,17 @@ export {
 } from "./classify-error";
 export { defaultDiscoverStayDates } from "./discover-stay";
 export { asArray, asNumber, asRecord, asString } from "./json";
+export {
+  isShortSabreHotelCode,
+  preferredShoppingSabreHotelCode,
+  shoppingSabreHotelCode,
+} from "./shopping-hotel-code";
 export { sabreLog } from "./log";
 export {
   ratePlanMatchesRequested,
+  SABRE_MAX_RATE_PLAN_CODES,
   sabreProgrammeLabelFromRows,
+  sabreRatePlanCodeChunks,
   sabreRatePlanCodeIsAccessCode,
   sabreRatePlanCodesFromRows,
 } from "./negotiated-codes";

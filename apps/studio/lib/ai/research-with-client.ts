@@ -14,13 +14,20 @@ import {
   resolvePlanningClientBrief,
   resolvePlanningParty,
   resolveResearchChildAges,
+  resolveTravellingPartyContext,
   searchRatesForHotels,
   type FindHotelsInput,
   type TeamClientBrief,
+  type TripTravellerRef,
 } from "@pureluxe/domain";
 import { placeMessages, type PlaceNoteScope, type PlaceNoteTopic } from "@pureluxe/shared";
 type Party = { adults: number; children: number };
 type RatesActor = { memberId: string };
+type FitOptions = {
+  tripLeadClientId?: string | null;
+  party?: Party;
+  tripTravellers?: TripTravellerRef[] | null;
+};
 
 async function resolveBrief(input: {
   tripLeadClientId?: string | null;
@@ -37,21 +44,46 @@ async function resolveBrief(input: {
   });
 }
 
+function travellingFit(
+  brief: TeamClientBrief | null,
+  options: FitOptions | undefined,
+  stated?: { adults?: number; children?: number; ages?: number[] } | null,
+  travellerIds?: string[] | null,
+) {
+  return resolveTravellingPartyContext({
+    brief,
+    tripTravellers: options?.tripTravellers ?? null,
+    stated,
+    travellerIds,
+    tripParty: options?.party
+      ? { adults: options.party.adults, children: options.party.children }
+      : null,
+  });
+}
+
 /** Studio hotel_find with MCP-style client fit (research or trip lead). */
 export async function findHotelsWithClientFit(
-  input: FindHotelsInput & { clientId?: string | null },
-  options?: {
-    tripLeadClientId?: string | null;
-    party?: Party;
-  },
+  input: FindHotelsInput & { clientId?: string | null; travellerIds?: string[] | null },
+  options?: FitOptions,
 ) {
   const party = options?.party ?? { adults: 2, children: 0 };
-  const brief = await resolveBrief({
+  const pack = await resolveBrief({
     tripLeadClientId: options?.tripLeadClientId,
     researchClientId: input.clientId,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
   });
+  const fit = travellingFit(
+    pack,
+    options,
+    {
+      adults: input.adults ?? undefined,
+      children: input.children ?? undefined,
+      ages: input.childAges ?? undefined,
+    },
+    input.travellerIds,
+  );
+  const brief = fit.brief;
   const prefHints = prefHintsFromClientBrief(brief);
   const planning = clientPlanningContext(brief);
   const planningParty = resolvePlanningParty({
@@ -108,7 +140,7 @@ export async function findHotelsWithClientFit(
     client_name: planning.client_name,
     client_tier: planning.tier,
     client_note:
-      [planning.note, tierNote, result.note].filter(Boolean).join(" ") || null,
+      [fit.note ?? planning.note, tierNote, result.note].filter(Boolean).join(" ") || null,
     hotels: result.hotels.map((hotel) => {
       const client_fit = clientFitForHotel(hotel, brief);
       return {
@@ -139,23 +171,28 @@ export async function getPlaceNotesWithClientFit(
     children?: number;
     full?: boolean;
     clientId?: string | null;
+    travellerIds?: string[] | null;
     ask?: string;
   },
-  options?: {
-    tripLeadClientId?: string | null;
-    party?: Party;
-  },
+  options?: FitOptions,
 ) {
-  const party = {
-    adults: input.adults ?? options?.party?.adults,
-    children: input.children ?? options?.party?.children,
-  };
-  const brief = await resolveBrief({
+  const pack = await resolveBrief({
     tripLeadClientId: options?.tripLeadClientId,
     researchClientId: input.clientId,
     checkIn: input.travelFrom,
     checkOut: input.travelTo,
   });
+  const fit = travellingFit(
+    pack,
+    options,
+    { adults: input.adults, children: input.children },
+    input.travellerIds,
+  );
+  const brief = fit.brief;
+  const party = {
+    adults: input.adults ?? fit.party.adults ?? options?.party?.adults,
+    children: input.children ?? fit.party.children ?? options?.party?.children,
+  };
   const rank = experienceRankFromClient(brief, party, input.ask ?? "");
   const notes = await getTeamPlaceNotes({
     topic: input.topic as PlaceNoteTopic,
@@ -221,7 +258,7 @@ export async function getPlaceNotesWithClientFit(
     where,
     client_selected: planning.selected,
     client_name: planning.client_name,
-    client_note: askOnly ? placeMessages.note.askShortlist : planning.note,
+    client_note: askOnly ? placeMessages.note.askShortlist : (fit.note ?? planning.note),
     experiences: notes.experiences.map((item) => ({
       ...item,
       ...clientFitForExperience(item, brief),
@@ -239,15 +276,18 @@ export async function getHotelWithClientFit(
     checkIn?: string;
     checkOut?: string;
     clientId?: string | null;
+    travellerIds?: string[] | null;
   },
-  options?: { tripLeadClientId?: string | null },
+  options?: FitOptions,
 ) {
-  const brief = await resolveBrief({
+  const pack = await resolveBrief({
     tripLeadClientId: options?.tripLeadClientId,
     researchClientId: input.clientId,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
   });
+  const fit = travellingFit(pack, options, null, input.travellerIds);
+  const brief = fit.brief;
   const planning = clientPlanningContext(brief);
   const result = await getTeamHotelFacts({
     name: input.name,
@@ -262,7 +302,7 @@ export async function getHotelWithClientFit(
     ...result,
     client_selected: planning.selected,
     client_name: planning.client_name,
-    client_note: planning.note,
+    client_note: fit.note ?? planning.note,
     hotels: result.hotels.map((hotel) => {
       const client_fit = clientFitForHotel(
         {
@@ -292,9 +332,10 @@ export async function getHotelWithClientFit(
 export async function searchRatesWithClientFit(
   input: Parameters<typeof searchRatesForHotels>[0] & {
     clientId?: string | null;
+    travellerIds?: string[] | null;
   },
   actor: RatesActor,
-  options?: { tripLeadClientId?: string | null },
+  options?: FitOptions,
 ) {
   const result = await searchRatesForHotels(
     {
@@ -313,25 +354,37 @@ export async function searchRatesWithClientFit(
       currency: input.currency,
       ratePrograms: input.ratePrograms,
       includeNegotiated: input.includeNegotiated,
+      compareGds: input.compareGds,
       compact: input.compact,
       refundableOnly: input.refundableOnly,
       includeOptions: input.includeOptions,
     },
     actor,
   );
-  const brief = await resolveBrief({
+  const pack = await resolveBrief({
     tripLeadClientId: options?.tripLeadClientId,
     researchClientId: input.clientId,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
   });
+  const fit = travellingFit(
+    pack,
+    options,
+    {
+      adults: input.adults,
+      children: (input.children ?? 0) + (input.infants ?? 0),
+      ages: input.childAges,
+    },
+    input.travellerIds,
+  );
+  const brief = fit.brief;
   const planning = clientPlanningContext(brief);
   if (!brief) {
     return {
       ...result,
       client_selected: false,
       client_name: null,
-      client_note: planning.note,
+      client_note: fit.note ?? planning.note,
     };
   }
   const hotels = Array.isArray(result.hotels) ? result.hotels : [];
@@ -339,7 +392,7 @@ export async function searchRatesWithClientFit(
     ...result,
     client_selected: planning.selected,
     client_name: planning.client_name,
-    client_note: planning.note,
+    client_note: fit.note ?? planning.note,
     hotels: hotels.map((hotel) => {
       if (!hotel || typeof hotel !== "object") return hotel;
       const row = hotel as {
@@ -351,7 +404,7 @@ export async function searchRatesWithClientFit(
         options: Array.isArray(row.options)
           ? row.options.map((option) => ({
               ...option,
-              ...clientFitForRoom(option, brief),
+              ...clientFitForRoom(option, brief, fit.party),
             }))
           : row.options,
         rooms: Array.isArray(row.rooms)
@@ -359,7 +412,9 @@ export async function searchRatesWithClientFit(
               ...group,
               ...clientFitForRoom(
                 {
-                  room_name: group.room_type as string | undefined,
+                  room_name:
+                    (group.room_name as string | undefined) ??
+                    (group.room_type as string | undefined),
                   room_label: group.room_label as string | undefined,
                   board: group.default_meal as string | undefined,
                   view: group.view as string | undefined,
@@ -367,6 +422,7 @@ export async function searchRatesWithClientFit(
                   room_amenities: group.room_amenities as string[] | undefined,
                 },
                 brief,
+                fit.party,
               ),
             }))
           : row.rooms,

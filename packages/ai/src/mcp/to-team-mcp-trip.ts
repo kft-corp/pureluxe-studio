@@ -145,16 +145,12 @@ function stayPartyMatches(
 function nextAction(input: {
   pdfStale: boolean;
   anyShopStale: boolean;
-  anyShopNone: boolean;
   roomsOnAllStays: boolean;
   pdfReady: boolean;
   status: string;
 }): TeamMcpTripNextAction {
   if (input.pdfStale) return "stale_pdf";
-  if (input.anyShopStale) return "reshop_stale";
-  if (!input.roomsOnAllStays && (input.anyShopNone || input.anyShopStale)) {
-    return "reshop_missing";
-  }
+  if (input.anyShopStale && !input.roomsOnAllStays) return "reshop_stale";
   const quoteOpen =
     input.status !== "quote_sent" &&
     input.status !== "waiting_on_client" &&
@@ -343,7 +339,6 @@ export function toTeamMcpTripRead(input: {
     next_action: nextAction({
       pdfStale: planningStatus.pdf.stale,
       anyShopStale,
-      anyShopNone,
       roomsOnAllStays,
       pdfReady,
       status: detail.trip.status,

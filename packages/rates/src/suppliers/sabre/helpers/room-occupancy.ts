@@ -6,6 +6,8 @@
  * splits into one multi-room payload.
  */
 
+import { rateMessages } from "@pureluxe/shared";
+
 export type RoomOccupancy = {
   adults: number;
   children?: number;
@@ -61,19 +63,26 @@ export function buildMatchingRoomOccupancies(input: {
   const childrenPer = childTotal / roomCount;
   if (adultsPer < 1) return null;
 
-  const ages = (input.childAges ?? []).map((a) => Math.floor(a));
+  const ages = (input.childAges ?? [])
+    .filter((age) => Number.isFinite(age) && age >= 0)
+    .map((age) => Math.floor(age));
+  if (childTotal > 0 && ages.length < childTotal) return null;
   const ageQueue = [...ages];
-  return Array.from({ length: roomCount }, () => {
+  const roomsOut: RoomOccupancy[] = [];
+  for (let roomIndex = 0; roomIndex < roomCount; roomIndex += 1) {
     const roomAges: number[] = [];
     for (let i = 0; i < childrenPer; i += 1) {
-      roomAges.push(ageQueue.shift() ?? 8);
+      const nextAge = ageQueue.shift();
+      if (nextAge == null) return null;
+      roomAges.push(nextAge);
     }
-    return {
+    roomsOut.push({
       adults: adultsPer,
       children: childrenPer,
       ...(childrenPer > 0 ? { childAges: roomAges } : {}),
-    };
-  });
+    });
+  }
+  return roomsOut;
 }
 
 /**
@@ -282,17 +291,47 @@ export function validateRoomOccupancies(input: {
   // Fill missing per-room ages from global ages when counts match (ages may differ per room).
   if (childTotal > 0 && input.childAges && input.childAges.length === childTotal) {
     const ageQueue = input.childAges.map((a) => Math.floor(a));
-    const withAges = normalized.map((row) => {
+    const withAges: RoomOccupancy[] = [];
+    for (const row of normalized) {
       const children = row.children ?? 0;
-      if (children <= 0) return row;
-      if (row.childAges && row.childAges.length === children) return row;
+      if (children <= 0) {
+        withAges.push(row);
+        continue;
+      }
+      if (row.childAges && row.childAges.length === children) {
+        withAges.push(row);
+        continue;
+      }
       const roomAges: number[] = [];
       for (let i = 0; i < children; i += 1) {
-        roomAges.push(ageQueue.shift() ?? 8);
+        const nextAge = ageQueue.shift();
+        if (nextAge == null) {
+          return {
+            ok: false,
+            code: "invalid",
+            reason: rateMessages.error.childAgesRequired,
+          };
+        }
+        roomAges.push(nextAge);
       }
-      return { ...row, childAges: roomAges };
-    });
+      withAges.push({ ...row, childAges: roomAges });
+    }
     return { ok: true, rooms: withAges };
+  }
+
+  if (
+    childTotal > 0 &&
+    normalized.some(
+      (row) =>
+        (row.children ?? 0) > 0 &&
+        (row.childAges?.length ?? 0) < (row.children ?? 0),
+    )
+  ) {
+    return {
+      ok: false,
+      code: "invalid",
+      reason: rateMessages.error.childAgesRequired,
+    };
   }
 
   return { ok: true, rooms: normalized };

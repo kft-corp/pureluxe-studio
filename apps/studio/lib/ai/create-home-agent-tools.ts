@@ -47,6 +47,7 @@ export function createHomeAgentTools(options: Options): HomeAgentHandlers {
       findHotelsWithClientFit({
         ...input,
         clientId: input.clientId,
+        travellerIds: input.travellerIds,
         includeExperiences: input.includeExperiences ?? false,
       }),
 
@@ -54,6 +55,7 @@ export function createHomeAgentTools(options: Options): HomeAgentHandlers {
       getPlaceNotesWithClientFit({
         ...input,
         clientId: input.clientId,
+        travellerIds: input.travellerIds,
       }),
 
     getHotel: (input) =>
@@ -65,6 +67,7 @@ export function createHomeAgentTools(options: Options): HomeAgentHandlers {
         checkIn: input.checkIn,
         checkOut: input.checkOut,
         clientId: input.clientId,
+        travellerIds: input.travellerIds,
       }),
 
     createTrip: (input) =>

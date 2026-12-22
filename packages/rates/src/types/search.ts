@@ -57,6 +57,11 @@ export type SearchRatesRequest = {
   rate_programs?: string[];
   /** When false, skip gds_negotiated and return public/contracted rates only. Default true. */
   include_negotiated?: boolean;
+  /**
+   * When true, a contracted hotel also returns live GDS rates for comparison.
+   * Default false: contracted price stays the contract price.
+   */
+  compare_gds?: boolean;
   channel?: RateSearchChannel;
   /** Team member running the search (Studio). */
   requested_by_id?: string | null;

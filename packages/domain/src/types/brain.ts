@@ -62,10 +62,13 @@ export type RatesSearchInput = {
   currency?: string;
   ratePrograms?: string[];
   includeNegotiated?: boolean;
+  compareGds?: boolean;
   compact?: boolean;
   refundableOnly?: boolean;
   /** Research mode: load planning pack without a trip. */
   clientId?: string;
+  /** Named household travellers when the party is a subset of the family. */
+  travellerIds?: string[];
 };
 
 export type QuoteOptionRequest = {
@@ -76,6 +79,8 @@ export type QuoteOptionRequest = {
   currency?: string;
   rank?: number;
   rateRef?: string;
+  /** Rate plan name from rates_search when two plans share a room name. */
+  ratePlanName?: string;
   /** Stay this room belongs to. Required when two stays share a city. */
   legId?: string;
   /** 1-based stay order when leg_id is not passed. */

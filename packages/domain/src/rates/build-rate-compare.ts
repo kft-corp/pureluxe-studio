@@ -78,7 +78,8 @@ export function parseCancelByDate(
   raw: Record<string, unknown> | null | undefined,
 ): string | null {
   const fromRaw = asStringRaw(raw?.cancel_deadline);
-  if (fromRaw && /^\d{4}-\d{2}-\d{2}$/.test(fromRaw)) return fromRaw;
+  const fromRawDate = fromRaw?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+  if (fromRawDate) return fromRawDate;
 
   if (!summary?.trim()) return null;
   const iso = summary.match(/\buntil\s+(\d{4}-\d{2}-\d{2})\b/i);
@@ -328,6 +329,16 @@ function textIndicatesBreakfastIncluded(text: string | null | undefined): boolea
   if (/\bincludes?\s+breakfast\b/i.test(raw)) return true;
   if (/\bwith\s+breakfast\b/i.test(raw)) return true;
   if (/\bap\b[\s\w-]{0,24}\bbreakfast\b/i.test(raw)) return true;
+  if (/\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(raw)) {
+    return true;
+  }
+  if (
+    /\b(?:daily\s+)?(?:full|buffet|english|continental)\s+breakfast\b|\bbreakfast\s+for\s+(?:two|2)\b/i.test(
+      raw,
+    )
+  ) {
+    return true;
+  }
   if (raw.length <= 40 && /\bbreakfast\b/i.test(raw)) return true;
   return false;
 }
@@ -1499,6 +1510,9 @@ function hotelRow(
       alternatives: outcome.alternatives,
       empty_reason: outcome.empty_reason ?? null,
       nearby_dates: outcome.nearby_dates ?? [],
+      ...(outcome.contract_miss
+        ? { contract_miss: outcome.contract_miss }
+        : {}),
     };
   }
 
@@ -1532,8 +1546,14 @@ function hotelRow(
     rooms: compareRooms,
     notes: hotelNotes(compareRooms, checkIn, outcome.options),
     suggest_to_client: null,
-    note: null,
+    note: outcome.contract_miss ? outcome.note : null,
     alternatives: [],
+    ...(outcome.contract_miss
+      ? {
+          nearby_dates: outcome.nearby_dates ?? [],
+          contract_miss: outcome.contract_miss,
+        }
+      : {}),
   };
 }
 

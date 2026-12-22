@@ -4,6 +4,7 @@ import {
   needsRoomOccupancySplit,
   type RoomOccupancy,
 } from "./room-occupancy";
+import { SABRE_MAX_RATE_PLAN_CODES } from "./negotiated-codes";
 
 /** Stay / party fields shared by Sabre hotel rate shop calls. */
 export type SearchHotelRatesStay = {
@@ -38,11 +39,13 @@ function sabreRoomFromOccupancy(
     Children: children,
   };
   if (children > 0) {
-    const ages =
-      occupancy.childAges && occupancy.childAges.length > 0
-        ? occupancy.childAges.map((a) => String(Math.floor(a))).join(",")
-        : Array.from({ length: children }, () => "8").join(",");
-    room.ChildAges = ages;
+    const ages = (occupancy.childAges ?? [])
+      .filter((age) => Number.isFinite(age) && age >= 0)
+      .map((age) => Math.floor(age));
+    if (ages.length < children) {
+      throw new Error("CHILD_AGES_REQUIRED");
+    }
+    room.ChildAges = ages.slice(0, children).map((age) => String(age)).join(",");
   }
   return room;
 }
@@ -107,6 +110,9 @@ export function buildRateInfoRef(
   const ratePlanCodes = (input.ratePlanCodes ?? [])
     .map((c) => c.trim())
     .filter(Boolean);
+  if (ratePlanCodes.length > SABRE_MAX_RATE_PLAN_CODES) {
+    throw new Error("SABRE_RATE_PLAN_CODES_LIMIT");
+  }
   if (ratePlanCodes.length > 0) {
     rateInfoRef.RatePlanCandidates = {
       ExactMatchOnly: false,

@@ -228,21 +228,29 @@ const ratesSearchOutputSchema = z
             note: z.string().nullable().optional(),
             alternatives: z.array(z.string()).optional(),
             nearby_dates: z.array(z.unknown()).optional(),
+            contract_miss: z
+              .object({
+                kind: z.string().optional(),
+                stay_nights: z.number().optional(),
+                min_nights: z.number().optional(),
+                live_rates: z.string().optional(),
+                nearby_source: z.string().optional(),
+              })
+              .optional(),
             result_ids: z.array(z.string()).optional(),
             options: z
               .array(
                 z
                   .object({
                     room_name: z.string().nullable().optional(),
-                    room_label: z.string().nullable().optional(),
                     room_type: z.string().nullable().optional(),
                     bed: z.string().nullable().optional(),
                     view: z.string().nullable().optional(),
-                    board: z.string().nullable().optional(),
-                    cost_internal: z.number().optional(),
+                    meal: z.string().nullable().optional(),
+                    stay_total: z.number().optional(),
                     currency: z.string().optional(),
                     cancellation_summary: z.string().nullable().optional(),
-                    payment_summary: z.string().nullable().optional(),
+                    payment: z.string().nullable().optional(),
                     inclusions: z.array(z.string()).optional(),
                     benefits: z.array(z.string()).optional(),
                     extras: z.array(z.string()).optional(),
@@ -250,7 +258,7 @@ const ratesSearchOutputSchema = z
                     rate_source_label: z.string().optional(),
                     rate_kind: z.string().optional(),
                     rate_label: z.string().optional(),
-                    average_nightly_rate: z.number().nullable().optional(),
+                    average_nightly: z.number().nullable().optional(),
                     programme: z.string().nullable().optional(),
                     refundable: z.boolean().nullable().optional(),
                     upgrade_from: z.string().nullable().optional(),
@@ -261,17 +269,58 @@ const ratesSearchOutputSchema = z
                   .passthrough(),
               )
               .optional(),
-            rooms: z.array(z.unknown()).optional(),
-            shown_rate: z.unknown().optional(),
-            benefit_sets: z.record(z.array(z.string())).optional(),
-            rate_plan_description: z.string().nullable().optional(),
+            rooms: z
+              .array(
+                z
+                  .object({
+                    room_name: z.string().nullable().optional(),
+                    room_type: z.string().nullable().optional(),
+                    bed: z.string().nullable().optional(),
+                    view: z.string().nullable().optional(),
+                    client_fit: clientFitSchema.optional(),
+                    recommended_for_client: z.boolean().optional(),
+                    rates: z
+                      .array(
+                        z
+                          .object({
+                            room_name: z.string().nullable().optional(),
+                            rate_ref: z.string().nullable().optional(),
+                            stay_leg_id: z.string().nullable().optional(),
+                            stay_total: z.number().optional(),
+                            average_nightly: z.number().nullable().optional(),
+                            currency: z.string().nullable().optional(),
+                            meal: z.string().nullable().optional(),
+                            meal_plan_description: z.string().nullable().optional(),
+                            refundable: z.boolean().nullable().optional(),
+                            cancel_deadline: z.string().nullable().optional(),
+                            cancellation_summary: z.string().nullable().optional(),
+                            payment: z.string().nullable().optional(),
+                            tax_amount: z.number().nullable().optional(),
+                            tax_amount_note: z.string().nullable().optional(),
+                            tax_inclusive: z.boolean().nullable().optional(),
+                            benefits: z.array(z.string()).optional(),
+                            benefits_confirmed: z.boolean().optional(),
+                            price_checked: z.boolean().nullable().optional(),
+                            room_description: z.string().nullable().optional(),
+                            rate_plan_description: z.string().nullable().optional(),
+                            rate_terms: z.string().nullable().optional(),
+                            rate_label: z.string().optional(),
+                            commission: z.unknown().optional(),
+                            client_fit: clientFitSchema.optional(),
+                          })
+                          .passthrough(),
+                      )
+                      .optional(),
+                  })
+                  .passthrough(),
+              )
+              .optional(),
             hotel_facts: z.unknown().optional(),
           })
           .passthrough(),
       )
       .optional(),
     compare: z.unknown().optional(),
-    compare_planning: z.array(z.unknown()).optional(),
     client_selected: z.boolean().optional(),
     client_id: z.string().uuid().nullable().optional(),
     client_name: z.string().nullable().optional(),
@@ -435,13 +484,13 @@ const ratesGetSnapshotOutputSchema = z
       .array(
         z
           .object({
-            room_label: z.string().nullable().optional(),
+            room_name: z.string().nullable().optional(),
             rate_kind: z.string().optional(),
             rate_label: z.string().optional(),
             rate_source_label: z.string().optional(),
             programme: z.string().nullable().optional(),
-            cost_internal: z.number().optional(),
-            average_nightly_rate: z.number().nullable().optional(),
+            stay_total: z.number().optional(),
+            average_nightly: z.number().nullable().optional(),
             rate_ref: z.string().nullable().optional(),
             client_fit: clientFitSchema.optional(),
             recommended_for_client: z.boolean().optional(),
@@ -451,12 +500,32 @@ const ratesGetSnapshotOutputSchema = z
       .optional(),
     rooms: z.array(z.unknown()).optional(),
     hotel_facts: z.array(z.unknown()).optional(),
-    compare_planning: z.array(z.unknown()).optional(),
     ...clientSlice,
   })
   .passthrough();
 
 const ratesPriceCheckOutputSchema = TEAM_MCP_RESULT_SCHEMA;
+
+const ratesShopStatusOutputSchema = z
+  .object({
+    ...tripAttach,
+    status: z.enum(["open", "stale", "expired", "none"]).optional(),
+    stays: z.array(z.unknown()).optional(),
+    message: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+const ratesExplainRefOutputSchema = z
+  .object({
+    ...tripAttach,
+    status: z.string().optional(),
+    rate_ref: z.string().optional(),
+    stay_leg_id: z.string().nullable().optional(),
+    hotel: z.string().nullable().optional(),
+    room: z.unknown().optional(),
+    ...clientSlice,
+  })
+  .passthrough();
 
 const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   ping: mcpPingResultSchema,
@@ -467,6 +536,8 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   place_get_notes: placeNotesOutputSchema,
   rates_search: ratesSearchOutputSchema,
   rates_get_snapshot: ratesGetSnapshotOutputSchema,
+  rates_shop_status: ratesShopStatusOutputSchema,
+  rates_explain_ref: ratesExplainRefOutputSchema,
   rates_price_check: ratesPriceCheckOutputSchema,
   trip_open: tripGetOutputSchema,
   trip_get: tripGetOutputSchema,

@@ -99,7 +99,32 @@ export const rateMessages = {
   error: {
     tripNotFound: "We couldn't find that trip.",
     researchRateRef:
-      "That rate is from a research shop. Create or open the trip, shop again, then add from the trip shop.",
+      "That rate is from a research shop. Create or open the trip, shop again, then add the chosen hotel, room, and rate plan.",
+    /** quote_add_options when the named rate_ref is missing, foreign, or not on the current stay shop. */
+    unknownRateRef:
+      "That rate is not saved on this trip. Search rates again and add by hotel, room, and rate plan.",
+    /** rates_price_check when rate_ref is missing, foreign, or not a saved shop ticket. */
+    unknownPriceCheckRef:
+      "That rate is not on the current shop. Search rates again, then price-check with the new rate_ref.",
+    /** rates_price_check when the saved shop ticket aged out. */
+    priceCheckTicketExpired:
+      "That rate is no longer on the current shop. Search rates again, then price-check with the new rate_ref.",
+    /** Named hotel match when more than one hotel fits the typed name. */
+    severalHotelsMatch: (hotel: string, names: string[]) =>
+      `Several hotels match "${hotel}": ${names.join(", ")}. Say the exact name.`,
+    /** rates_explain_ref when rate_ref is missing. */
+    rateRefRequired: "Pass rate_ref from a saved client option on this trip.",
+    /** rates_shop_status when this trip has no stored shop. */
+    shopStatusNone:
+      "No saved rate shop is on this trip. Use the last rates_search in this chat, or search rates again.",
+    /**
+     * rates_price_check when the named plan is gone or missing.
+     * plans lists current shop rows. Never includes a rate access code.
+     */
+    priceCheckPlanMissing: (plans: string | null) =>
+      plans
+        ? `That rate plan is not on the current shop. Available plans: ${plans}. Search rates again if none of those fit.`
+        : "That rate plan is not on the current shop. Search rates again for this hotel.",
     legNotFound: "We couldn't find that trip leg.",
     lineItemNotFound: "We couldn't find that line item.",
     pasteEmpty: "Paste some quote text before saving.",
@@ -125,11 +150,35 @@ export const rateMessages = {
       "Not on Sabre — contact the hotel directly or paste a supplier quote.",
     sabreBadHotelCode:
       "I can't pull live rates for this hotel right now. Paste a supplier quote, or try another hotel.",
-    /** Live GDS empty with no-inventory / WARN.0001-style signal. */
+    /** Live GDS empty with no-inventory / WARN.0001-style signal. Nearby dates only when a later probe verifies them. */
     sabreNoAvailability:
-      "No live rates for these dates — looks sold out or not offered for that stay. Try nearby dates (±1–2 nights), another hotel, or paste a supplier quote.",
+      "No rates for these dates. Try another hotel, or paste a supplier quote.",
+    /** Contracted shop when no active rate row covers the stay. */
+    contractedStayNotCovered:
+      "No contracted rate covers these dates. This is a season or data gap, not sold out.",
+    /** Contracted shop when a season row does not cover every night. */
+    contractedNightsNotCovered:
+      "No contracted rate covers every night of this stay. This is a season or data gap, not sold out.",
+    /** Refundable GDS row with no free-cancel deadline. */
+    cancelRefundableNoDeadline:
+      "Refundable. The free-cancel date was not confirmed.",
     sabreNoAvailabilityCrowded:
-      "No rates for this party in one room — many hotels only sleep up to three. Try two rooms (confirm the guest split if there are children), a larger room type, nearby dates (±1–2 nights), or paste a quote.",
+      "No rates for this party in one room — many hotels only sleep up to three. Try two rooms (confirm the guest split if there are children), a larger room type, or paste a quote.",
+    /** rates_search when check-out is on or before check-in. */
+    datesReversed:
+      "Those stay dates are invalid or reversed. Check-out must be after check-in.",
+    /** rates_search when check-in or check-out is missing or not YYYY-MM-DD. */
+    datesInvalid:
+      "Those stay dates are invalid. Use real check-in and check-out dates.",
+    /** rates_search when check-in is 365 or more days from today. */
+    stayTooFarAhead:
+      "Live rates can be shopped up to 365 days ahead. Those dates are past that limit. Choose nearer dates, or paste a supplier quote.",
+    /** rates_search when the stay is 365 or more nights. */
+    stayTooLong:
+      "Live rates can be shopped for stays under 365 nights. That stay is past that limit. Split the stay, or paste a supplier quote.",
+    /** rates_search when rooms are 7 or more. */
+    roomsOverLimit: (rooms: number) =>
+      `Live rates can be shopped for up to 6 rooms. ${rooms} rooms is past that limit. Split the request, or paste a supplier quote.`,
     /** Live GDS empty when Sabre signals restricted / closed / not bookable. */
     sabrePropertyRestricted:
       "This hotel isn't offering live rates for that stay (restricted or closed). Try different dates, another hotel, or paste a supplier quote.",
@@ -170,11 +219,27 @@ export const rateMessages = {
     sabrePriceCheckRateGone:
       "This rate is no longer available at the price on file. Search rates again for this hotel and pick a room, or paste a quote.",
     rateBenefitsUnconfirmed:
-      "Some rooms could not be confirmed for meal and partner benefits. Those rows keep the shop facts.",
+      "Some rooms could not be confirmed for meal and partner benefits. Those GDS rows are marked unconfirmed. Do not treat shop benefit text as checked benefits.",
     noRatesFound:
-      "No rates for these dates. Try nearby dates (±1–2 nights), another hotel, or paste a quote.",
+      "No rates for these dates. Try another hotel, or paste a quote.",
     priceCheckRoomNotFound:
       "No matching hotel room was found on this trip to recheck. Name the hotel and room, add the room to the quote, or choose the client's room first.",
+    priceCheckNeedStay:
+      "Stay dates, rooms, and adults are needed to check this rate. On a research shop, pass those facts. On a trip, set the stay dates, rooms, and party first.",
+    priceCheckGdsFirst:
+      "Price-check that live rate before adding it to the quote. A contracted check is availability only. Pasted rates do not need a live check.",
+    quotePlanRequired: (hotel: string, room: string, plans: string) =>
+      `More than one ${room} rate is live at ${hotel}. Name the rate plan. Available plans: ${plans}.`,
+    quotePlanMissing: (hotel: string, room: string, plans: string | null) =>
+      plans
+        ? `That ${room} plan is not live at ${hotel}. Available plans: ${plans}. Search rates again if none of those fit.`
+        : `That ${room} plan is not live at ${hotel}. Search rates again for this hotel.`,
+    priceCheckWaldorf:
+      "This hotel is priced from the contracted rates. Availability must be confirmed with the hotel directly.",
+    priceCheckContractedResearch:
+      "This is a contracted rate. Use the rates_search contract facts. A live price check is not used for contracted meal, cancel, tax, payment, benefits, or stay total.",
+    priceCheckContractedAvailability:
+      "This is a contracted rate. Cost stays as on file. The availability check does not change contracted meal, cancel, tax, payment, benefits, or stay total.",
     priceCheckAmbiguous:
       "Several rooms match that hotel and room. Include free cancel / non-refundable in the name, or pick the option id.",
     offlineQuoteRequired:
@@ -229,7 +294,7 @@ export const rateMessages = {
      * Agent must pass rate_ref — never blind-retry the same name-only add.
      */
     shopAddNotFound:
-      "Couldn't match those rooms on the open shop. Pass rate_ref from Open rate offers (or the rates table) with the same markup — do not retry the same hotel+room name alone.",
+      "Couldn't match those rooms. Pass hotel, room, and rate_plan_name from the last rates_search, with the same markup. Do not retry the same hotel and room name alone.",
     quoteStayUnknown:
       "That stay is not on this trip. Pass a current stay leg_id from trip facts.",
     quoteStayIndexUnknown:
@@ -259,6 +324,12 @@ export const rateMessages = {
     /** Contracted nightly table: Cost / night is sheet, not stay÷nights. */
     contractedPricingSheet:
       "Cost / night is the contracted sheet for this search (villa × rooms). Stay cost is all-in, including required extras below when listed.",
+    /** Studio rates_search when the same shop is reused and the table stays on screen. */
+    shopReused:
+      "Same dates, party and hotels as the last rate search — reused those rates. Rate table not shown again. For markup or sell only, use quote_add_options / quote_set_client_price; do not say you refreshed rates.",
+    /** MCP rates_search when the same trip shop is reused. Host still briefs the shown rows. */
+    mcpShopReused:
+      "Same dates, party, and hotels as the last rate search. These are the stored confirmed shown rates. Brief the host rates table from these rows. Do not call quote tools or open a server PDF from this rates reply.",
   },
   /** Advisor heads-ups when rates still return (not hard failures). */
   warn: {
@@ -269,6 +340,31 @@ export const rateMessages = {
     sabreMultiOccupancyShopped:
       "Mixed guest setups were priced as separate rooms and combined below — booking may be two room reservations on one trip.",
     sabreShopWarning: (text: string) => `Shop note: ${text}`,
+    contractedSeasonGap:
+      "No contracted rate covers these dates. This is a season or data gap, not sold out. Ask to compare live rates, try other dates, or paste a supplier quote.",
+    contractedDatesMissLive:
+      "These dates are outside the contracted season. This is a season or data gap, not sold out. Live rates for these dates are below.",
+    contractedDatesMissNoLive:
+      "These dates are outside the contracted season. This is a season or data gap, not sold out.",
+    contractedNightsMissLive: (stayNights: number, minNights: number) =>
+      stayNights < minNights
+        ? `This stay is ${stayNights} night${stayNights === 1 ? "" : "s"}. The contracted package needs at least ${minNights} nights. Live rates for these dates are below.`
+        : `This stay is ${stayNights} night${stayNights === 1 ? "" : "s"}. The contracted package does not cover this stay length. Live rates for these dates are below.`,
+    contractedNightsMissNoLive: (stayNights: number, minNights: number) =>
+      stayNights < minNights
+        ? `This stay is ${stayNights} night${stayNights === 1 ? "" : "s"}. The contracted package needs at least ${minNights} nights.`
+        : `This stay is ${stayNights} night${stayNights === 1 ? "" : "s"}. The contracted package does not cover this stay length.`,
+    waldorfNoGds:
+      "Availability for this hotel must be confirmed with the hotel directly.",
+    contractAvailabilityAvailable:
+      "Live availability check: rooms came back for these dates. This does not guarantee the contracted room class is open. The hotel must still confirm.",
+    contractAvailabilityUnavailable:
+      "Live availability check: no rooms came back for these dates. This is not proof the hotel is full. Confirm with the hotel.",
+    contractAvailabilityNotChecked: "Availability not checked.",
+    taxAmountNotInStayCurrency: (taxCurrency: string, stayCurrency: string) =>
+      `Tax amount was returned in ${taxCurrency}, not the stay currency ${stayCurrency}. Stay total stays in ${stayCurrency}. A missing tax amount does not mean there is no tax. Do not convert.`,
+    freeNightOnRate:
+      "This rate includes a free night. Nightly rates show 0.00 for that night when Sabre returned it.",
     contractedOccupancyUnknown:
       "Occupancy limits are not on file for some room categories — confirm max guests with the hotel before quoting.",
   },
@@ -356,6 +452,7 @@ export function mcpRateKindLabel(input: {
   payment_timing?: string | null;
   package_rate?: boolean | null;
   refundable?: boolean | null;
+  cancel_deadline?: string | null;
 }): string {
   const programme = input.programme?.trim();
   if (programme) return programme;
@@ -366,7 +463,9 @@ export function mcpRateKindLabel(input: {
     return rateMessages.mcpRateKind.prepaid;
   }
   if (input.package_rate === true) return rateMessages.mcpRateKind.package;
-  if (input.refundable === true) return rateMessages.mcpRateKind.free_cancel;
+  if (input.refundable === true && Boolean(input.cancel_deadline?.trim())) {
+    return rateMessages.mcpRateKind.free_cancel;
+  }
   return rateMessages.mcpRateKind.regular;
 }
 

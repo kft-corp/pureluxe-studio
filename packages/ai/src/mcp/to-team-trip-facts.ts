@@ -70,16 +70,10 @@ function teamNextStep(
 ): string {
   if (planningStatus?.pdf.stale) return mcpMessages.nextStep.stalePdf;
   const shops = planningStatus?.shops ?? [];
-  if (shops.some((shop) => shop.status === "stale")) {
-    return mcpMessages.nextStep.reshopStale;
-  }
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
   const unfinished = stays.filter((stay) => !stayHasPricedRooms(stay, detail));
-  if (
-    unfinished.length > 0 &&
-    shops.some((shop) => shop.status === "none" || shop.status === "stale")
-  ) {
-    return mcpMessages.nextStep.reshopMissing;
+  if (unfinished.length > 0 && shops.some((shop) => shop.status === "stale")) {
+    return mcpMessages.nextStep.reshopStale;
   }
 
   const quoteReady =

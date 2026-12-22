@@ -1,6 +1,8 @@
 export {
   cancellationLinesFromPolicies,
   cancellationSummaryFromPolicies,
+  contractCancelDeadline,
+  paymentSummaryFromPolicies,
 } from "./contract-cancellation";
 export {
   cancellationLinesFromPoliciesV2,
@@ -21,3 +23,4 @@ export {
   type ParseOfflineQuoteInput,
   type ParseOfflineQuoteResult,
 } from "./parse-offline-quote";
+export { isWaldorfAstoriaMaldives } from "./waldorf-gds-block";

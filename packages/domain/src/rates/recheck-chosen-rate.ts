@@ -27,6 +27,22 @@ import {
 } from "../pricing/sync-trip-commercials";
 import { syncTripHotelBooking } from "../pricing/sync-trip-booking";
 import { comboOccupancySegmentsFromRaw } from "./combo-occupancy-segments";
+import {
+  applyConfirmedRate,
+  keepRequestedRoomStayTotal,
+} from "./confirm-shown-rates";
+import { confirmedShownRowFromRaw } from "./mcp-rate-payload";
+import { contractedAvailabilityPriceCheck } from "./contracted-availability-check";
+import { priceCheckLivePlan } from "./price-check-live-plan";
+import {
+  loadRatePriceCheckTicket,
+  recheckRatePriceCheckTicket,
+} from "./rate-price-check-tickets";
+import { availableShopPlans, loadOpenShopRateRef } from "./shop-reads";
+import {
+  listOpenStayRateSearches,
+  persistConfirmedShopRate,
+} from "../rate-helpers/rate-search-store";
 import { getTripDetail } from "../trip/get-trip-detail";
 import type { TripDetail, TripRateSnapshot } from "../trip/trip-detail";
 
@@ -65,6 +81,10 @@ export type PriceRecheckResult = {
   price_difference: number | null;
   /** Confirmed Sabre facts from the live check. Never includes RateKey or BookingKey. */
   confirmed: SabrePriceCheckConfirmed | null;
+  /** Contracted check only. Sabre commercial facts stay off this result. */
+  availability_status?: "available" | "unavailable" | "unknown" | "skipped" | "stub";
+  /** Stored trip shop row after a host check. Research checks leave this empty. */
+  rate_ref?: string | null;
 };
 
 function textValue(value: unknown): string | null {
@@ -862,7 +882,27 @@ async function recheckOne(
   row: TripRateSnapshot,
 ): Promise<PriceRecheckResult> {
   const code = row.rate_source_code;
-  if (code === "offline_contracted") return skippedResult(row, "contracted");
+  if (code === "offline_contracted") {
+    const stay =
+      detail.stays.find((item) => item.leg_id === row.leg_id) ?? detail.stay;
+    const { room, hotel, header } = headerFor(row);
+    return contractedAvailabilityPriceCheck({
+      hotel,
+      room,
+      propertyId: row.property_id,
+      destination: stay?.city ?? null,
+      checkIn: stay?.check_in ?? "",
+      checkOut: stay?.check_out ?? "",
+      adults: stay?.adults,
+      children: stay?.children,
+      rooms: stay?.rooms,
+      currency: row.currency,
+      raw: row.extracted_raw,
+      costOnFile: row.cost_internal,
+      currencyOnFile: row.currency,
+      header,
+    });
+  }
   if (code === "offline_manual") return skippedResult(row, "pasted");
   if (!needsLivePriceRecheck(code)) return skippedResult(row, "other");
 
@@ -871,22 +911,443 @@ async function recheckOne(
 }
 
 export type RecheckChosenRateInput = {
-  tripId: string;
+  tripId?: string | null;
   lineItemId?: string | null;
   hotel?: string | null;
   room?: string | null;
+  rateRef?: string | null;
+  ratePlanName?: string | null;
+  destination?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  rooms?: number | null;
+  adults?: number | null;
+  children?: number | null;
+  childAges?: number[] | null;
+  currency?: string | null;
 };
+
+async function failMissingPlan(input: {
+  tripId: string;
+  hotel?: string | null;
+  stayLegId?: string | null;
+}): Promise<never> {
+  const plans = await availableShopPlans(input);
+  throw new AppError({
+    userMessage: rateMessages.error.priceCheckPlanMissing(plans),
+    code: "rates.price_check_plan_missing",
+    status: 409,
+  });
+}
+
+function shopShownNumber(
+  shown: Record<string, unknown> | null,
+  key: string,
+): number | null {
+  const value = shown?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function shopHeader(input: {
+  room: string;
+  hotel: string | null;
+  cost: number | null;
+  currency: string | null;
+}): string {
+  const onFile = money(input.cost, input.currency);
+  return `**Price check · ${input.room}**${input.hotel ? ` · ${input.hotel}` : ""}\n\nCost on file **${onFile}**.`;
+}
+
+async function recheckShopRateRef(
+  tripId: string,
+  rateRef: string,
+): Promise<PriceRecheckResult> {
+  let stored: Awaited<ReturnType<typeof loadOpenShopRateRef>>;
+  try {
+    stored = await loadOpenShopRateRef(tripId, rateRef);
+  } catch (cause) {
+    if (
+      cause instanceof AppError &&
+      (cause.code === "trips.unknown_rate_ref" ||
+        cause.code === "trips.research_rate_ref")
+    ) {
+      throw new AppError({
+        userMessage: rateMessages.error.unknownPriceCheckRef,
+        code: "rates.unknown_price_check_ref",
+        status: 409,
+      });
+    }
+    throw cause;
+  }
+  const shown = confirmedShownRowFromRaw(stored.result.raw);
+  const room =
+    (typeof shown?.room_name === "string" && shown.room_name.trim()) ||
+    stored.option.room_name?.trim() ||
+    stored.result.room_title?.trim() ||
+    "Room";
+  const hotel =
+    stored.result.property_name?.trim() || stored.option.property_name?.trim() || null;
+  const costOnFile =
+    shopShownNumber(shown, "stay_total") ??
+    shopShownNumber(shown, "cost_internal") ??
+    stored.option.cost_internal;
+  const currency =
+    (typeof shown?.currency === "string" && shown.currency.trim()) ||
+    stored.option.currency ||
+    stored.result.currency;
+  const source = stored.option.rate_source_code;
+  const label = rateSourceLabel(source);
+  const header = shopHeader({ room, hotel, cost: costOnFile, currency });
+
+  if (source === "offline_contracted") {
+    return contractedAvailabilityPriceCheck({
+      hotel,
+      room,
+      propertyId: stored.option.property_id,
+      destination: stored.destinationText,
+      checkIn: stored.option.check_in,
+      checkOut: stored.option.check_out,
+      currency: currency,
+      raw:
+        stored.option.raw && typeof stored.option.raw === "object"
+          ? stored.option.raw
+          : null,
+      costOnFile: costOnFile,
+      currencyOnFile: currency,
+      rateRef: stored.result.id,
+      header,
+    });
+  }
+
+  if (source === "offline_manual") {
+    return {
+      status: "skipped",
+      note: `${header}\n\nThis is a **pasted** supplier quote — there is no live GDS recheck. Confirm the supplier still honors this price if the quote is old.`,
+      rate_source_code: source,
+      rate_source_label: label,
+      hotel,
+      room,
+      cost_on_file: costOnFile,
+      currency_on_file: currency,
+      cost_today: null,
+      currency_today: null,
+      update: null,
+      needs_live_check: false,
+      requires_reshop: false,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
+    };
+  }
+
+  if (!needsLivePriceRecheck(source)) {
+    return {
+      status: "skipped",
+      note: `${header}\n\nThis rate source (${label}) does not support live price recheck yet. Confirm the price with the supplier before you book.`,
+      rate_source_code: source,
+      rate_source_label: label,
+      hotel,
+      room,
+      cost_on_file: costOnFile,
+      currency_on_file: currency,
+      cost_today: null,
+      currency_today: null,
+      update: null,
+      needs_live_check: false,
+      requires_reshop: false,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
+    };
+  }
+
+  const raw = stored.result.raw && typeof stored.result.raw === "object"
+    ? stored.result.raw
+    : {};
+  const combo = comboOccupancySegmentsFromRaw(raw);
+  if (combo) {
+    const keys = combo
+      .map((segment) => segment.rate_key)
+      .filter((key): key is string => Boolean(key));
+    if (keys.length < 2) {
+      return failMissingPlan({ tripId, hotel, stayLegId: stored.legId });
+    }
+    let totalToday = 0;
+    let todayCurrency = currency?.trim().toUpperCase() || "USD";
+    let anyChanged = false;
+    let confirmed: SabrePriceCheckConfirmed | null = null;
+    for (const segment of combo) {
+      const result = await priceCheckSabreRate({
+        rateKey: segment.rate_key!,
+        currency: currency?.trim().toUpperCase() || "USD",
+        checkIn: stored.option.check_in,
+      });
+      if (result.status !== "ok" || result.check.costInternal == null) {
+        return failMissingPlan({ tripId, hotel, stayLegId: stored.legId });
+      }
+      const check = result.check;
+      totalToday += check.costInternal!;
+      todayCurrency = check.currency?.trim().toUpperCase() || todayCurrency;
+      if (check.priceChanged) anyChanged = true;
+      confirmed = check.confirmed ?? confirmed;
+    }
+    const moved =
+      costOnFile == null || costsDiffer(totalToday, costOnFile) || anyChanged;
+    return {
+      status: moved ? "changed" : "unchanged",
+      note: moved
+        ? `${header}\n\nToday: cost **${money(totalToday, todayCurrency)}**. The cost has changed.`
+        : `${header}\n\nToday: cost **${money(totalToday, todayCurrency)}** — unchanged.`,
+      rate_source_code: source,
+      rate_source_label: label,
+      hotel,
+      room,
+      cost_on_file: costOnFile,
+      currency_on_file: currency,
+      cost_today: totalToday,
+      currency_today: todayCurrency,
+      update: null,
+      needs_live_check: true,
+      requires_reshop: false,
+      price_changed: anyChanged,
+      price_difference:
+        costOnFile != null ? totalToday - costOnFile : null,
+      confirmed,
+    };
+  }
+
+  const rateKey = textValue(raw.rate_key);
+  if (!rateKey) {
+    return failMissingPlan({ tripId, hotel, stayLegId: stored.legId });
+  }
+
+  const result = await priceCheckSabreRate({
+    rateKey,
+    currency: currency?.trim().toUpperCase() || "USD",
+    checkIn: stored.option.check_in,
+  });
+  if (result.status !== "ok") {
+    if (result.requiresReshop || result.reason === "rate_gone" || result.reason === "no_result") {
+      return failMissingPlan({ tripId, hotel, stayLegId: stored.legId });
+    }
+    return {
+      status: result.status === "error" ? "error" : "unavailable",
+      note: `${header}\n\n${result.message}`,
+      rate_source_code: source,
+      rate_source_label: label,
+      hotel,
+      room,
+      cost_on_file: costOnFile,
+      currency_on_file: currency,
+      cost_today: null,
+      currency_today: null,
+      update: null,
+      needs_live_check: true,
+      requires_reshop: false,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
+    };
+  }
+
+  const todayCost = result.check.costInternal;
+  const todayCurrency =
+    result.check.currency?.trim().toUpperCase() || currency?.trim().toUpperCase() || null;
+  if (todayCost == null) {
+    return failMissingPlan({ tripId, hotel, stayLegId: stored.legId });
+  }
+  const confirmedOption = applyConfirmedRate(stored.option, result.check, false);
+  if (confirmedOption) {
+    const rooms =
+      typeof raw.rooms_shopped === "number" && raw.rooms_shopped > 0
+        ? raw.rooms_shopped
+        : 1;
+    const kept = keepRequestedRoomStayTotal(stored.option, confirmedOption, rooms);
+    await persistConfirmedShopRate(rateRef, kept, hotel);
+  }
+  const moved =
+    costOnFile == null ||
+    costsDiffer(todayCost, costOnFile) ||
+    result.check.priceChanged;
+  return {
+    status: moved ? "changed" : "unchanged",
+    note: moved
+      ? `${header}\n\nToday: cost **${money(todayCost, todayCurrency)}**. The cost has changed.`
+      : `${header}\n\nToday: cost **${money(todayCost, todayCurrency)}** — unchanged.`,
+    rate_source_code: source,
+    rate_source_label: label,
+    hotel,
+    room,
+    cost_on_file: costOnFile,
+    currency_on_file: currency,
+    cost_today: todayCost,
+    currency_today: todayCurrency,
+    update: null,
+    needs_live_check: true,
+    requires_reshop: false,
+    price_changed: result.check.priceChanged,
+    price_difference: costOnFile != null ? todayCost - costOnFile : null,
+    confirmed: result.check.confirmed ?? null,
+    rate_ref: rateRef,
+  };
+}
+
+function shopPlanName(option: { raw?: Record<string, unknown> | null }): string {
+  const raw = option.raw && typeof option.raw === "object" ? option.raw : {};
+  return typeof raw.rate_plan_name === "string" ? raw.rate_plan_name.trim() : "";
+}
+
+async function findOpenShopRateRef(input: {
+  tripId: string;
+  hotel?: string | null;
+  room?: string | null;
+  ratePlanName?: string | null;
+}): Promise<string | null> {
+  const hotel = input.hotel?.trim() ?? "";
+  const room = input.room?.trim() ?? "";
+  if (!hotel || !room) return null;
+  const shops = await listOpenStayRateSearches(input.tripId);
+  const hits: string[] = [];
+  for (const shop of shops) {
+    for (const row of shop.results) {
+      if (!hotelNameMatch(row.property_name ?? "", hotel)) continue;
+      const title = row.room_title?.trim() || "";
+      if (roomTitleScore(title, room) <= 0 && norm(title) !== norm(room)) continue;
+      const plan = shopPlanName({ raw: row.raw });
+      const wantPlan = input.ratePlanName?.trim() ?? "";
+      if (wantPlan && plan && norm(plan) !== norm(wantPlan)) continue;
+      hits.push(row.id);
+    }
+  }
+  return hits.length === 1 ? hits[0]! : null;
+}
 
 /**
  * Recheck today's price for a chosen (or named) room.
  * GDS → Sabre Price Check (+ Details re-shop fallback). Contracted/pasted → skip.
+ * A named rate_ref checks that shop or quote row. It does not rematch by hotel + room name.
  */
 export async function recheckChosenRate(
   input: RecheckChosenRateInput,
   actor: { memberId: string },
 ): Promise<PriceRecheckResult | { results: PriceRecheckResult[]; note: string }> {
-  await requireAssignedTrip(input.tripId, actor.memberId);
-  const detail = await getTripDetail(input.tripId, actor);
+  const tripId = input.tripId?.trim() || "";
+  if (input.rateRef?.trim()) {
+    const ticket = await loadRatePriceCheckTicket(input.rateRef);
+    if (ticket) {
+      return recheckRatePriceCheckTicket({
+        ticket,
+        actor,
+        tripId: tripId || null,
+      });
+    }
+    const canRematchGoneRef =
+      !tripId &&
+      Boolean(input.hotel?.trim()) &&
+      Boolean(input.room?.trim()) &&
+      Boolean(input.checkIn?.trim()) &&
+      Boolean(input.checkOut?.trim()) &&
+      (input.adults ?? 0) >= 1;
+    if (!canRematchGoneRef && !tripId) {
+      throw new AppError({
+        userMessage: rateMessages.error.unknownPriceCheckRef,
+        code: "rates.unknown_price_check_ref",
+        status: 409,
+      });
+    }
+  }
+  if (!tripId) {
+    const live = await priceCheckLivePlan({
+      destination: input.destination,
+      hotel: input.hotel ?? "",
+      room: input.room ?? "",
+      ratePlanName: input.ratePlanName,
+      checkIn: input.checkIn ?? "",
+      checkOut: input.checkOut ?? "",
+      rooms: input.rooms ?? 1,
+      adults: input.adults ?? 0,
+      children: input.children ?? 0,
+      childAges: input.childAges ?? undefined,
+      currency: input.currency,
+    });
+    return live.result;
+  }
+
+  await requireAssignedTrip(tripId, actor.memberId);
+  const detail = await getTripDetail(tripId, actor);
+
+  if (input.rateRef?.trim()) {
+    const rateRef = input.rateRef.trim();
+    const quoted = detail.rates.candidates.find(
+      (row) => row.rate_search_result_id === rateRef,
+    );
+    if (quoted) {
+      const result = await recheckOne(detail, quoted);
+      if (result.status === "unavailable" || result.requires_reshop) {
+        return failMissingPlan({
+          tripId,
+          hotel: quoted.property_name,
+          stayLegId: quoted.leg_id,
+        });
+      }
+      return result;
+    }
+    return recheckShopRateRef(tripId, rateRef);
+  }
+
+  if (input.hotel?.trim() && input.room?.trim() && !input.lineItemId) {
+    const quotedHits = detail.rates.candidates.filter((row) =>
+      sameHotelRoom(row, input.hotel!, input.room!),
+    );
+    const wantPlan = input.ratePlanName?.trim()
+      ? norm(input.ratePlanName)
+      : "";
+    const quotedPlanHits = wantPlan
+      ? quotedHits.filter((row) => {
+          const plan = shopPlanName({ raw: row.extracted_raw });
+          return Boolean(plan) && norm(plan) === wantPlan;
+        })
+      : quotedHits;
+    const namedShopPlanMissingOnQuote =
+      Boolean(wantPlan) && quotedHits.length > 0 && quotedPlanHits.length === 0;
+    if (quotedHits.length === 0 || namedShopPlanMissingOnQuote) {
+      const shopRef = await findOpenShopRateRef({
+        tripId,
+        hotel: input.hotel,
+        room: input.room,
+        ratePlanName: input.ratePlanName,
+      });
+      if (shopRef) return recheckShopRateRef(tripId, shopRef);
+      const hotelNeedle = input.hotel.trim().toLowerCase();
+      const stay =
+        detail.stays.find((row) => {
+          const city = row.city?.trim().toLowerCase() ?? "";
+          const property = row.property_name?.trim().toLowerCase() ?? "";
+          return (
+            (city && (hotelNeedle.includes(city) || city.includes(hotelNeedle))) ||
+            (property &&
+              (property.includes(hotelNeedle) || hotelNeedle.includes(property)))
+          );
+        }) ??
+        detail.stays[0] ??
+        detail.stay;
+      const live = await priceCheckLivePlan({
+        destination: input.destination ?? stay?.city,
+        hotel: input.hotel,
+        room: input.room,
+        ratePlanName: input.ratePlanName,
+        checkIn: input.checkIn ?? stay?.check_in ?? "",
+        checkOut: input.checkOut ?? stay?.check_out ?? "",
+        rooms: input.rooms ?? stay?.rooms ?? 1,
+        adults: input.adults ?? stay?.adults ?? 2,
+        children: input.children ?? stay?.children ?? 0,
+        childAges: input.childAges ?? undefined,
+        currency: input.currency,
+      });
+      return live.result;
+    }
+  }
+
   const targets = resolveTargets(detail, {
     lineItemId: input.lineItemId,
     hotel: input.hotel,
@@ -922,7 +1383,7 @@ export async function recheckChosenRate(
   // Refresh pending booking handoff fields (BookingKey / rate key) when GDS check ran.
   if (results.some((row) => row.needs_live_check)) {
     try {
-      const fresh = await getTripDetail(input.tripId, actor);
+      const fresh = await getTripDetail(tripId, actor);
       await syncTripHotelBooking(fresh, actor);
     } catch {
       // Recheck note already delivered — booking sync is best-effort.

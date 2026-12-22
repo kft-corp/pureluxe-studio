@@ -326,18 +326,19 @@ function sortContractedRates(
 }
 
 async function loadActiveContractedRates(
-  input: FindContractedRateInput,
+  propertyId: string,
+  contractId?: string | null,
 ): Promise<PropertyContractedRate[]> {
   const supabase = getServiceClient();
 
   let query = supabase
     .from("property_contracted_rates")
     .select("*")
-    .eq("property_id", input.property_id)
+    .eq("property_id", propertyId)
     .eq("active", true);
 
-  if (input.contract_id) {
-    query = query.eq("contract_id", input.contract_id);
+  if (contractId) {
+    query = query.eq("contract_id", contractId);
   }
 
   const { data, error } = await runSupabaseQuery(() => query);
@@ -349,6 +350,13 @@ async function loadActiveContractedRates(
   return (data ?? []) as PropertyContractedRate[];
 }
 
+/** All active contracted rates for one hotel, any dates. */
+export async function listActiveContractedRatesForProperty(
+  propertyId: string,
+): Promise<PropertyContractedRate[]> {
+  return sortContractedRates(await loadActiveContractedRates(propertyId));
+}
+
 /**
  * Active contracted rates whose date band covers the whole stay
  * ([check_in, check_out) nights). Ordered by sort_order, then room name.
@@ -357,7 +365,9 @@ export async function listActiveContractedRatesForStay(
   input: FindContractedRateInput,
 ): Promise<PropertyContractedRate[]> {
   const lastNight = previousCalendarDay(input.check_out);
-  const covering = (await loadActiveContractedRates(input)).filter((row) => {
+  const covering = (
+    await loadActiveContractedRates(input.property_id, input.contract_id)
+  ).filter((row) => {
     const fromOk = row.valid_from == null || row.valid_from <= input.check_in;
     const toOk = row.valid_to == null || row.valid_to >= lastNight;
     return fromOk && toOk;
@@ -374,7 +384,9 @@ export async function listActiveContractedRatesOverlappingStay(
   input: FindContractedRateInput,
 ): Promise<PropertyContractedRate[]> {
   const lastNight = previousCalendarDay(input.check_out);
-  const overlapping = (await loadActiveContractedRates(input)).filter((row) => {
+  const overlapping = (
+    await loadActiveContractedRates(input.property_id, input.contract_id)
+  ).filter((row) => {
     const fromOk = row.valid_from == null || row.valid_from <= lastNight;
     const toOk = row.valid_to == null || row.valid_to >= input.check_in;
     return fromOk && toOk;

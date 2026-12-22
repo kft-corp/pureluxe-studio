@@ -9,7 +9,11 @@ import {
 } from "@pureluxe/db";
 import { rateMessages } from "@pureluxe/shared";
 
-import { cancellationSummaryFromPolicies } from "../offline/contract-cancellation";
+import {
+  cancellationSummaryFromPolicies,
+  contractCancelDeadline,
+  paymentSummaryFromPolicies,
+} from "../offline/contract-cancellation";
 import {
   contractAllowedForMarket,
   listPricableRoomCategories,
@@ -23,8 +27,57 @@ function stringInclusions(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function benefitLines(rate: PropertyContractedRate): string[] {
-  const listed = stringInclusions(rate.inclusions);
+function contractedBoardLabel(board: string | null): string | null {
+  const raw = board?.trim();
+  if (!raw) return null;
+  const key = raw.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (key === "ro" || key === "room only" || key === "roomonly") return "Room only";
+  if (
+    key === "bb" ||
+    key === "bed and breakfast" ||
+    key === "breakfast" ||
+    key === "b&b"
+  ) {
+    return "Breakfast";
+  }
+  if (key === "hb" || key === "half board") return "Half board";
+  if (key === "fb" || key === "full board") return "Full board";
+  if (key === "ai" || key === "all inclusive" || key === "allinclusive") {
+    return "All inclusive";
+  }
+  return raw;
+}
+
+function contractedPlanName(
+  contract: PropertyContract | null,
+  notes: string | null | undefined,
+): string | null {
+  const name = contract?.name?.trim();
+  if (name) return name;
+  const note = notes?.trim();
+  return note || null;
+}
+
+function contractBenefitLines(contract: PropertyContract | null): string[] {
+  if (!contract?.benefits?.length) return [];
+  const lines: string[] = [];
+  for (const benefit of contract.benefits) {
+    if (!Array.isArray(benefit.items)) continue;
+    for (const item of benefit.items) {
+      if (typeof item === "string" && item.trim()) lines.push(item.trim());
+    }
+  }
+  return lines;
+}
+
+function benefitLines(
+  rate: PropertyContractedRate,
+  contract: PropertyContract | null,
+): string[] {
+  const listed = [
+    ...stringInclusions(rate.inclusions),
+    ...contractBenefitLines(contract),
+  ];
   const flags = [
     rate.includes_breakfast ? "Breakfast" : null,
     rate.includes_lunch ? "Lunch" : null,
@@ -32,8 +85,15 @@ function benefitLines(rate: PropertyContractedRate): string[] {
     rate.includes_transfer ? "Transfers" : null,
     rate.includes_green_tax ? "Green tax" : null,
   ].filter((item): item is string => Boolean(item));
-  const seen = new Set(listed.map((item) => item.toLowerCase()));
-  return [...listed, ...flags.filter((item) => !seen.has(item.toLowerCase()))];
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const line of [...listed, ...flags]) {
+    const key = line.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(line);
+  }
+  return unique;
 }
 
 /** One representative rate row per room category (for occupancy / board flags). */
@@ -82,7 +142,7 @@ export async function searchOfflineContracted(
       source: "offline_contracted",
       status: "empty",
       quotes: [],
-      message: "No active contracted rate covers this stay.",
+      message: rateMessages.error.contractedStayNotCovered,
     };
   }
 
@@ -97,8 +157,7 @@ export async function searchOfflineContracted(
       source: "offline_contracted",
       status: "empty",
       quotes: [],
-      message:
-        "No contracted rate covers every night of this stay (including across seasons).",
+      message: rateMessages.error.contractedNightsNotCovered,
     };
   }
 
@@ -174,21 +233,25 @@ export async function searchOfflineContracted(
     const price = priced.price;
     if (price.occupancy_limits_unknown) occupancyUnknown += 1;
     const offerNames = price.applied_offers.map((offer) => offer.name);
+    const rateBenefits = benefitLines(rate, contract);
     const inclusions = [
-      ...benefitLines(rate),
+      ...rateBenefits,
       ...offerNames.filter(
         (name) =>
-          !benefitLines(rate).some(
+          !rateBenefits.some(
             (line) => line.toLowerCase() === name.toLowerCase(),
           ),
       ),
     ];
 
+    const planName = contractedPlanName(contract, rate.notes);
+    const paymentSummary = paymentSummaryFromPolicies(contract?.policies);
+
     quotes.push({
       property_id: propertyId,
       property_name: property?.name ?? null,
       room_name: rate.room_category,
-      board: rate.board,
+      board: contractedBoardLabel(rate.board),
       check_in: request.check_in,
       check_out: request.check_out,
       currency: rate.currency,
@@ -196,10 +259,23 @@ export async function searchOfflineContracted(
       rate_source_code: "offline_contracted",
       inclusions,
       cancellation_summary: cancellationSummaryFromPolicies(contract?.policies),
+      payment_summary: paymentSummary,
       availability_status: "available",
       raw: {
         contracted_rate_ids: price.rate_ids,
         contract_id: price.contract_id,
+        rate_plan_name: planName,
+        benefits: inclusions,
+        tax_amount: price.tax,
+        tax_currency: rate.currency,
+        taxes_included: contract?.taxes_included ?? null,
+        tax_inclusive: contract?.taxes_included ?? null,
+        cancel_deadline: contractCancelDeadline(
+          contract?.policies,
+          request.check_in,
+        ),
+        rate_terms: rate.notes?.trim() || null,
+        room_description: rate.notes?.trim() || null,
         rate_basis: rate.rate_basis,
         cost_unit: rate.cost_unit,
         /** Package / row amount before extra nights (DMC sheet “package total”). */
@@ -225,7 +301,6 @@ export async function searchOfflineContracted(
         service_charge: price.service_charge,
         tax: price.tax,
         tax_percentage: contract?.tax_pct ?? null,
-        taxes_included: contract?.taxes_included ?? false,
         applied_offers: price.applied_offers,
         applied_extras: price.applied_extras,
         child_ages_assumed: price.child_ages_assumed,
@@ -290,6 +365,12 @@ export async function searchOfflineContracted(
     source: "offline_contracted",
     status: "ok",
     quotes,
-    message: notes.length > 0 ? notes.join(". ") + "." : undefined,
+    message:
+      notes.length > 0
+        ? `${notes
+            .map((note) => note.trim().replace(/\.+$/g, ""))
+            .filter(Boolean)
+            .join(". ")}.`
+        : undefined,
   };
 }

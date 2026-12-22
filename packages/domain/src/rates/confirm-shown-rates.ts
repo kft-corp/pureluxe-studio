@@ -1,4 +1,5 @@
 import {
+  priceCheckLooksLikeOneRoom,
   priceCheckSabreRate,
   textIndicatesBreakfastIncluded,
   type NormalizedRateOption,
@@ -19,6 +20,7 @@ type ConfirmShownRatesInput = {
   compact?: boolean;
   refundableOnly?: boolean;
   maxRooms?: number;
+  rooms?: number;
 };
 
 function rawOf(option: NormalizedRateOption): Record<string, unknown> {
@@ -48,30 +50,149 @@ function isLiveGds(option: NormalizedRateOption): boolean {
   );
 }
 
+function isRoomOnlyMeal(value: string | null | undefined): boolean {
+  const text = (value ?? "").trim().replace(/\s+/g, " ");
+  return !text || /^(ro|room only|room-only)$/i.test(text);
+}
+
+/** One board set for the host table. Unknown leftover text stays as returned. */
+function canonicalKnownBoard(value: string | null | undefined): string | null {
+  const text = (value ?? "").trim().replace(/\s+/g, " ");
+  if (!text) return null;
+  if (/all[\s-]?inclus/i.test(text)) return "All inclusive";
+  if (/full[\s-]?board/i.test(text)) return "Full board";
+  if (/half[\s-]?board/i.test(text) || /modified\s+american/i.test(text)) {
+    return "Half board";
+  }
+  if (isRoomOnlyMeal(text)) return "Room only";
+  if (
+    /breakfast/i.test(text) ||
+    /^(bb|bnb)$/i.test(text.replace(/\s+/g, ""))
+  ) {
+    return "Breakfast";
+  }
+  return null;
+}
+
+function confirmedBreakfastHay(
+  confirmed: SabrePriceCheckConfirmed,
+  option: NormalizedRateOption,
+): string {
+  return [
+    confirmed.meal_plan_description,
+    confirmed.rate_plan_name,
+    confirmed.rate_plan_description,
+    confirmed.room_description,
+    textValue(rawOf(option).rate_plan_name),
+    option.board,
+    ...confirmed.inclusions,
+  ]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ");
+}
+
+function confirmedBreakfastIncluded(
+  confirmed: SabrePriceCheckConfirmed,
+  option: NormalizedRateOption,
+): boolean {
+  if (textIndicatesBreakfastIncluded(confirmed.rate_plan_name)) return true;
+  if (textIndicatesBreakfastIncluded(textValue(rawOf(option).rate_plan_name))) {
+    return true;
+  }
+  if (textIndicatesBreakfastIncluded(confirmed.meal_plan_description)) return true;
+  if (confirmed.inclusions.some((line) => textIndicatesBreakfastIncluded(line))) {
+    return true;
+  }
+  if (textIndicatesBreakfastIncluded(confirmed.rate_plan_description)) return true;
+  if (textIndicatesBreakfastIncluded(confirmed.room_description)) return true;
+  return textIndicatesBreakfastIncluded(confirmedBreakfastHay(confirmed, option));
+}
+
+function partnerBreakfastText(confirmed: SabrePriceCheckConfirmed): boolean {
+  const hay = [
+    confirmed.meal_plan_description,
+    confirmed.rate_plan_name,
+    confirmed.rate_plan_description,
+    confirmed.room_description,
+    ...confirmed.inclusions,
+  ]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ");
+  return textIndicatesBreakfastIncluded(hay);
+}
+
 function boardFromConfirmed(
   confirmed: SabrePriceCheckConfirmed,
-  fallback: string | null,
+  option: NormalizedRateOption,
 ): string | null {
   const meals = confirmed.meals_included;
+  const meal = confirmed.meal_plan_description?.trim() || "";
+  const publicRate = option.rate_source_code === "gds_public";
+  const fromMeal = canonicalKnownBoard(meal);
+  const breakfastInText = confirmedBreakfastIncluded(confirmed, option);
+
   if (meals?.breakfast === true && meals.lunch === true && meals.dinner === true) {
     return "Full board";
   }
   if (meals?.breakfast === true && meals.dinner === true) return "Half board";
-  if (meals?.breakfast === true) return "Breakfast";
-  const meal = confirmed.meal_plan_description?.trim() || "";
-  if (/breakfast/i.test(meal)) return "Breakfast";
-  if (/half[\s-]?board/i.test(meal)) return "Half board";
-  if (/full[\s-]?board/i.test(meal)) return "Full board";
-  if (/all[\s-]?inclus/i.test(meal)) return "All inclusive";
-  if (meal) return meal;
+  if (
+    fromMeal === "All inclusive" ||
+    fromMeal === "Full board" ||
+    fromMeal === "Half board"
+  ) {
+    return fromMeal;
+  }
+
+  if (meals?.breakfast === true || fromMeal === "Breakfast") return "Breakfast";
+  // Plan name / INCL BKFST / Bed and Breakfast win over a Sabre RO meal flag.
+  if (breakfastInText) return "Breakfast";
+  if (option.rate_source_code === "gds_negotiated" && partnerBreakfastText(confirmed)) {
+    return "Breakfast";
+  }
+
+  // Public room-only stays Room only when breakfast is not confirmed on the check.
+  if (
+    publicRate &&
+    (meals?.breakfast === false ||
+      fromMeal === "Room only" ||
+      /^(ro|room only|room-only)$/i.test(meal))
+  ) {
+    return "Room only";
+  }
+
+  if (fromMeal) return fromMeal;
   if (meals?.breakfast === false && meals.lunch !== true && meals.dinner !== true) {
     return "Room only";
   }
-  const hay = [confirmed.rate_plan_description, confirmed.room_description]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .join(" ");
-  if (textIndicatesBreakfastIncluded(hay)) return "Breakfast";
+
+  const fallback = canonicalKnownBoard(option.board) ?? option.board;
+  if (
+    publicRate &&
+    fallback === "Breakfast" &&
+    (!meal || isRoomOnlyMeal(meal))
+  ) {
+    return "Room only";
+  }
   return fallback;
+}
+
+function boardFromShop(option: NormalizedRateOption): string | null {
+  return canonicalKnownBoard(option.board) ?? option.board;
+}
+
+function appendRateNote(notes: string[], note: string): string[] {
+  if (notes.some((row) => row === note)) return notes;
+  return [...notes, note];
+}
+
+function rateHasFreeNight(
+  nightly: Array<{ amount: number }>,
+  texts: Array<string | null | undefined>,
+): boolean {
+  if (nightly.some((row) => row.amount === 0)) return true;
+  return texts.some(
+    (text) => Boolean(text && /\bfree night|complimentary night|night free\b/i.test(text)),
+  );
 }
 
 function optionMatchKey(option: {
@@ -106,7 +227,7 @@ function shownOptionIndexes(
   const indexes: number[] = [];
   for (const shown of packed.options) {
     const key = optionMatchKey({
-      room_name: shown.room_name,
+      room_name: shown.room_type ?? shown.room_name,
       board: shown.board,
       cost_internal: shown.cost_internal,
       rate_plan_name: shown.rate_plan_name,
@@ -117,7 +238,7 @@ function shownOptionIndexes(
       const raw = rawOf(option);
       return (
         optionMatchKey({
-          room_name: option.room_name,
+          room_name: textValue(raw.room_type) ?? option.room_name,
           board: option.board,
           cost_internal: option.cost_internal,
           rate_plan_name: textValue(raw.rate_plan_name),
@@ -132,21 +253,29 @@ function shownOptionIndexes(
   return indexes;
 }
 
-function applyConfirmedRate(
+function markPriceCheckUnconfirmed(
+  option: NormalizedRateOption,
+): NormalizedRateOption {
+  const raw = { ...rawOf(option), price_checked: false };
+  return { ...option, board: boardFromShop(option), raw };
+}
+
+export function applyConfirmedRate(
   option: NormalizedRateOption,
   check: SabrePriceCheckMapped,
   refundableOnly: boolean,
 ): NormalizedRateOption | null {
   const confirmed = check.confirmed;
-  if (!check.ok || !confirmed) return null;
+  if (!check.ok || !confirmed) return markPriceCheckUnconfirmed(option);
   const shoppedPlan = textValue(rawOf(option).rate_plan_name);
   if (shoppedPlan && !samePlanName(shoppedPlan, confirmed.rate_plan_name)) {
-    return null;
+    // Keep the shopped row. Do not copy facts from a different Sabre plan.
+    return markPriceCheckUnconfirmed(option);
   }
   if (refundableOnly && confirmed.refundable === false) return null;
 
   const raw = { ...rawOf(option) };
-  const board = boardFromConfirmed(confirmed, option.board);
+  const board = boardFromConfirmed(confirmed, option);
   const inclusions = filterLinesForConfirmedMeal(
     confirmed.inclusions.length > 0 ? confirmed.inclusions : option.inclusions,
     board,
@@ -171,6 +300,26 @@ function applyConfirmedRate(
       (row) =>
         row.currency.trim().toUpperCase() === option.currency.trim().toUpperCase(),
     );
+  const shopNotes = Array.isArray(raw.rate_notes)
+    ? raw.rate_notes.filter((row): row is string => typeof row === "string")
+    : [];
+  let rateNotes =
+    confirmed.rate_notes.length > 0 ? confirmed.rate_notes.slice() : shopNotes;
+  const nightlyForFreeNight = nightlySameCurrency
+    ? confirmed.nightly_rates
+    : Array.isArray(raw.nightly_rates)
+      ? (raw.nightly_rates as Array<{ amount: number }>)
+      : [];
+  if (
+    rateHasFreeNight(nightlyForFreeNight, [
+      confirmed.rate_plan_name,
+      confirmed.rate_plan_description,
+      confirmed.room_description,
+      ...rateNotes,
+    ])
+  ) {
+    rateNotes = appendRateNote(rateNotes, rateMessages.warn.freeNightOnRate);
+  }
 
   raw.price_checked = true;
   raw.benefits = benefits;
@@ -186,13 +335,38 @@ function applyConfirmedRate(
   if (confirmed.cancellation_deadline) {
     raw.cancel_deadline = confirmed.cancellation_deadline;
   }
+  if (confirmed.cancel_penalty_nights != null) {
+    raw.cancel_penalty_nights = confirmed.cancel_penalty_nights;
+  }
+  if (confirmed.cancel_penalty_amount != null) {
+    raw.cancel_penalty_amount = confirmed.cancel_penalty_amount;
+    if (confirmed.cancel_penalty_currency) {
+      raw.cancel_penalty_currency = confirmed.cancel_penalty_currency;
+    }
+  }
+  if (confirmed.guarantee_rule) raw.guarantee_rule = confirmed.guarantee_rule;
   if (confirmed.commission) {
     raw.commission = confirmed.commission;
     raw.commissionable =
       confirmed.commission.percent != null || confirmed.commission.amount != null;
   }
   if (nightlySameCurrency) raw.nightly_rates = confirmed.nightly_rates;
-  if (confirmed.rate_notes.length > 0) raw.rate_notes = confirmed.rate_notes;
+  if (sameCurrency) {
+    if (confirmed.amount_before_tax != null) {
+      raw.amount_before_tax = confirmed.amount_before_tax;
+    }
+    if (confirmed.amount_after_tax != null) {
+      raw.amount_after_tax = confirmed.amount_after_tax;
+    }
+  }
+  if (confirmed.tax_amount != null) {
+    raw.tax_amount = confirmed.tax_amount;
+    if (confirmed.tax_currency) raw.tax_currency = confirmed.tax_currency;
+  }
+  // Tax included vs extra follows the flag / notes, not a present tax amount.
+  if (confirmed.tax_inclusive != null) raw.tax_inclusive = confirmed.tax_inclusive;
+  if (confirmed.fees_inclusive != null) raw.fees_inclusive = confirmed.fees_inclusive;
+  if (rateNotes.length > 0) raw.rate_notes = rateNotes;
 
   return {
     ...option,
@@ -209,20 +383,169 @@ function applyConfirmedRate(
   };
 }
 
-async function confirmOne(
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function scaleConfirmedNumber(value: unknown, rooms: number): number | null {
+  return typeof value === "number" && Number.isFinite(value)
+    ? roundMoney(value * rooms)
+    : null;
+}
+
+/** Keep the stay total for the requested rooms when the check priced one room. */
+export function keepRequestedRoomStayTotal(
+  shopped: NormalizedRateOption,
+  confirmed: NormalizedRateOption,
+  rooms: number,
+): NormalizedRateOption {
+  const shopRooms =
+    typeof rawOf(shopped).rooms_shopped === "number"
+      ? Number(rawOf(shopped).rooms_shopped)
+      : rooms;
+  if (
+    !priceCheckLooksLikeOneRoom({
+      shoppedTotal: shopped.cost_internal,
+      checkedTotal: confirmed.cost_internal,
+      rooms: shopRooms,
+    })
+  ) {
+    return confirmed;
+  }
+  const raw = { ...rawOf(confirmed) };
+  const taxAmount = scaleConfirmedNumber(raw.tax_amount, shopRooms);
+  const amountAfterTax = scaleConfirmedNumber(raw.amount_after_tax, shopRooms);
+  const amountBeforeTax = scaleConfirmedNumber(raw.amount_before_tax, shopRooms);
+  const averageNightly = scaleConfirmedNumber(raw.average_nightly_rate, shopRooms);
+  const penaltyAmount = scaleConfirmedNumber(raw.cancel_penalty_amount, shopRooms);
+  if (taxAmount != null) raw.tax_amount = taxAmount;
+  if (amountAfterTax != null) raw.amount_after_tax = amountAfterTax;
+  if (amountBeforeTax != null) raw.amount_before_tax = amountBeforeTax;
+  if (averageNightly != null) raw.average_nightly_rate = averageNightly;
+  if (penaltyAmount != null) raw.cancel_penalty_amount = penaltyAmount;
+  if (Array.isArray(raw.nightly_rates)) {
+    raw.nightly_rates = raw.nightly_rates.map((row) => {
+      if (!row || typeof row !== "object") return row;
+      const rec = row as Record<string, unknown>;
+      return typeof rec.amount === "number"
+        ? { ...rec, amount: roundMoney(rec.amount * shopRooms) }
+        : row;
+    });
+  }
+  raw.rooms_shopped = shopRooms;
+  raw.pricing_scope = "total";
+  return {
+    ...confirmed,
+    cost_internal: roundMoney(confirmed.cost_internal * shopRooms),
+    raw,
+  };
+}
+
+function occupancySegmentKeys(option: NormalizedRateOption): string[] {
+  const raw = rawOf(option).sabre_occupancy_segments;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const key = textValue((row as Record<string, unknown>).rate_key);
+    return key ? [key] : [];
+  });
+}
+
+async function confirmMergedOccupancy(
   option: NormalizedRateOption,
   refundableOnly: boolean,
 ): Promise<NormalizedRateOption | null> {
-  const rateKey = textValue(rawOf(option).rate_key);
-  if (!rateKey) return option;
-  if (!takePriceCheckBudget()) return option;
+  const keys = occupancySegmentKeys(option);
+  if (keys.length === 0) return markPriceCheckUnconfirmed(option);
+  const confirmedChecks: SabrePriceCheckConfirmed[] = [];
+  for (const rateKey of keys) {
+    if (!takePriceCheckBudget()) return markPriceCheckUnconfirmed(option);
+    let result = await priceCheckSabreRate({
+      rateKey,
+      currency: option.currency,
+      checkIn: option.check_in,
+    });
+    if (
+      result.status !== "ok" &&
+      result.reason !== "rate_gone" &&
+      takePriceCheckBudget()
+    ) {
+      result = await priceCheckSabreRate({
+        rateKey,
+        currency: option.currency,
+        checkIn: option.check_in,
+      });
+    }
+    if (result.status !== "ok" || !result.check.ok || !result.check.confirmed) {
+      return markPriceCheckUnconfirmed(option);
+    }
+    if (refundableOnly && result.check.confirmed.refundable === false) return null;
+    confirmedChecks.push(result.check.confirmed);
+  }
+  const first = confirmedChecks[0];
+  const benefits = [
+    ...new Set(
+      confirmedChecks.flatMap((check) =>
+        benefitLinesFromPriceCheck({
+          roomDescription: [check.rate_plan_description, check.room_description]
+            .filter((part): part is string => Boolean(part?.trim()))
+            .join(" - "),
+          inclusions: check.inclusions,
+          checkIn: option.check_in,
+          checkOut: option.check_out,
+          board: option.board,
+          mealsIncluded: check.meals_included,
+        }),
+      ),
+    ),
+  ];
+  const raw = {
+    ...rawOf(option),
+    price_checked: true,
+    benefits,
+    ...(first?.room_description ? { room_description: first.room_description } : {}),
+    ...(first?.rate_plan_description
+      ? { rate_plan_description: first.rate_plan_description }
+      : {}),
+    ...(first?.refundable != null ? { refundable: first.refundable } : {}),
+    ...(first?.cancellation_deadline
+      ? { cancel_deadline: first.cancellation_deadline }
+      : {}),
+    ...(first?.tax_inclusive != null ? { tax_inclusive: first.tax_inclusive } : {}),
+  };
+  return { ...option, raw };
+}
 
-  const result = await priceCheckSabreRate({
+async function confirmOne(
+  option: NormalizedRateOption,
+  refundableOnly: boolean,
+  rooms: number,
+): Promise<NormalizedRateOption | null> {
+  const rateKey = textValue(rawOf(option).rate_key);
+  if (!rateKey) return confirmMergedOccupancy(option, refundableOnly);
+  if (!takePriceCheckBudget()) return markPriceCheckUnconfirmed(option);
+
+  let result = await priceCheckSabreRate({
     rateKey,
     currency: option.currency,
+    checkIn: option.check_in,
   });
-  if (result.status !== "ok") return option;
-  return applyConfirmedRate(option, result.check, refundableOnly);
+  // Old skill: if the price check returns no result, retry once.
+  if (
+    result.status !== "ok" &&
+    result.reason !== "rate_gone" &&
+    takePriceCheckBudget()
+  ) {
+    result = await priceCheckSabreRate({
+      rateKey,
+      currency: option.currency,
+      checkIn: option.check_in,
+    });
+  }
+  if (result.status !== "ok") return markPriceCheckUnconfirmed(option);
+  const confirmed = applyConfirmedRate(option, result.check, refundableOnly);
+  if (!confirmed) return null;
+  return keepRequestedRoomStayTotal(option, confirmed, rooms);
 }
 
 /**
@@ -244,24 +567,31 @@ export async function confirmShownGdsRates(
       ? input.refundableOnly
       : input.compact !== false;
   const jobs: Array<{ hotelIndex: number; optionIndex: number }> = [];
-  next.forEach((hotel, hotelIndex) => {
-    if (hotel.status !== "ok") return;
-    for (const optionIndex of shownOptionIndexes(hotel, input)) {
+  const shownGdsByHotel = next.map((hotel) => {
+    if (hotel.status !== "ok") return [] as number[];
+    return shownOptionIndexes(hotel, input).filter((optionIndex) => {
       const option = hotel.options[optionIndex];
-      if (!option || !isLiveGds(option)) continue;
-      if (!textValue(rawOf(option).rate_key)) continue;
+      return Boolean(option && isLiveGds(option));
+    });
+  });
+  shownGdsByHotel.forEach((indexes, hotelIndex) => {
+    for (const optionIndex of indexes) {
       jobs.push({ hotelIndex, optionIndex });
     }
   });
 
-  let skipped = false;
+  const skippedByHotel = next.map(() => false);
   for (let i = 0; i < jobs.length; i += PRICE_CHECK_BATCH_SIZE) {
     const batch = jobs.slice(i, i + PRICE_CHECK_BATCH_SIZE);
     const confirmed = await Promise.all(
       batch.map(async (job) => {
         const option = next[job.hotelIndex]?.options[job.optionIndex];
         if (!option) return { job, option: null as NormalizedRateOption | null };
-        const checked = await confirmOne(option, refundableOnly);
+        const checked = await confirmOne(
+          option,
+          refundableOnly,
+          input.rooms ?? 1,
+        );
         return { job, option: checked };
       }),
     );
@@ -269,24 +599,39 @@ export async function confirmShownGdsRates(
       const hotel = next[row.job.hotelIndex];
       if (!hotel) continue;
       if (row.option == null) {
-        skipped = true;
+        // Confirmed non-refundable on a refundable-only shop: drop the row.
         hotel.options[row.job.optionIndex] = {
           ...hotel.options[row.job.optionIndex]!,
           availability_status: "unavailable",
         };
         continue;
       }
-      if (row.option.raw?.price_checked !== true) skipped = true;
+      if (row.option.raw?.price_checked !== true) {
+        skippedByHotel[row.job.hotelIndex] = true;
+      }
       hotel.options[row.job.optionIndex] = row.option;
     }
   }
 
-  return next.map((hotel) => {
-    const options = hotel.options.filter(
-      (option) => option.availability_status !== "unavailable",
-    );
+  return next.map((hotel, hotelIndex) => {
+    const shown = new Set(shownGdsByHotel[hotelIndex] ?? []);
+    hotel.options = hotel.options.map((option, optionIndex) => {
+      if (!shown.has(optionIndex) || !isLiveGds(option)) return option;
+      if (option.availability_status === "unavailable") return option;
+      if (option.raw?.price_checked === true) return option;
+      skippedByHotel[hotelIndex] = true;
+      return markPriceCheckUnconfirmed(option);
+    });
+    const options = hotel.options.filter((option) => {
+      if (option.availability_status !== "unavailable") return true;
+      // Contracted / pasted rooms stay even when a live check found no rooms.
+      return (
+        option.rate_source_code === "offline_contracted" ||
+        option.rate_source_code === "offline_manual"
+      );
+    });
     const note =
-      skipped && hotel.status === "ok"
+      skippedByHotel[hotelIndex] && hotel.status === "ok"
         ? [hotel.note, rateMessages.error.rateBenefitsUnconfirmed]
             .filter((part): part is string => Boolean(part?.trim()))
             .join(" ")
@@ -298,7 +643,7 @@ export async function confirmShownGdsRates(
       status: options.length === 0 && hotel.status === "ok" ? "no_rates" : hotel.status,
       empty_reason:
         options.length === 0 && hotel.status === "ok"
-          ? "no_inventory"
+          ? "other"
           : hotel.empty_reason,
     };
   });

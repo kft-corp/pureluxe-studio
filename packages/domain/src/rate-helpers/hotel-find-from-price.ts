@@ -308,7 +308,7 @@ export async function attachHotelFindFromPrices(
   let priced = contracted;
   let timedOut = false;
   let liveFailed = false;
-  if (live) {
+  if (live && !basis.child_ages_missing) {
     const codes: string[] = [];
     const seen = new Set<string>();
     for (const hotel of contracted) {

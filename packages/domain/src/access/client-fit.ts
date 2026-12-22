@@ -1,6 +1,6 @@
 import type { HotelPriceTier, KbHotelGuideScoreFactors } from "@pureluxe/db";
 
-import { hotelMessages } from "@pureluxe/shared";
+import { hotelMessages, mcpMessages } from "@pureluxe/shared";
 
 import {
   isHotelFitPreference,
@@ -141,42 +141,88 @@ function householdDietLines(brief: TeamClientBrief): string[] {
   return lines;
 }
 
-/** Preference, diet, and mobility labels used to rank hotels for the household. */
+function hotelFitSentiment(
+  value: string | null | undefined,
+): "prefer" | "avoid" | "require" {
+  return value === "avoid" || value === "require" || value === "prefer" ? value : "prefer";
+}
+
+/** Hotel prefs from the lead and every traveller still on this pack. */
+function hotelFitPreferences(brief: TeamClientBrief): Array<{
+  label: string;
+  sentiment: "prefer" | "avoid" | "require";
+}> {
+  const seen = new Set<string>();
+  const prefs: Array<{ label: string; sentiment: "prefer" | "avoid" | "require" }> = [];
+  const push = (category: string, labelValue: string, sentimentValue: string) => {
+    if (!isHotelFitPreference(category)) return;
+    const label = clean(labelValue);
+    if (!label) return;
+    const sentiment = hotelFitSentiment(sentimentValue);
+    const key = `${sentiment}:${label.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    prefs.push({ label, sentiment });
+  };
+  for (const pref of brief.preferences) push(pref.category, pref.label, pref.sentiment);
+  for (const traveller of brief.travellers ?? []) {
+    for (const pref of traveller.preferences ?? []) {
+      push(pref.category, pref.label, pref.sentiment);
+    }
+  }
+  return prefs;
+}
+
+/** Mobility notes from the lead and every traveller still on this pack. */
+export function travellingMobilityNotes(brief: TeamClientBrief | null): string[] {
+  if (!brief) return [];
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  const push = (value: string | null | undefined) => {
+    const line = meaningfulMobilityNotes(value);
+    if (!line) return;
+    const key = line.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    lines.push(line);
+  };
+  push(brief.health?.mobility_notes);
+  for (const traveller of brief.travellers ?? []) push(traveller.mobility_notes);
+  return lines;
+}
+
+function travellingHasMedication(brief: TeamClientBrief | null): boolean {
+  if (!brief) return false;
+  if (brief.health?.medication_notes?.trim()) return true;
+  return (brief.travellers ?? []).some((row) => Boolean(row.medication_notes?.trim()));
+}
+
+/** Preference, diet, and mobility labels used to rank hotels for the travelling party. */
 export function prefHintsFromClientBrief(brief: TeamClientBrief | null): string[] {
   if (!brief) return [];
   const hints: string[] = [];
-  for (const pref of brief.preferences) {
-    if (!isHotelFitPreference(pref.category)) continue;
-    const label = clean(pref.label);
-    if (!label) continue;
-    hints.push(pref.sentiment === "avoid" ? `avoid:${label}` : label);
+  for (const pref of hotelFitPreferences(brief)) {
+    hints.push(pref.sentiment === "avoid" ? `avoid:${pref.label}` : pref.label);
   }
   for (const diet of householdDietLines(brief)) hints.push(diet);
-  const mobility = meaningfulMobilityNotes(brief.health?.mobility_notes);
-  if (mobility) hints.push(mobility);
+  for (const mobility of travellingMobilityNotes(brief)) hints.push(mobility);
   return hints;
 }
 
 export function clientFitHintsFromBrief(brief: TeamClientBrief | null): ClientFitHint[] {
   if (!brief) return [];
   const hints: ClientFitHint[] = [];
-  for (const pref of brief.preferences) {
+  for (const pref of hotelFitPreferences(brief)) {
     // Flight seat / airline prefs stay off hotel fit (C6).
-    if (!isHotelFitPreference(pref.category)) continue;
-    const label = clean(pref.label);
-    if (!label) continue;
-    const sentiment =
-      pref.sentiment === "avoid" || pref.sentiment === "require" || pref.sentiment === "prefer"
-        ? pref.sentiment
-        : "prefer";
-    hints.push({ label, sentiment });
+    hints.push({ label: pref.label, sentiment: pref.sentiment });
   }
   for (const diet of householdDietLines(brief)) {
     hints.push({ label: diet, sentiment: "diet" });
   }
   // Mobility is never labelled as diet. “No” / none is not a mobility need.
-  const mobility = meaningfulMobilityNotes(brief.health?.mobility_notes);
-  if (mobility) hints.push({ label: mobility, sentiment: "mobility" });
+  for (const mobility of travellingMobilityNotes(brief)) {
+    hints.push({ label: mobility, sentiment: "mobility" });
+  }
   return hints;
 }
 
@@ -273,11 +319,13 @@ export function resolvePlanningParty(input: {
   const children =
     input.stated?.children ?? input.tripParty?.children ?? fromBrief.children;
   const ages =
-    input.stated?.ages && input.stated.ages.length > 0
-      ? input.stated.ages
-      : input.tripParty?.ages && input.tripParty.ages.length > 0
-        ? input.tripParty.ages
-        : fromBrief.ages;
+    input.stated?.children === 0
+      ? []
+      : input.stated?.ages && input.stated.ages.length > 0
+        ? input.stated.ages
+        : input.tripParty?.ages && input.tripParty.ages.length > 0
+          ? input.tripParty.ages
+          : fromBrief.ages;
   return { adults, children, ages };
 }
 
@@ -289,7 +337,7 @@ export function clientPlanningContext(brief: TeamClientBrief | null): ClientPlan
       client_name: null,
       tier: null,
       hints: [],
-      note: "No client is selected. Hotel and room results are destination-general.",
+      note: mcpMessages.note.noClient,
     };
   }
   const hints = clientFitHintsFromBrief(brief);
@@ -301,8 +349,8 @@ export function clientPlanningContext(brief: TeamClientBrief | null): ClientPlan
     hints,
     note:
       hints.length > 0
-        ? `Curated for ${brief.display_name}.`
-        : `${brief.display_name} has no preferences, diet, or mobility notes on file. Ranked for party and destination.`,
+        ? mcpMessages.note.curatedFor(brief.display_name)
+        : mcpMessages.note.noFitNotes(brief.display_name),
   };
 }
 
@@ -439,8 +487,7 @@ export function clientFitForHotel(
 }
 
 function medicationWatchLabel(brief: TeamClientBrief | null): string | null {
-  const notes = brief?.health?.medication_notes?.trim() ?? "";
-  return notes ? hotelMessages.note.medicationStayWatch : null;
+  return travellingHasMedication(brief) ? hotelMessages.note.medicationStayWatch : null;
 }
 
 /** Stay watch only. Never copies the medication text onto the hotel row. */
@@ -513,7 +560,7 @@ export function roomFitHintsFromBrief(
     }
   }
 
-  if (meaningfulMobilityNotes(brief.health?.mobility_notes)) {
+  if (travellingMobilityNotes(brief).length > 0) {
     for (const label of [
       "accessible",
       "wheelchair",
@@ -568,7 +615,7 @@ export function experienceRankFromClient(
       /\bhoneymoon\b|\bcouples?\b|\bromantic\b/i.test(blob),
     preferVeg: /\bvegetarian\b|\bvegan\b|\bjain\b|\bveg\b/i.test(blob),
     preferMobility:
-      Boolean(meaningfulMobilityNotes(brief?.health?.mobility_notes)) ||
+      travellingMobilityNotes(brief).length > 0 ||
       /\bwheelchair\b|\bmobility\b|\bstep-?free\b|\blimited walking\b/i.test(blob),
     prefHints: [...hints, ...askHints],
   };

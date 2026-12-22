@@ -33,7 +33,7 @@ export const placeGetNotesTool = defineDeskTool({
     "Pass destination and topic. Do not pass a free-text query. Hotel shopping stays on hotel_find. Hotel rules stay on hotel_get. Room prices stay on rates_search.",
     "topic when_and_where is the city or country stay brief. where to stay means neighbourhoods or cities, not a hotel list. Suggesting hotels is hotel_find.",
     "CITY SCOPE: if they named a city, set destination to that city. Do not expand to a country city list unless they asked for the country, first-trip, or more places.",
-    "Pass check_in and check_out when known. Dates narrow the when-section to the stay window. A when ask returns stored season rows with climate when no stay dates are passed. Pass sticky client_id when a client is selected. When no client is selected and they named party, style, diet, mobility, or stay needs, pass those in ask so neighbourhoods, cities, and experiences can rank from that ask. Pass adults and children as numbers when the party is known. Pass full true only when they ask for full notes, more places, or all visa documents.",
+    "Pass check_in and check_out when known. Dates narrow the when-section to the stay window. A when ask returns stored season rows with climate when no stay dates are passed. Pass sticky primary client_id when a client is selected. If research is for some of the household, pass those travellers[].client_id values as traveller_ids. Never pass names. When a trip is open, fit follows trip travellers. When no client is selected and they named party, style, diet, mobility, or stay needs, pass those in ask so neighbourhoods, cities, and experiences can rank from that ask. Pass adults and children as numbers when the party is known. Pass full true only when they ask for full notes, more places, or all visa documents.",
     "topic hotel needs hotel_name. topic visa uses the selected client's nationality when client_id is set.",
     "Returns structured when, where, visa, itineraries, logistics, hotel, experiences, stay, shortlist_basis, and a short notes brief. hotels is always empty. experiences is filled only for restaurants, activities, experiences, or overview. City lists come from stored country cities and itinerary templates, not a fixed route.",
   ].join(" "),
@@ -83,6 +83,13 @@ export const placeGetNotesTool = defineDeskTool({
       full: coercedBoolean.describe(
         "True only when they asked for full notes, more places, or all visa documents.",
       ),
+      traveller_ids: z
+        .array(z.string().uuid())
+        .max(12)
+        .optional()
+        .describe(
+          "Household client ids from client_get travellers[].client_id when research is for some of the family. Never pass names. The lead is included automatically. Omit when the whole household is travelling or a trip is open.",
+        ),
       client_id: z
         .string()
         .uuid()
@@ -134,6 +141,7 @@ export const placeGetNotesTool = defineDeskTool({
       children: input.children,
       full: input.full,
       clientId: input.client_id,
+      travellerIds: input.traveller_ids,
       ask: input.ask,
     });
   },

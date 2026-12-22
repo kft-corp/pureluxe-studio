@@ -1,6 +1,3 @@
-import { findRecentRateSearchesForTrip } from "@pureluxe/db";
-import { RATE_SHOP_MATCH_WITHIN_HOURS } from "@pureluxe/shared";
-
 import {
   hasAgedOutRateShop,
   listOpenRateOffers,
@@ -26,44 +23,13 @@ export type QuoteAddShopParams = {
 };
 
 /**
- * Prefer the last shop's dates/party; else the stay that matches a hotel city / first dated stay.
+ * Stay dates and party for a quote-add re-shop. Leftover shops are not used.
  */
 export async function resolveShopParamsForAdd(
   tripId: string,
   detail: TripDetail,
   hotels: string[],
 ): Promise<QuoteAddShopParams | null> {
-  const openShops = await listOpenStayRateSearches(tripId);
-  const recent = await findRecentRateSearchesForTrip(tripId, {
-    withinHours: RATE_SHOP_MATCH_WITHIN_HOURS,
-    limit: 8,
-  });
-  const shops = openShops.length > 0 ? openShops : recent;
-  const hotelNeedles = hotels.map((name) => name.toLowerCase());
-  const matchedShop = shops.find((search) =>
-    search.results.some((row) => {
-      const name = row.property_name?.trim().toLowerCase() ?? "";
-      return hotelNeedles.some(
-        (hotel) => name && (name.includes(hotel) || hotel.includes(name)),
-      );
-    }),
-  );
-  const last = matchedShop?.event ?? shops[0]?.event;
-  if (last?.check_in && last.check_out) {
-    const adults = last.adults != null && last.adults > 0 ? last.adults : 2;
-    const children = last.children != null && last.children >= 0 ? last.children : 0;
-    const rooms =
-      last.rooms != null && last.rooms > 0 ? last.rooms : defaultRoomCount(adults);
-    return {
-      destination: last.destination_text?.trim() || stayDestination(detail, hotels),
-      checkIn: last.check_in,
-      checkOut: last.check_out,
-      adults,
-      children,
-      rooms,
-    };
-  }
-
   const stays = listedStays(detail);
   const needle = hotels.map((name) => name.toLowerCase());
   const byHotel = stays.find((stay) => {

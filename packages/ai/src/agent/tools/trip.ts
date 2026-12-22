@@ -67,7 +67,8 @@ export const tripSetTravellersTool = defineAgentTool({
   name: "trip_set_travellers",
   description: [
     "Add or remove travellers, or change someone between adult, child, and infant. The lead always stays.",
-    "Use when the advisor adds or drops a person, or says someone is a child. Find a new person's id with client_search first.",
+    "Pass household client_id values from client_get. Never pass names. Use when the advisor adds or drops a person, or says someone is a child. Find a new person's id with client_search first.",
+    "After this write, later hotel_find, hotel_get, place_get_notes, and rates_search fit the saved trip travellers.",
     "When ages are stated (e.g. kids are 16): pass age on add — under 2 infant, under 12 child, 12+ adult; ages are saved without needing a passport. Do not rates_search on this turn unless they also asked for rates — pass child_ages later when they do.",
     "Do not use to change the lead (use trip_set_client).",
     "Returns a summary of the change; the advisor gets Undo.",

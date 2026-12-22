@@ -141,10 +141,9 @@ export async function attachRateOption(
   if (legId) {
     const saved = await listPricedAccommodationLineItems(input.trip_id, legId);
     const duplicate = saved.find((row) => {
-      if (resultId && row.rate_search_result_id) {
-        return row.rate_search_result_id === resultId;
+      if (resultId && row.rate_search_result_id === resultId) {
+        return true;
       }
-      if (resultId) return false;
 
       const sameHotel =
         (row.property_name ?? "").trim().toLowerCase() ===

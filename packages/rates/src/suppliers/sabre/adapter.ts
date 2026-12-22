@@ -15,6 +15,7 @@ import {
   groupRoomOccupanciesForSabreShops,
   isBadHotelCodeResult,
   isNoInventoryResult,
+  preferredShoppingSabreHotelCode,
   mergeSabreOccupancyShopQuotes,
   ratePlanMatchesRequested,
   readApplicationResults,
@@ -24,6 +25,7 @@ import {
   sabreErrorTeamMessage,
   sabreLog,
   sabreProgrammeLabelFromRows,
+  sabreRatePlanCodeChunks,
   sabreRatePlanCodesFromRows,
   validateStayDates,
   type RoomOccupancy,
@@ -60,12 +62,13 @@ async function resolveHotelCode(input: {
   propertyId: string | null | undefined;
   supplierHotelCode?: string | null;
 }): Promise<string | null> {
-  // Mapped property codes win when present.
+  // Prefer the long Sabre HotelCode when mapped or caller has one.
+  // A stored short code still shops, with CodeContext SABRE.
   if (input.propertyId) {
     const codes = await listActiveSupplierCodesForProperty(input.propertyId);
     const sabre = codes.find((row) => row.supplier_key === "sabre");
-    const mapped = sabre?.supplier_property_code?.trim();
-    if (mapped) return mapped;
+    const mapped = sabre?.supplier_property_code?.trim() || null;
+    return preferredShoppingSabreHotelCode(input.supplierHotelCode, mapped);
   }
   // Stage 6 — open-GDS / off-list shop by code from shortlist.
   const open = input.supplierHotelCode?.trim();
@@ -93,12 +96,17 @@ function stayInput(
 ): StayParty {
   const infants = Math.max(0, Math.floor(ctx.request.infants ?? 0));
   const childrenOnly = Math.max(0, Math.floor(ctx.request.children ?? 0));
+  const statedAges = (ctx.request.child_ages ?? []).filter(
+    (age) => Number.isFinite(age) && age >= 0,
+  );
+  const neededAges = childrenOnly + infants;
   // Sabre has no infant field — send infants as children with age 0.
+  // Do not prepend infant ages when the caller already sent them.
+  const childAgesBase =
+    statedAges.length >= neededAges && neededAges > 0
+      ? statedAges.slice(0, neededAges)
+      : [...Array.from({ length: infants }, () => 0), ...statedAges];
   const childrenBase = childrenOnly + infants;
-  const childAgesBase = [
-    ...Array.from({ length: infants }, () => 0),
-    ...(ctx.request.child_ages ?? []),
-  ];
   const roomOccupancies = (
     override?.roomOccupancies ??
     (ctx.request.room_occupancies ?? []).map((row) => ({
@@ -174,6 +182,7 @@ async function enrichWithDetails(options: {
       checkOut: ctx.request.check_out,
       currency: ctx.request.currency,
       hotelCode,
+      rooms: stay.rooms,
     });
 
     if (detailsQuotes.length === 0) {
@@ -217,6 +226,69 @@ async function shopSabreOnce(options: {
   stay: StayParty;
   ratePlanCodes: string[];
 }): Promise<ShopOnceResult> {
+  const chunks =
+    options.source === "gds_negotiated"
+      ? sabreRatePlanCodeChunks(options.ratePlanCodes)
+      : [options.ratePlanCodes];
+  if (chunks.length <= 1) {
+    return shopSabreOnceChunk({
+      ...options,
+      ratePlanCodes: chunks[0] ?? options.ratePlanCodes,
+    });
+  }
+
+  sabreLog.warn("negotiated codes exceed Sabre RatePlanCandidate limit — batching", {
+    source: options.source,
+    propertyId: options.propertyId,
+    hotelCode: options.hotelCode,
+    codes: options.ratePlanCodes.length,
+    batches: chunks.length,
+  });
+
+  let lastError: unknown = null;
+  const settled = await Promise.all(
+    chunks.map(async (ratePlanCodes) => {
+      try {
+        return await shopSabreOnceChunk({ ...options, ratePlanCodes });
+      } catch (err) {
+        lastError = err;
+        sabreLog.error("negotiated batch failed", {
+          source: options.source,
+          propertyId: options.propertyId,
+          hotelCode: options.hotelCode,
+          kind: classifySabreError(err),
+          message: err instanceof Error ? err.message : String(err),
+          status: err instanceof SabreHttpError ? err.status : undefined,
+        });
+        return null;
+      }
+    }),
+  );
+  const shops = settled.filter((row): row is ShopOnceResult => row != null);
+  if (shops.length === 0) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("Sabre negotiated shop failed");
+  }
+
+  const quotes = shops.flatMap((row) => row.quotes);
+  const responses = shops.flatMap((row) => row.responses);
+  const appResult =
+    shops.find((row) => row.quotes.length > 0)?.appResult ??
+    shops[0]?.appResult ??
+    null;
+  return { quotes, responses, appResult };
+}
+
+/** One Sabre Avail (+ Details) shop for a legal RatePlanCandidate list. */
+async function shopSabreOnceChunk(options: {
+  ctx: AdapterContext;
+  source: GdsSource;
+  hotelCode: string;
+  propertyId: string | null;
+  stay: StayParty;
+  ratePlanCodes: string[];
+}): Promise<ShopOnceResult> {
   const { ctx, source, hotelCode, propertyId, stay, ratePlanCodes } = options;
   const responses: unknown[] = [];
 
@@ -234,6 +306,7 @@ async function shopSabreOnce(options: {
     checkIn: ctx.request.check_in,
     checkOut: ctx.request.check_out,
     currency: ctx.request.currency,
+    rooms: stay.rooms,
   });
 
   if (source === "gds_negotiated") {
@@ -364,9 +437,9 @@ export async function searchSabre(
     });
     return emptyResult(
       source,
-      source === "gds_negotiated"
-        ? rateMessages.error.sabreNoNegotiatedAvailability
-        : rateMessages.error.sabreNoAvailability,
+      stay.reason === "order"
+        ? rateMessages.error.datesReversed
+        : rateMessages.error.datesInvalid,
     );
   }
 
@@ -528,6 +601,9 @@ export async function searchSabre(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (message === "CHILD_AGES_REQUIRED") {
+      return emptyResult(source, rateMessages.error.childAgesRequired);
+    }
     if (message === "ROOM_OCCUPANCY_SPLIT_REQUIRED") {
       return emptyResult(source, rateMessages.error.roomOccupancySplitRequired);
     }

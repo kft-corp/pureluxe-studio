@@ -1,11 +1,18 @@
 import { asArray, asNumber, asRecord, asString } from "../helpers";
 import {
+  asSabreBool,
   pickCancelDeadline,
+  pickCancelPenaltyAmount,
+  pickCancelPenaltyNights,
   pickCancellation,
+  pickGuaranteeRule,
   pickCommissionFacts,
   pickMealsIncluded,
   pickNightlyRates,
   pickRefundable,
+  pickTaxAmount,
+  taxInclusiveFromRateNotes,
+  textIndicatesBreakfastIncluded,
 } from "./rate-fields";
 
 /** Why a Price Check failed or needs a new shop. */
@@ -49,9 +56,16 @@ export type SabrePriceCheckConfirmed = {
   refundable: boolean | null;
   cancellation_deadline: string | null;
   cancellation_policy: string | null;
+  cancel_penalty_nights: number | null;
+  cancel_penalty_amount: number | null;
+  cancel_penalty_currency: string | null;
   guarantee_rule: string | null;
   rate_notes: string[];
   nightly_rates: Array<{ start: string; end: string; amount: number; currency: string }>;
+  tax_amount: number | null;
+  tax_currency: string | null;
+  tax_inclusive: boolean | null;
+  fees_inclusive: boolean | null;
   commission: {
     percent: number | null;
     amount: number | null;
@@ -263,11 +277,80 @@ function flattenPriceCheckRate(
       localInfo?.Commission,
     AdditionalDetails: money.AdditionalDetails ?? plan.AdditionalDetails,
     Rates: money.Rates ?? plan.Rates,
+    Taxes: money.Taxes ?? plan.Taxes ?? convertedInfo?.Taxes ?? localInfo?.Taxes ?? null,
+    Fees: money.Fees ?? plan.Fees ?? null,
+    TaxInclusive: money.TaxInclusive ?? plan.TaxInclusive ?? null,
+    AdditionalFeesInclusive:
+      money.AdditionalFeesInclusive ?? plan.AdditionalFeesInclusive ?? null,
+    MealPlanDescription:
+      asString(money.MealPlanDescription) ??
+      asString(plan.MealPlanDescription) ??
+      asString(asRecord(plan.MealsIncluded)?.MealPlanDescription) ??
+      asString(asRecord(money.MealsIncluded)?.MealPlanDescription),
+    MealPlanCode:
+      asString(money.MealPlanCode) ??
+      asString(plan.MealPlanCode) ??
+      asString(asRecord(plan.MealsIncluded)?.MealPlanCode) ??
+      asString(asRecord(money.MealsIncluded)?.MealPlanCode),
   };
+}
+
+function confirmedMealHay(
+  rate: Record<string, unknown>,
+  inclusions: string[],
+  roomDescription: string | null,
+  planDescription: string | null,
+): string {
+  return [
+    asString(rate.RatePlanName),
+    planDescription,
+    roomDescription,
+    asString(asRecord(rate.MealsIncluded)?.MealPlanDescription) ??
+      asString(rate.MealPlanDescription),
+    ...inclusions,
+  ]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ");
+}
+
+/**
+ * Meal on a live check. Prefer Sabre MealsIncluded, then plan / room text
+ * such as INCL BKFST. Leave null when Sabre sent no meal signal.
+ */
+function confirmedMealPlanDescription(
+  rate: Record<string, unknown>,
+  inclusions: string[],
+  roomDescription: string | null,
+  planDescription: string | null,
+): string | null {
+  const hay = confirmedMealHay(rate, inclusions, roomDescription, planDescription);
+  if (/\ball[\s-]?inclus/i.test(hay)) return "All inclusive";
+  if (/\bfull[\s-]?board\b/i.test(hay)) return "Full board";
+  if (/\bhalf[\s-]?board\b/i.test(hay) || /\bmodified\s+american\b/i.test(hay)) {
+    return "Half board";
+  }
+
+  const fromSabre =
+    asString(asRecord(rate.MealsIncluded)?.MealPlanDescription) ??
+    asString(rate.MealPlanDescription);
+  const meals = pickMealsIncluded(rate);
+  const breakfastInText = textIndicatesBreakfastIncluded(hay);
+
+  if (breakfastInText || meals.breakfast === true) return "Breakfast";
+  if (fromSabre?.trim()) return fromSabre.trim();
+  if (
+    meals.breakfast === false &&
+    meals.lunch !== true &&
+    meals.dinner !== true
+  ) {
+    return "Room only";
+  }
+  return null;
 }
 
 function confirmedFromPriceCheck(
   info: Record<string, unknown>,
+  checkIn?: string | null,
 ): SabrePriceCheckConfirmed | null {
   const rate = flattenPriceCheckRate(info);
   if (!rate) return null;
@@ -286,29 +369,42 @@ function confirmedFromPriceCheck(
     if (text) notes.push(`${asString(item?.Description) ?? "Note"}: ${text}`);
   }
   const meals = pickMealsIncluded(rate);
+  const tax = pickTaxAmount(rate);
+  const taxInclusive =
+    asSabreBool(rate.TaxInclusive) ?? taxInclusiveFromRateNotes(notes);
+  const roomDescription =
+    textList(rate.RoomDescriptionTexts).join(" ").trim() || null;
+  const planDescription =
+    textList(rate.RatePlanDescriptionTexts).join(" ").trim() || null;
   return {
     amount_before_tax: asNumber(rate.AmountBeforeTax),
     amount_after_tax: asNumber(rate.AmountAfterTax),
     currency: asString(rate.CurrencyCode),
     rate_plan_name: asString(rate.RatePlanName),
-    meal_plan_description:
-      asString(asRecord(rate.MealsIncluded)?.MealPlanDescription) ??
-      asString(rate.MealPlanDescription),
+    meal_plan_description: confirmedMealPlanDescription(
+      rate,
+      inclusions,
+      roomDescription,
+      planDescription,
+    ),
     meals_included: meals,
     inclusions,
     refundable: pickRefundable(rate),
-    cancellation_deadline: pickCancelDeadline(rate),
-    cancellation_policy: pickCancellation(rate),
-    guarantee_rule:
-      textList(asRecord(asRecord(rate.Guarantee)?.GuaranteeDescription)?.Text)[0] ??
-      asString(asRecord(rate.Guarantee)?.GuaranteeDescription) ??
-      null,
+    cancellation_deadline: pickCancelDeadline(rate, checkIn),
+    cancellation_policy: pickCancellation(rate, checkIn),
+    cancel_penalty_nights: pickCancelPenaltyNights(rate),
+    cancel_penalty_amount: pickCancelPenaltyAmount(rate)?.amount ?? null,
+    cancel_penalty_currency: pickCancelPenaltyAmount(rate)?.currency ?? null,
+    guarantee_rule: pickGuaranteeRule(rate),
     rate_notes: notes,
     nightly_rates: pickNightlyRates(rate),
+    tax_amount: tax.amount,
+    tax_currency: tax.currency,
+    tax_inclusive: taxInclusive,
+    fees_inclusive: asSabreBool(rate.AdditionalFeesInclusive),
     commission: pickCommissionFacts(rate),
-    room_description: textList(rate.RoomDescriptionTexts).join(" ").trim() || null,
-    rate_plan_description:
-      textList(rate.RatePlanDescriptionTexts).join(" ").trim() || null,
+    room_description: roomDescription,
+    rate_plan_description: planDescription,
   };
 }
 
@@ -328,6 +424,7 @@ export function isSabreReshopSignal(text: string): boolean {
 export function mapHotelPriceCheckResponse(
   response: unknown,
   rateKey: string,
+  checkIn?: string | null,
 ): SabrePriceCheckMapped {
   const root = asRecord(response) ?? {};
   const rs =
@@ -417,7 +514,7 @@ export function mapHotelPriceCheckResponse(
       failureReason: "rate_gone",
       requiresReshop: true,
       raw: root,
-      confirmed: confirmedFromPriceCheck(info),
+      confirmed: confirmedFromPriceCheck(info, checkIn),
     };
   }
 
@@ -434,6 +531,6 @@ export function mapHotelPriceCheckResponse(
     failureReason: null,
     requiresReshop: false,
     raw: root,
-    confirmed: confirmedFromPriceCheck(info),
+    confirmed: confirmedFromPriceCheck(info, checkIn),
   };
 }

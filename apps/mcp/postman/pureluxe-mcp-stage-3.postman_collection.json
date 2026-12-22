@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c3a91e70-4b12-4d88-9f01-7e6c2a15d304",
     "name": "PureLuxe MCP — Stage 3",
-    "description": "Stage 3 — Create or open the trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`, `destination2`, `checkIn2`, `checkOut2`\n6. After `trip_create`, copy `trip_id` into `tripId`\n7. After `trip_get`, copy the first stay `leg_id` into `stayLegId`\n8. After trip `rates_search`, copy a shown room name into `roomName` and that room `rate_ref` into `rateRef`\n9. Optional: copy a household traveller `client_id` into `companionClientId`\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access` — skill `ADVISOR_SKILL_V1.63`\n3. `client_search` → `client_get`\n4. `history_search_trips`\n5. Confirm gates: `trip_create` / `trip_open` without `confirmed` must not write\n6. `trip_create` with `confirmed: true`\n7. `trip_get`, then shape with `trip_set_dates` / `trip_set_travellers` / `trip_set_stays` / `trip_set_client`\n8. `hotel_find` with `trip_id` only\n9. Research `rates_search` (no trip) then trip `rates_search`, then `quote_add_options` with a research `rate_ref` must fail\n10. New sitting: `trip_open` with `confirmed: true`, then `client_get` with `trip_id`\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 3 tools:**\n- `trip_create` — ask/confirm first. Pass `confirmed: true` only after confirm. Returns `trip_id`, saved trip, `planning_pack`.\n- `trip_open` — same confirm rule. Look-only uses `trip_get`.\n- `trip_get` — full saved trip + `planning_pack` + `shop_status` / `quote_status` / `pdf_status`. Travellers include `date_of_birth` and `age_on_arrival`. No passport numbers.\n- `trip_set_client` — returns the planning pack. No PDF URL.\n- `trip_set_travellers` / `trip_set_dates` / `trip_set_stays` — shape writes. Pass `leg_id`. Multi-city title names every city. No PDF URL.\n\n**Must pass:** C4, C11, C26, retest 11 / 13 / 15 / 17, new chat `trip_open` + `client_get`.\n\nDo **not** store a quote PDF in this stage.",
+    "description": "Stage 3 — Create or open the trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`, `destination2`, `checkIn2`, `checkOut2`\n6. After `trip_create`, copy `trip_id` into `tripId`\n7. After `trip_get`, copy the first stay `leg_id` into `stayLegId`\n8. After trip `rates_search`, copy a shown room name into `roomName` and that room `rate_ref` into `rateRef`\n9. Optional: copy a household traveller `client_id` into `companionClientId`\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access` — skill `ADVISOR_SKILL_V1.87`\n3. `client_search` → `client_get`\n4. `history_search_trips`\n5. Confirm gates: `trip_create` / `trip_open` without `confirmed` must not write\n6. `trip_create` with `confirmed: true`\n7. `trip_get`, then shape with `trip_set_dates` / `trip_set_travellers` / `trip_set_stays` / `trip_set_client`\n8. `hotel_find` with `trip_id` only\n9. Research `rates_search` (no trip) then trip `rates_search`, then `quote_add_options` with a research `rate_ref` must fail\n10. New sitting: `trip_open` with `confirmed: true`, then `client_get` with `trip_id`. Expect `on_trip` on the lead and household travellers.\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 3 tools:**\n- `trip_create` — ask/confirm first. Pass `confirmed: true` only after confirm. Returns `trip_id`, saved trip, `planning_pack`.\n- `trip_open` — same confirm rule. Look-only uses `trip_get`.\n- `trip_get` — full saved trip + `planning_pack` + `shop_status` / `quote_status` / `pdf_status`. Travellers include `date_of_birth` and `age_on_arrival`. No passport numbers.\n- `client_get` with `trip_id` — full household pack. `on_trip` marks who is travelling.\n- `trip_set_client` — returns the planning pack. No PDF URL.\n- `trip_set_travellers` / `trip_set_dates` / `trip_set_stays` — shape writes. Pass `leg_id`. Multi-city title names every city. Fit on later hotel / place / rates calls follows the saved trip travellers. No PDF URL.\n- `hotel_find` / `rates_search` with `trip_id` — fit follows trip travellers. `traveller_ids` is for research with no trip.\n\n**Must pass:** C4, C11, C26, retest 11 / 13 / 15 / 17, new chat `trip_open` + `client_get`.\n\nDo **not** store a quote PDF in this stage.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -74,7 +74,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.63`.\nMust run after `ping` before Stage 3 tools."
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.87`.\nMust run after `ping` before Stage 3 tools."
           },
           "response": []
         }
@@ -116,7 +116,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_get\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Full planning pack. Note `date_of_birth`, `age_on_arrival`, travellers, diet, medication. No passport numbers."
+            "description": "Full planning pack. Note `date_of_birth`, `age_on_arrival`, travellers, diet, medication. Copy one `travellers[].client_id` into `companionClientId`.\nNo trip is open, so `on_trip` is omitted. No passport numbers."
           },
           "response": []
         },
@@ -200,7 +200,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_create\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"with_household\": true,\n      \"start\": \"{{checkIn}}\",\n      \"end\": \"{{checkOut}}\",\n      \"stays\": [\n        {\n          \"city\": \"{{destination}}\",\n          \"check_in\": \"{{checkIn}}\",\n          \"check_out\": \"{{checkOut}}\"\n        }\n      ],\n      \"confirmed\": true\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Expect `status: created` and a `trip_id`. Copy `trip_id` into `tripId`.\nIf `status: existing`, list `upcoming_trips`, then either open one or call again with `create_anyway: true` and `confirmed: true`.\nExpect saved trip + `planning_pack`. Travellers include `date_of_birth` and `age_on_arrival`. No passport numbers. Title uses the client and stay city."
+            "description": "Expect `status: created` and a `trip_id`. Copy `trip_id` into `tripId`.\nIf `status: existing`, list `upcoming_trips`, then either open one or call again with `create_anyway: true` and `confirmed: true`.\nExpect saved trip + `planning_pack`. Travellers include `date_of_birth` and `age_on_arrival`. `with_household: true` puts the household on the trip. No passport numbers. Title uses the client and stay city."
           },
           "response": []
         },
@@ -332,7 +332,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 15,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_set_travellers\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"add\": [\n        {\n          \"client_id\": \"{{companionClientId}}\",\n          \"child\": false\n        }\n      ],\n      \"remove\": []\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Skip if `companionClientId` is empty. Otherwise add that household member. Expect saved travellers with `date_of_birth` / `age_on_arrival`. No PDF URL."
+            "description": "Skip if `companionClientId` is empty. Otherwise add that household member. Expect saved travellers with `date_of_birth` / `age_on_arrival`. Later `hotel_find` and `rates_search` with this `trip_id` fit the saved trip travellers. No PDF URL."
           },
           "response": []
         }
@@ -356,7 +356,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 16,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"trip_id\": \"{{tripId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 5\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Retest 13. Pass `trip_id` and omit `client_id`. Expect `client_selected: true` and client fit from the trip lead pack."
+            "description": "Retest 13. Pass `trip_id` and omit `client_id`. Expect `client_selected: true`. Fit follows the trip travellers, not leftover household members. `client_note` should name those travellers."
           },
           "response": []
         },
@@ -374,7 +374,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Retest 17 research half. No `trip_id`. Shown `rate_ref` must be null. This shop is not saved for quoting."
+            "description": "Retest 17 research half. No `trip_id`. Shown `rate_ref` must be null. This shop is not saved for quoting.\nThis call states 2 adults. If the household party is larger, `client_note` asks who is travelling and fit uses the lead until `traveller_ids` are passed.\nKeep `client_selected`, `client_id`, `client_name`, `client_tier`, and `party`. Keep `client_note` when present.\nEmpty `notes` and a missing `preference` are omitted."
           },
           "response": []
         },
@@ -392,7 +392,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Retest 17 trip half. After create, re-shop on the trip. Shown rooms should have a real `rate_ref` and `stay_leg_id`.\nCopy one room name into `roomName` and that `rate_ref` into `rateRef`.\nThen `trip_get` `shop_status` for Tokyo should be `open`."
+            "description": "Retest 17 trip half. After create, re-shop on the trip. Shown rooms should have a real `rate_ref` and `stay_leg_id`.\nRoom `client_fit` follows the trip travellers. Create used `with_household: true`, so household stay notes may appear.\nKeep `client_selected`, `client_id`, `client_name`, `client_tier`, and `party`. Keep `client_note` when present.\nEmpty `notes` and a missing `preference` are omitted.\nCopy one room name into `roomName` and that `rate_ref` into `rateRef`.\nThen `trip_get` `shop_status` for Tokyo should be `open`."
           },
           "response": []
         },
@@ -452,7 +452,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_get\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut2}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Retest 15. Omit `client_id`. With `trip_id`, load the trip lead pack. Expect the same live pack as `client_get` by client id. No passport numbers."
+            "description": "Retest 15. Omit `client_id`. With `trip_id`, load the trip lead pack. Expect the same live household pack as `client_get` by client id.\n`on_trip` is true on the lead and on every household member saved as a trip traveller. Members not on the trip have `on_trip: false`.\nNo passport numbers."
           },
           "response": []
         }

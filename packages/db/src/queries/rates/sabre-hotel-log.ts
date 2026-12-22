@@ -3,7 +3,8 @@
  *
  * Canonical hotel stays properties.id. Sabre code is the supplier identity.
  * Contracted / preferred / Excel rows stay read-only for commercial fields.
- * Never invent a Sabre code. Never overwrite a different existing code.
+ * Never invent a Sabre code. A stored short SabreHotelCode may be upgraded
+ * to the long HotelCode for the same property.
  */
 import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
@@ -516,6 +517,24 @@ async function insertSabreCode(input: {
   throw dbQueryError(error);
 }
 
+function isShortSabreHotelCode(code: string): boolean {
+  return /^\d{1,6}$/.test(code.trim());
+}
+
+async function upgradeStoredSabreCode(
+  row: PropertySupplierCode,
+  hotelCode: string,
+): Promise<void> {
+  const supabase = getServiceClient();
+  const { error } = await runSupabaseQuery(() =>
+    supabase
+      .from("property_supplier_codes")
+      .update({ supplier_property_code: hotelCode })
+      .eq("id", row.id),
+  );
+  if (error) throw dbQueryError(error);
+}
+
 async function attachSabreCodeIfMissing(input: {
   property: Property;
   hotelCode: string;
@@ -525,11 +544,24 @@ async function attachSabreCodeIfMissing(input: {
 }): Promise<"attached" | "same" | "conflict"> {
   const existing = await findActiveSabreCodeForProperty(input.property.id);
   if (existing) {
-    if (
-      existing.supplier_property_code.trim().toLowerCase() ===
-      input.hotelCode.trim().toLowerCase()
-    ) {
+    const existingCode = existing.supplier_property_code.trim();
+    const incoming = input.hotelCode.trim();
+    if (existingCode.toLowerCase() === incoming.toLowerCase()) {
       await mergeSabreMeta(existing, input);
+      return "same";
+    }
+    if (isShortSabreHotelCode(existingCode) && !isShortSabreHotelCode(incoming)) {
+      const taken = await findActiveSabreCodeByValue(incoming);
+      if (taken && taken.propertyId !== input.property.id) return "conflict";
+      await upgradeStoredSabreCode(existing, incoming);
+      await mergeSabreMeta(
+        { ...existing, supplier_property_code: incoming },
+        { ...input, hotelCode: incoming },
+      );
+      return "same";
+    }
+    if (!isShortSabreHotelCode(existingCode) && isShortSabreHotelCode(incoming)) {
+      await mergeSabreMeta(existing, { ...input, hotelCode: existingCode });
       return "same";
     }
     return "conflict";

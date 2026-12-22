@@ -1,6 +1,6 @@
-import { linkStayShellProperty } from "@pureluxe/db";
+import { findCurrencyForDestination, linkStayShellProperty } from "@pureluxe/db";
 import { searchRatesForLeg, type SearchRatesResult } from "@pureluxe/rates";
-import type { SearchRatesBody } from "@pureluxe/shared";
+import { AppError, rateMessages, type SearchRatesBody } from "@pureluxe/shared";
 
 import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
 import { requireEditableTrip } from "../access/require-assigned-trip";
@@ -86,6 +86,20 @@ export async function searchTripRates(
     }
   }
 
+  if (input.children > 0 && childAges.length < input.children) {
+    throw new AppError({
+      userMessage: rateMessages.error.childAgesRequired,
+      code: "rates.child_ages_required",
+      status: 400,
+    });
+  }
+
+  const currency =
+    input.currency?.trim() ||
+    (input.destination_text
+      ? await findCurrencyForDestination(input.destination_text)
+      : null);
+
   const result = await searchRatesForLeg({
     trip_id: input.trip_id ?? undefined,
     leg_id: input.leg_id ?? undefined,
@@ -98,7 +112,7 @@ export async function searchTripRates(
     rooms: input.rooms,
     child_ages: childAges,
     client_market_codes: clientMarketCodes,
-    currency: input.currency,
+    currency: currency ?? undefined,
     channel: "studio",
     requested_by_id: actor.memberId,
     paste_text: input.paste_text,

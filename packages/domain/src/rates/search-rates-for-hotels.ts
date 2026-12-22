@@ -13,12 +13,13 @@ import {
 import {
   buildMatchingRoomOccupancies,
   needsRoomOccupancySplit,
+  preferredShoppingSabreHotelCode,
   searchRatesForLeg,
   validateRoomOccupancies,
   type NormalizedRateOption,
   type SearchRatesResult,
 } from "@pureluxe/rates";
-import { AppError, rateMessages } from "@pureluxe/shared";
+import { AppError, rateMessages, rateSearchLimitFailure } from "@pureluxe/shared";
 
 import { matchPropertyByName } from "../rate-helpers/match-property";
 import {
@@ -27,17 +28,26 @@ import {
 } from "../rate-helpers/property-shoppable";
 import {
   listOpenStayRateSearches,
+  optionFromStoredRateRow,
   saveMultiHotelRateSearch,
+  shopIsOpenForDraft,
+  storedShopHasConfirmedShownRows,
 } from "../rate-helpers/rate-search-store";
 import { logLiveSabreHotelBestEffort } from "../rate-helpers/log-live-sabre-hotel";
 import { resolveOpenHotelForRates } from "../rate-helpers/resolve-open-hotel-for-rates";
 
 import { requireEditableTrip } from "../access/require-assigned-trip";
-import { loadHotelStayFacts } from "../stays/hotel-contract-facts";
+import { saveRatePriceCheckTickets } from "./rate-price-check-tickets";
+import {
+  applyStayFactsToRateOptions,
+  loadHotelStayFacts,
+} from "../stays/hotel-contract-facts";
 import { persistStayPartyFromRatesSearch } from "../stays/persist-stay-party";
+import { loadTripStays } from "../trip/trip-detail";
 
 import { buildRateCompare } from "./build-rate-compare";
 import { confirmShownGdsRates } from "./confirm-shown-rates";
+import { withContractedMissGuidance } from "./contracted-miss-guidance";
 import { contractedShopMinMarkup } from "./contracted-shop-min-markup";
 import { rateProgramsForHotel } from "./partner-programme-for-hotel";
 import {
@@ -55,12 +65,45 @@ import {
   probeNearbyDateAvailability,
   type NearbyDateOption,
 } from "./probe-nearby-dates";
-import { previousSearchCoversRequest } from "./rate-search-fingerprint";
+import {
+  previousSearchCoversRequest,
+  storedShopFingerprintIsCurrent,
+} from "./rate-search-fingerprint";
 
 export type { NearbyDateOption };
 
+export type ContractMissGuidance = {
+  kind: "dates" | "nights";
+  stay_nights: number;
+  min_nights?: number;
+  live_rates: "shown" | "none" | "skipped";
+  nearby_source: "contract";
+};
+
 const ROOM_PREF =
   /\b(room|hotel|bed|connect|quiet|view|villa|suite|family|floor|ocean|beach|pool|transfer)\b/i;
+
+function cleanChildAges(ages: number[] | undefined): number[] {
+  return (ages ?? []).filter(
+    (age) => Number.isFinite(age) && age >= 0 && age <= 17,
+  );
+}
+
+function shopCurrencyKey(explicitCurrency: string | null): string {
+  return explicitCurrency ?? "native";
+}
+
+/** Native hotel / destination currency unless the advisor named one. */
+function resolveShopCurrency(input: {
+  explicitCurrency?: string | null;
+  propertyCurrency?: string | null;
+  destinationCurrency?: string | null;
+}): string | null {
+  if (input.explicitCurrency) return input.explicitCurrency;
+  const propertyCurrency = input.propertyCurrency?.trim().toUpperCase() || null;
+  if (propertyCurrency && propertyCurrency !== "USD") return propertyCurrency;
+  return input.destinationCurrency ?? propertyCurrency;
+}
 
 /** One short preference line for the rate compare card. */
 async function loadRatePreference(tripId: string): Promise<string | null> {
@@ -89,8 +132,8 @@ async function loadRatePreference(tripId: string): Promise<string | null> {
   return `${name} ${verb} ${pick.label}.`;
 }
 
-/** Live GDS may run public + negotiated Avail/Details sequentially. */
-const SEARCH_TIMEOUT_MS = 60_000;
+/** Live GDS may run public + negotiated Avail/Details, including batched partner codes. */
+const SEARCH_TIMEOUT_MS = 90_000;
 
 export type HotelRateSearchStatus =
   | "ok"
@@ -119,6 +162,8 @@ export type HotelRateEmptyReason =
   | "preferred_no_rates"
   /** Confirmed off-Sabre / direct-only property. */
   | "not_on_sabre"
+  /** Contracted hotel with no covering season / rate row. Not sold out. */
+  | "contract_season"
   | "other";
 
 export type HotelRateSearchOutcome = {
@@ -134,10 +179,17 @@ export type HotelRateSearchOutcome = {
   /** Set when status is not ok — guides advisor-facing wording. */
   empty_reason?: HotelRateEmptyReason | null;
   /**
-   * Verified nearby stay windows after a sold-out shop (suggestion only).
+   * Verified nearby stay windows (suggestion only).
+   * After a sold-out GDS shop these are live nearby dates.
+   * After a contracted dates/nights miss these are priced contract windows.
    * Never applied to trip stays unless the advisor asks to search those dates.
    */
   nearby_dates?: NearbyDateOption[];
+  /**
+   * Structured contracted dates/nights miss. Skill reads these keys.
+   * Nearby windows stay on nearby_dates.
+   */
+  contract_miss?: ContractMissGuidance;
   /** MCP planning groups: same room/bed/view with every meal rate. */
   rooms?: TeamRateRoomGroup[];
   hotel_facts?: TeamRateHotelFacts | null;
@@ -184,6 +236,11 @@ export type SearchRatesForHotelsInput = {
   ratePrograms?: string[];
   /** When false, skip gds_negotiated and return public/contracted rates only. */
   includeNegotiated?: boolean;
+  /**
+   * When true, a contracted hotel also returns live rates for comparison.
+   * Default false: contracted price stays the contract price.
+   */
+  compareGds?: boolean;
   /** Skip reuse of the last open shop — always pull live (quote-add recovery). */
   forceFresh?: boolean;
   /** When true, do not re-show the rate compare card (silent re-shop before add). */
@@ -192,7 +249,12 @@ export type SearchRatesForHotelsInput = {
   skipNearbyProbe?: boolean;
   /** MCP returns full room options. Studio keeps option_count only. */
   includeOptions?: boolean;
-  /** Compact MCP mode: lowest refundable rate per room, capped at 20 rooms/hotel (default true when includeOptions is true). */
+  /**
+   * Return shop JSON and skip the rate_search_events write.
+   * Quote-add uses this to re-shop one chosen room without saving the shop.
+   */
+  skipStore?: boolean;
+  /** Compact MCP mode: lowest refundable rate per room. MCP default is false so the host sees every plan. */
   compact?: boolean;
   /** Filter to refundable rates only (defaults to true in compact mode, false in full mode). */
   refundableOnly?: boolean;
@@ -225,27 +287,97 @@ export type SearchRatesForHotelsResult = {
   preference: string | null;
 };
 
+/**
+ * Shop the matching stay's dates when the caller passed the whole trip window.
+ * Explicit stay dates stay as given. Never invent dates.
+ */
+async function stayDatesForHotelShop(input: {
+  tripId: string;
+  destination: string;
+  checkIn: string;
+  checkOut: string;
+}): Promise<{ checkIn: string; checkOut: string }> {
+  const stays = (await loadTripStays(input.tripId)).filter(
+    (stay) =>
+      Boolean(stay.check_in) &&
+      Boolean(stay.check_out) &&
+      (stay.check_out ?? "") > (stay.check_in ?? ""),
+  );
+  if (stays.length === 0) {
+    return { checkIn: input.checkIn, checkOut: input.checkOut };
+  }
+  const needle = input.destination.trim().toLowerCase();
+  const matched = needle
+    ? stays.filter((stay) => {
+        const city = stay.city.trim().toLowerCase();
+        return (
+          Boolean(city) &&
+          (city === needle || city.includes(needle) || needle.includes(city))
+        );
+      })
+    : [];
+  if (matched.length !== 1) {
+    return { checkIn: input.checkIn, checkOut: input.checkOut };
+  }
+  const stayIn = matched[0]!.check_in!;
+  const stayOut = matched[0]!.check_out!;
+  if (input.checkIn === stayIn && input.checkOut === stayOut) {
+    return { checkIn: stayIn, checkOut: stayOut };
+  }
+  const tripIn = [...stays.map((stay) => stay.check_in!)].sort()[0]!;
+  const tripOut = [...stays.map((stay) => stay.check_out!)].sort().at(-1)!;
+  const inputIsWholeTrip =
+    stays.length > 1 && input.checkIn === tripIn && input.checkOut === tripOut;
+  // Reversed dates stay reversed. Do not swap in stay dates and hide the miss.
+  if (input.checkIn && input.checkOut && input.checkOut <= input.checkIn) {
+    return { checkIn: input.checkIn, checkOut: input.checkOut };
+  }
+  const inputMissing = !input.checkIn || !input.checkOut;
+  if (inputIsWholeTrip || inputMissing) {
+    return { checkIn: stayIn, checkOut: stayOut };
+  }
+  return { checkIn: input.checkIn, checkOut: input.checkOut };
+}
+
 function optionFromStoredRow(
   row: RateSearchResult,
   search: StoredRateSearch,
 ): NormalizedRateOption {
-  return {
-    property_id: row.property_id,
-    property_name: row.property_name,
-    room_name: row.room_title,
-    board: row.board,
-    check_in: search.event.check_in ?? "",
-    check_out: search.event.check_out ?? "",
-    currency: row.currency,
-    cost_internal: Number(row.team_cost),
-    rate_source_code: row.rate_source_code as NormalizedRateOption["rate_source_code"],
-    inclusions: row.inclusions,
-    cancellation_summary: row.cancellation,
-    payment_summary: row.payment,
-    availability_status: row.availability_status,
-    recommended: row.recommended,
-    raw: row.raw,
-  };
+  return optionFromStoredRateRow(row, search);
+}
+
+/**
+ * Reuse a stored shop only when it is still the live confirmed shop for this ask.
+ * Aged, fingerprint-missing, drifted, or incomplete shops are shopped again.
+ */
+function storedShopCanReuse(
+  previous: StoredRateSearch,
+  next: {
+    destination: string;
+    checkIn: string;
+    checkOut: string;
+    adults: number;
+    children: number;
+    infants?: number;
+    childAges?: number[];
+    rooms: number;
+    roomOccupancies?: Array<{
+      adults: number;
+      children?: number;
+      childAges?: number[];
+    }>;
+    hotels: string[];
+    currency?: string | null;
+    ratePrograms?: string[];
+    includeNegotiated?: boolean;
+  },
+  compareGds: boolean,
+): boolean {
+  if (!shopIsOpenForDraft(previous)) return false;
+  if (!storedShopFingerprintIsCurrent(previous)) return false;
+  if (!storedShopHasConfirmedShownRows(previous)) return false;
+  if ((previous.event.meta?.compare_gds === true) !== compareGds) return false;
+  return previousSearchCoversRequest(previous, next);
 }
 
 /** Rebuild hotel outcomes from the last open search (no live re-pull). */
@@ -272,7 +404,7 @@ async function outcomesFromStoredSearch(
         [...byHotel.entries()].find(([name]) => {
           const left = name.trim().toLowerCase();
           const right = hotel.trim().toLowerCase();
-          return left === right || left.includes(right) || right.includes(left);
+          return left === right;
         })?.[1] ?? [];
       const options = rows.map((row) => optionFromStoredRow(row, search));
       const propertyId = options[0]?.property_id ?? null;
@@ -293,7 +425,7 @@ async function outcomesFromStoredSearch(
         note:
           options.length > 0
             ? null
-            : "No rates in the last search for this hotel.",
+            : rateMessages.error.noRatesFound,
         alternatives: [],
         empty_reason: options.length > 0 ? null : "no_inventory",
       };
@@ -314,6 +446,7 @@ function resultFromOutcomes(input: {
   notes: string;
   searchedAt: string | null;
   includeOptions?: boolean;
+  keepRawOptions?: boolean;
   compact?: boolean;
   refundableOnly?: boolean;
 }): SearchRatesForHotelsResult {
@@ -328,7 +461,8 @@ function resultFromOutcomes(input: {
     preference: input.preference,
     searchedAt: input.searchedAt,
   });
-  const isCompact = input.compact !== false;
+  const isCompact =
+    input.includeOptions === true ? input.compact === true : input.compact !== false;
   const maxRooms = isCompact
     ? compactMaxRoomsForShop(input.hotels.length)
     : undefined;
@@ -375,10 +509,12 @@ function resultFromOutcomes(input: {
     : null;
   const packedHotels = packedEntries
     ? packedEntries.map((entry) => entry.hotel)
-    : input.hotels.map(({ options, ...rest }) => ({
-        ...rest,
-        option_count: options.length,
-      }));
+    : input.includeOptions === true || input.keepRawOptions === true
+      ? input.hotels
+      : input.hotels.map(({ options, ...rest }) => ({
+          ...rest,
+          option_count: options.length,
+        }));
   const comparePlanning = packedEntries
     ? packedEntries
         .map((entry) =>
@@ -486,6 +622,21 @@ function emptyReasonFromNote(
     return "bad_hotel";
   }
   if (
+    text === rateMessages.error.notOnSabre ||
+    /not on sabre/i.test(text)
+  ) {
+    return "not_on_sabre";
+  }
+  if (
+    text === rateMessages.error.datesReversed ||
+    text === rateMessages.error.datesInvalid ||
+    text === rateMessages.error.stayTooFarAhead ||
+    text === rateMessages.error.stayTooLong ||
+    /invalid or reversed|past that limit/i.test(text)
+  ) {
+    return "other";
+  }
+  if (
     text === rateMessages.error.sabreNoHotelCode ||
     text === rateMessages.error.preferredNoRates ||
     /rates aren't loaded/i.test(text)
@@ -507,8 +658,21 @@ function emptyReasonFromNote(
     return "occupancy";
   }
   if (
+    text === rateMessages.warn.contractedSeasonGap ||
+    text === rateMessages.warn.contractedDatesMissLive ||
+    text === rateMessages.warn.contractedDatesMissNoLive ||
+    text === rateMessages.error.contractedStayNotCovered ||
+    text === rateMessages.error.contractedNightsNotCovered ||
+    /season or data gap|outside the contracted season|contracted package needs at least|does not cover this stay length/i.test(
+      text,
+    )
+  ) {
+    return "contract_season";
+  }
+  if (
     text === rateMessages.error.sabreNoAvailability ||
-    /sold out|no live rates|not offered/i.test(text)
+    text === rateMessages.error.noRatesFound ||
+    /no rates for these dates|no live rates/i.test(text)
   ) {
     return "no_inventory";
   }
@@ -525,10 +689,17 @@ function noRatesNote(input: {
   adapterNote?: string | null;
 }): string {
   const adapter = input.adapterNote?.trim();
+  if (
+    adapter &&
+    (adapter.includes(rateMessages.warn.contractedSeasonGap) ||
+      /season or data gap/i.test(adapter))
+  ) {
+    return adapter;
+  }
   const alt =
     input.alternatives && input.alternatives.length > 0
-      ? ` Try ${input.alternatives.join(", ")}, nearby dates (±1–2 nights), or paste a supplier quote.`
-      : " Try nearby dates (±1–2 nights), another hotel, or paste a supplier quote.";
+      ? ` Try ${input.alternatives.join(", ")}, or paste a supplier quote.`
+      : " Try another hotel, or paste a supplier quote.";
 
   // Prefer contracted / supplier occupancy notes when present.
   if (
@@ -595,6 +766,10 @@ async function outcomeFromSearch(
       property.destination ?? property.country ?? "",
       property.id,
     );
+    const emptyReason = emptyReasonFromNote(
+      result.message,
+      result.status === "stub" ? "unavailable" : "no_inventory",
+    );
     const note = noRatesNote({
       hotel: property.name,
       rooms: party.rooms,
@@ -605,30 +780,32 @@ async function outcomeFromSearch(
     });
     return {
       hotel: property.name,
-      status: "no_rates",
+      status: emptyReason === "timeout" ? "timeout" : "no_rates",
       property_id: property.id,
       options: [],
       result_ids: [],
       min_markup_percent: minMarkup,
       note,
       alternatives,
-      empty_reason: emptyReasonFromNote(
-        result.message,
-        result.status === "stub" ? "unavailable" : "no_inventory",
-      ),
+      empty_reason: emptyReason,
     };
   }
 
-  const options = result.options.map((option) => {
-    const stamped = stampGdsSupplier(option);
-    return {
-      ...stamped,
-      payment_summary:
-        stamped.payment_summary ??
-        facts?.paymentLines.map((line) => line.trim()).filter(Boolean).join(" ") ??
-        null,
-    };
-  });
+  const options = applyStayFactsToRateOptions(
+    result.options.map((option) => {
+      const stamped = stampGdsSupplier(option);
+      const raw = {
+        ...stamped.raw,
+        sabre_hotel_code: preferredShoppingSabreHotelCode(
+          typeof stamped.raw?.sabre_hotel_code === "string"
+            ? stamped.raw.sabre_hotel_code
+            : null,
+        ),
+      };
+      return { ...stamped, raw };
+    }),
+    facts,
+  );
 
   return {
     hotel: property.name,
@@ -665,6 +842,10 @@ function outcomeFromOpenCode(
   }
 
   if (result.options.length === 0 || result.status === "empty" || result.status === "stub") {
+    const emptyReason = emptyReasonFromNote(
+      result.message,
+      result.status === "stub" ? "unavailable" : "no_inventory",
+    );
     const note = noRatesNote({
       hotel: hotelName,
       rooms: party.rooms,
@@ -674,17 +855,14 @@ function outcomeFromOpenCode(
     });
     return {
       hotel: hotelName,
-      status: "no_rates",
+      status: emptyReason === "timeout" ? "timeout" : "no_rates",
       property_id: null,
       options: [],
       result_ids: [],
       min_markup_percent: null,
       note,
       alternatives: [],
-      empty_reason: emptyReasonFromNote(
-        result.message,
-        result.status === "stub" ? "unavailable" : "no_inventory",
-      ),
+      empty_reason: emptyReason,
     };
   }
 
@@ -692,10 +870,12 @@ function outcomeFromOpenCode(
     const stamped = stampGdsSupplier(option);
     const raw = {
       ...stamped.raw,
-      sabre_hotel_code:
-        typeof stamped.raw?.sabre_hotel_code === "string" && stamped.raw.sabre_hotel_code.trim()
+      sabre_hotel_code: preferredShoppingSabreHotelCode(
+        typeof stamped.raw?.sabre_hotel_code === "string"
           ? stamped.raw.sabre_hotel_code
-          : hotelCode,
+          : null,
+        hotelCode,
+      ),
       sabre_hotel_name:
         typeof stamped.raw?.sabre_hotel_name === "string" && stamped.raw.sabre_hotel_name.trim()
           ? stamped.raw.sabre_hotel_name
@@ -760,6 +940,7 @@ async function withNearbyDateSuggestions(
   },
 ): Promise<HotelRateSearchOutcome> {
   if (input.skipNearbyProbe) return outcome;
+  if (outcome.nearby_dates && outcome.nearby_dates.length > 0) return outcome;
   if (outcome.empty_reason !== "no_inventory") return outcome;
   if (outcome.status !== "no_rates") return outcome;
 
@@ -813,6 +994,7 @@ async function searchOneHotel(input: {
   destinationCurrency?: string | null;
   ratePrograms?: string[];
   includeNegotiated?: boolean;
+  compareGds?: boolean;
   skipNearbyProbe?: boolean;
 }): Promise<HotelRateSearchOutcome> {
   const infants = Math.max(0, input.infants ?? 0);
@@ -822,11 +1004,25 @@ async function searchOneHotel(input: {
     child_ages: row.childAges,
   }));
   const openCode = input.hotelCode?.trim() || null;
-  const enrich = (
+  const enrich = async (
     outcome: HotelRateSearchOutcome,
     nearbyHotelCode?: string | null,
-  ) =>
-    withNearbyDateSuggestions(outcome, {
+  ) => {
+    const guided = await withContractedMissGuidance(outcome, {
+      tripId: input.tripId,
+      destination: input.destination,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      rooms: input.rooms,
+      adults: input.adults,
+      children: input.children,
+      infants,
+      childAges: input.childAges,
+      roomOccupanciesPayload,
+      marketCodes: input.marketCodes,
+      skipNearbyProbe: input.skipNearbyProbe,
+    });
+    return withNearbyDateSuggestions(guided, {
       tripId: input.tripId,
       destination: input.destination,
       checkIn: input.checkIn,
@@ -842,6 +1038,7 @@ async function searchOneHotel(input: {
       hotelCode: nearbyHotelCode ?? openCode,
       skipNearbyProbe: input.skipNearbyProbe,
     });
+  };
 
   async function shopByOpenCode(
     hotelCode: string,
@@ -873,6 +1070,7 @@ async function searchOneHotel(input: {
           ...(input.includeNegotiated !== undefined
             ? { include_negotiated: input.includeNegotiated }
             : {}),
+          ...(input.compareGds === true ? { compare_gds: true } : {}),
           channel: "studio",
           requested_by_id: input.memberId,
         }),
@@ -886,9 +1084,16 @@ async function searchOneHotel(input: {
       });
 
       if (result.status === "ok" && result.options.length > 0) {
+        const loggedCode =
+          preferredShoppingSabreHotelCode(
+            typeof outcome.options[0]?.raw?.sabre_hotel_code === "string"
+              ? outcome.options[0].raw.sabre_hotel_code
+              : null,
+            hotelCode,
+          ) ?? hotelCode;
         const propertyId = await logLiveSabreHotelBestEffort({
           outcome: "mapped",
-          hotelCode,
+          hotelCode: loggedCode,
           hotelName: result.options[0]?.property_name?.trim() || hotelLabel,
           destination: input.destination,
           currency:
@@ -919,14 +1124,14 @@ async function searchOneHotel(input: {
     }
   }
 
-  // Stage 6: code from shortlist → shop by code. Successful shops refresh the identity log.
-  if (openCode) {
-    return shopByOpenCode(openCode, input.hotel);
-  }
-
   const match = await matchPropertyByName(input.hotel, {
     destination: input.destination,
   });
+  // A shortlist code must not skip Rate Layer routing. Contracted / Waldorf
+  // hotels stay on the property path even when hotel_codes is present.
+  if (openCode && (match.status !== "linked" || !match.property)) {
+    return shopByOpenCode(openCode, input.hotel);
+  }
   if (match.status === "several") {
     return {
       hotel: input.hotel,
@@ -935,7 +1140,7 @@ async function searchOneHotel(input: {
       options: [],
       result_ids: [],
       min_markup_percent: null,
-      note: `Several hotels match "${input.hotel}": ${match.names.join(", ")}. Say the exact name.`,
+      note: rateMessages.error.severalHotelsMatch(input.hotel, match.names),
       alternatives: match.names.slice(0, 3),
       empty_reason: "other",
     };
@@ -1053,12 +1258,11 @@ async function searchOneHotel(input: {
     };
   }
 
-  const propertyCurrency = property.default_currency?.trim().toUpperCase() || null;
-  const resolvedPropertyCurrency =
-    input.explicitCurrency ??
-    (propertyCurrency && propertyCurrency !== "USD"
-      ? propertyCurrency
-      : (input.destinationCurrency ?? propertyCurrency));
+  const resolvedPropertyCurrency = resolveShopCurrency({
+    explicitCurrency: input.explicitCurrency,
+    propertyCurrency: property.default_currency,
+    destinationCurrency: input.destinationCurrency,
+  });
 
   try {
     const result = await withTimeout(
@@ -1082,18 +1286,35 @@ async function searchOneHotel(input: {
         ...(input.includeNegotiated !== undefined
           ? { include_negotiated: input.includeNegotiated }
           : {}),
+        ...(input.compareGds === true ? { compare_gds: true } : {}),
         channel: "studio",
         requested_by_id: input.memberId,
       }),
       SEARCH_TIMEOUT_MS,
     );
-    return enrich(
-      await outcomeFromSearch(property, result, {
-        rooms: input.rooms,
-        adults: input.adults,
-        children: input.children,
-      }),
-    );
+    const outcome = await outcomeFromSearch(property, result, {
+      rooms: input.rooms,
+      adults: input.adults,
+      children: input.children,
+    });
+    if (result.status === "ok" && result.options.length > 0) {
+      const loggedCode = preferredShoppingSabreHotelCode(
+        typeof outcome.options[0]?.raw?.sabre_hotel_code === "string"
+          ? outcome.options[0].raw.sabre_hotel_code
+          : null,
+      );
+      if (loggedCode) {
+        await logLiveSabreHotelBestEffort({
+          outcome: "mapped",
+          hotelCode: loggedCode,
+          hotelName: property.name,
+          destination: input.destination,
+          currency: property.default_currency,
+          source: "rates_search",
+        });
+      }
+    }
+    return enrich(outcome);
   } catch (cause) {
     if (cause instanceof Error && cause.message === "timeout") {
       const alternatives = await alternativesInDestination(input.destination, property.id);
@@ -1115,9 +1336,10 @@ async function searchOneHotel(input: {
 
 /**
  * Search rates for up to 5 hotels in parallel. No saved stay required.
- * Persists one multi-hotel search event for follow-up questions.
- * Same dates/party with hotels already covered by the last search: reuse that
- * snapshot (no live pull, no new card) so markup re-searches cannot re-open the table.
+ * MCP shops (`includeOptions`) save slim price-check tickets and return rate_ref.
+ * Studio trip shops still persist for the in-app rate table. Same dates/party/ages/rooms/currency/programmes
+ * with hotels already covered: reuse that Studio snapshot (no live pull, no new
+ * card) so markup re-searches cannot re-open the table.
  */
 export async function searchRatesForHotels(
   input: SearchRatesForHotelsInput,
@@ -1129,10 +1351,70 @@ export async function searchRatesForHotels(
   }
   const hotels = [...new Set(input.hotels.map((name) => name.trim()).filter(Boolean))].slice(0, 5);
 
+  const stayDates = tripId
+    ? await stayDatesForHotelShop({
+        tripId,
+        destination: input.destination,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+      })
+    : { checkIn: input.checkIn, checkOut: input.checkOut };
+  const checkIn = stayDates.checkIn;
+  const checkOut = stayDates.checkOut;
+  const limit = rateSearchLimitFailure({
+    checkIn,
+    checkOut,
+    rooms: input.rooms,
+  });
+  if (limit) {
+    throw new AppError({
+      userMessage: limit.message,
+      code: limit.code,
+      status: 400,
+    });
+  }
+
   if (input.rooms > 1 && input.adults < input.rooms) {
     throw new AppError({
       userMessage: rateMessages.error.roomAdultsPerRoom,
       code: "rates.room_adults_per_room",
+      status: 400,
+    });
+  }
+
+  const explicitCurrency =
+    input.currency && /^[A-Za-z]{3}$/.test(input.currency.trim())
+      ? input.currency.trim().toUpperCase()
+      : null;
+
+  const [party, preference, openStayShops, destinationCurrency] =
+    await Promise.all([
+      tripId
+        ? loadPartyPricingContext({
+            tripId,
+            checkIn,
+            childAges: input.childAges,
+          })
+        : Promise.resolve({
+            child_ages: input.childAges ?? [],
+            client_market_codes: input.marketCodes ?? [],
+          }),
+      tripId ? loadRatePreference(tripId) : Promise.resolve<string | null>(null),
+      tripId ? listOpenStayRateSearches(tripId) : Promise.resolve([]),
+      explicitCurrency
+        ? Promise.resolve<string | null>(null)
+        : findCurrencyForDestination(input.destination),
+    ]);
+
+  const resolvedChildAges = cleanChildAges(
+    input.childAges && input.childAges.length > 0
+      ? input.childAges
+      : party.child_ages,
+  );
+  if (input.children > 0 && resolvedChildAges.length < input.children) {
+    throw new AppError({
+      userMessage: rateMessages.error.childAgesRequired,
+      code: "rates.child_ages_required",
       status: 400,
     });
   }
@@ -1145,7 +1427,7 @@ export async function searchRatesForHotels(
       rooms: input.rooms,
       adults: input.adults,
       children: input.children,
-      childAges: input.childAges,
+      childAges: resolvedChildAges,
     });
     if (matching) {
       resolvedOccupancies = matching;
@@ -1175,7 +1457,7 @@ export async function searchRatesForHotels(
       rooms: input.rooms,
       adults: input.adults,
       children: input.children,
-      childAges: input.childAges,
+      childAges: resolvedChildAges,
       roomOccupancies: resolvedOccupancies,
       // Mixed layouts OK — Sabre adapter groups and dual-shops.
       requireUniformPax: false,
@@ -1190,71 +1472,49 @@ export async function searchRatesForHotels(
     resolvedOccupancies = checked.rooms;
   }
 
-  const explicitCurrency =
-    input.currency && /^[A-Za-z]{3}$/.test(input.currency.trim())
-      ? input.currency.trim().toUpperCase()
-      : null;
-
   const requestContext = {
     destination: input.destination,
-    checkIn: input.checkIn,
-    checkOut: input.checkOut,
+    checkIn,
+    checkOut,
     adults: input.adults,
     children: input.children,
+    infants: Math.max(0, input.infants ?? 0),
+    childAges: resolvedChildAges,
     rooms: input.rooms,
+    roomOccupancies: resolvedOccupancies,
     hotels,
+    currency: shopCurrencyKey(explicitCurrency),
+    ratePrograms: input.ratePrograms ?? [],
+    includeNegotiated: input.includeNegotiated !== false,
   };
-  const [party, preference, openStayShops, destinationCurrency] =
-    await Promise.all([
-      tripId
-        ? loadPartyPricingContext({
-            tripId,
-            checkIn: input.checkIn,
-            childAges: input.childAges,
-          })
-        : Promise.resolve({
-            child_ages: input.childAges ?? [],
-            client_market_codes: input.marketCodes ?? [],
-          }),
-      tripId ? loadRatePreference(tripId) : Promise.resolve<string | null>(null),
-      tripId ? listOpenStayRateSearches(tripId) : Promise.resolve([]),
-      explicitCurrency
-        ? Promise.resolve<string | null>(null)
-        : findCurrencyForDestination(input.destination),
-    ]);
 
-  const hasRateFilterOverride =
-    Boolean(explicitCurrency) ||
-    (input.ratePrograms?.length ?? 0) > 0 ||
-    input.includeNegotiated !== undefined;
-
+  const requestedCompare = input.compareGds === true;
   const previousSearch =
     openStayShops.find((shop) =>
-      previousSearchCoversRequest(shop, requestContext),
+      storedShopCanReuse(shop, requestContext, requestedCompare),
     ) ?? null;
 
   if (
+    input.includeOptions !== true &&
+    input.skipStore !== true &&
     !input.forceFresh &&
-    !hasRateFilterOverride &&
     previousSearch &&
-    hotels.length > 0 &&
-    previousSearchCoversRequest(previousSearch, requestContext)
+    hotels.length > 0
   ) {
     const reused = await outcomesFromStoredSearch(previousSearch);
     return resultFromOutcomes({
       destination: previousSearch.event.destination_text ?? input.destination,
-      checkIn: previousSearch.event.check_in ?? input.checkIn,
-      checkOut: previousSearch.event.check_out ?? input.checkOut,
+      checkIn: previousSearch.event.check_in ?? checkIn,
+      checkOut: previousSearch.event.check_out ?? checkOut,
       adults: previousSearch.event.adults ?? input.adults,
       children: previousSearch.event.children ?? input.children,
       rooms: previousSearch.event.rooms ?? input.rooms,
       hotels: reused,
       preference,
       showCompareCard: false,
-      notes:
-        "Same dates, party and hotels as the last rate search — reused those rates. Rate table not shown again. For markup or sell only, use quote_add_options / quote_set_client_price; do not say you refreshed rates.",
+      notes: rateMessages.hint.shopReused,
       searchedAt: previousSearch.event.created_at,
-      includeOptions: input.includeOptions === true,
+      includeOptions: false,
       compact: input.compact,
       refundableOnly: input.refundableOnly,
     });
@@ -1269,13 +1529,13 @@ export async function searchRatesForHotels(
               tripId,
               destination: input.destination,
               hotel,
-              checkIn: input.checkIn,
-              checkOut: input.checkOut,
+              checkIn,
+              checkOut,
               rooms: input.rooms,
               adults: input.adults,
               children: input.children,
               infants: input.infants,
-              childAges: party.child_ages,
+              childAges: resolvedChildAges,
               roomOccupancies: resolvedOccupancies,
               marketCodes: party.client_market_codes,
               memberId: actor.memberId,
@@ -1290,6 +1550,7 @@ export async function searchRatesForHotels(
                       requested: input.ratePrograms,
                     }),
               includeNegotiated: input.includeNegotiated,
+              compareGds: input.compareGds,
               // Quote-add recovery / silent re-shop: no nearby-date probes.
               skipNearbyProbe: input.silent === true || input.skipNearbyProbe === true,
             }),
@@ -1297,10 +1558,16 @@ export async function searchRatesForHotels(
         );
 
   let confirmedOutcomes = outcomes;
-  if (input.includeOptions === true) {
+  // MCP host shops return every plan. Price check stays on rates_price_check.
+  if (
+    input.includeOptions !== true &&
+    input.skipStore !== true &&
+    Boolean(tripId)
+  ) {
     confirmedOutcomes = await confirmShownGdsRates(outcomes, {
       compact: input.compact,
       refundableOnly: input.refundableOnly,
+      rooms: input.rooms,
       maxRooms:
         input.compact === false
           ? undefined
@@ -1312,18 +1579,6 @@ export async function searchRatesForHotels(
   let savedNotes: string | null = null;
   let savedSearchedAt: string | null = null;
   if (tripId) {
-    const saved = await saveMultiHotelRateSearch({
-      tripId,
-      memberId: actor.memberId,
-      destination: input.destination,
-      checkIn: input.checkIn,
-      checkOut: input.checkOut,
-      adults: input.adults,
-      children: input.children,
-      rooms: input.rooms,
-      hotels: confirmedOutcomes,
-    });
-
     await persistStayPartyFromRatesSearch({
       tripId,
       destination: input.destination,
@@ -1333,19 +1588,60 @@ export async function searchRatesForHotels(
       memberId: actor.memberId,
     });
 
-    withIds = confirmedOutcomes.map((outcome, index) => ({
+    const persistStudioShop =
+      input.includeOptions !== true && input.skipStore !== true;
+    if (persistStudioShop) {
+      const saved = await saveMultiHotelRateSearch({
+        tripId,
+        memberId: actor.memberId,
+        destination: input.destination,
+        checkIn,
+        checkOut,
+        adults: input.adults,
+        children: input.children,
+        rooms: input.rooms,
+        hotels: confirmedOutcomes,
+        compareGds: requestedCompare,
+        childAges: resolvedChildAges,
+        currency: requestContext.currency,
+        ratePrograms: input.ratePrograms ?? [],
+        includeNegotiated: input.includeNegotiated !== false,
+        infants: requestContext.infants,
+        roomOccupancies: requestContext.roomOccupancies,
+      });
+      withIds = confirmedOutcomes.map((outcome, index) => ({
+        ...outcome,
+        result_ids: saved.hotelResultIds[index] ?? [],
+        stay_leg_id: saved.stayLegId,
+      }));
+      savedNotes = saved.notes;
+      savedSearchedAt = saved.searchedAt ?? null;
+    }
+  }
+
+  if (input.includeOptions === true && input.skipStore !== true) {
+    const ticketIds = await saveRatePriceCheckTickets({
+      memberId: actor.memberId,
+      tripId,
+      destination: input.destination,
+      checkIn,
+      checkOut,
+      adults: input.adults,
+      children: input.children,
+      rooms: input.rooms,
+      childAges: resolvedChildAges,
+      hotels: withIds,
+    });
+    withIds = withIds.map((outcome, index) => ({
       ...outcome,
-      result_ids: saved.hotelResultIds[index] ?? [],
-      stay_leg_id: saved.stayLegId,
+      result_ids: ticketIds[index] ?? outcome.result_ids,
     }));
-    savedNotes = saved.notes;
-    savedSearchedAt = saved.searchedAt ?? null;
   }
 
   return resultFromOutcomes({
     destination: input.destination,
-    checkIn: input.checkIn,
-    checkOut: input.checkOut,
+    checkIn,
+    checkOut,
     adults: input.adults,
     children: input.children,
     rooms: input.rooms,
@@ -1355,6 +1651,7 @@ export async function searchRatesForHotels(
     notes: savedNotes ?? "",
     searchedAt: savedSearchedAt ?? new Date().toISOString(),
     includeOptions: input.includeOptions === true,
+    keepRawOptions: input.skipStore === true && input.includeOptions !== true,
     compact: input.compact,
     refundableOnly: input.refundableOnly,
   });

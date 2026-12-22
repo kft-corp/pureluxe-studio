@@ -512,3 +512,42 @@ export type RateSearchResult = {
   raw: Record<string, unknown>;
   created_at: string;
 };
+
+/** One RateKey on a mixed-occupancy combo ticket. */
+export type RatePriceCheckComboKey = {
+  rate_key: string;
+  room_name: string | null;
+  adults: number;
+  children: number;
+};
+
+/** Row from public.rate_price_checks. The id is the MCP rate_ref. */
+export type RatePriceCheck = {
+  id: string;
+  shop_id: string;
+  requested_by_id: string | null;
+  trip_id: string | null;
+  destination_text: string | null;
+  sabre_hotel_code: string | null;
+  hotel_name: string;
+  room_title: string;
+  rate_plan_name: string | null;
+  rate_key: string | null;
+  combo_rate_keys: RatePriceCheckComboKey[];
+  currency: string;
+  cost_on_file: number;
+  check_in: string;
+  check_out: string;
+  adults: number;
+  children: number;
+  rooms: number;
+  child_ages: number[];
+  rate_source_code: string;
+  booking_key: string | null;
+  cost_today: number | null;
+  price_checked_at: string | null;
+  expires_at: string;
+  created_at: string;
+  hotel_index: number;
+  option_index: number;
+};

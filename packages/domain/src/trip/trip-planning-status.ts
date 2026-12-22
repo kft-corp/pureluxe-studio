@@ -87,7 +87,6 @@ export async function getTripPlanningStatus(
   const document = detail.options_quote.document;
   const pdfStatus = document?.status ?? null;
   const hasFile = document?.has_file ?? false;
-  const shopStale = stayShops.some((shop) => shop.status === "stale");
   return {
     shops: stayShops,
     quote: {
@@ -101,10 +100,7 @@ export async function getTripPlanningStatus(
     pdf: {
       status: pdfStatus,
       has_file: hasFile,
-      stale:
-        pdfStatus === "stale" ||
-        pdfStatus === "out_of_date" ||
-        (hasFile && shopStale),
+      stale: pdfStatus === "stale" || pdfStatus === "out_of_date",
     },
   };
 }

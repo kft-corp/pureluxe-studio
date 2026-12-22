@@ -29,6 +29,13 @@ const quoteOption = z
      * (e.g. Twin non-refund + Twin free cancel) so each maps to a distinct offer.
      */
     rate_ref: z.string().uuid().optional(),
+    rate_plan_name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(160)
+      .optional()
+      .describe("Rate plan name from rates_search when two plans share a room name."),
     /**
      * Stay this room belongs to. Pass from trip facts when two stays share a city
      * (Tokyo 9–12 and Tokyo 15–19).
@@ -79,6 +86,7 @@ export const quoteAddOptionsTool = defineAgentTool({
           currency: row.currency,
           rank: row.rank,
           rateRef: row.rate_ref,
+          ratePlanName: row.rate_plan_name,
           legId: row.leg_id,
           stayIndex: row.stay_index,
         })),

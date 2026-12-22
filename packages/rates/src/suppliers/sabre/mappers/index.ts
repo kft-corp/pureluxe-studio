@@ -20,6 +20,11 @@ export {
   type MapHotelRatesToQuotesInput,
 } from "./hotel-rates-to-quotes";
 export {
+  applyRequestedRoomStayTotal,
+  multiplyQuoteForRooms,
+  priceCheckLooksLikeOneRoom,
+} from "./requested-room-stay-total";
+export {
   availNeedsDetailsEnrichment,
   dedupeQuotes,
   extractHotelAdvisorFacts,
@@ -33,7 +38,9 @@ export {
   mergeAvailAndDetailsQuotes,
   pickAcceptedPaymentCards,
   pickCancelDeadline,
+  pickCancelPenaltyAmount,
   pickCancelPenaltyNights,
+  pickGuaranteeRule,
   pickCommissionFacts,
   pickCommissionable,
   pickLimitedAvailability,

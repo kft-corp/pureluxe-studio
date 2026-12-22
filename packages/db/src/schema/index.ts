@@ -71,6 +71,8 @@ export type {
   PropertyRateSeasonCode,
   PropertySupplierCode,
   RatePeakWindow,
+  RatePriceCheck,
+  RatePriceCheckComboKey,
   RateSearchEvent,
   RateSearchEventStatus,
   RateSearchResult,

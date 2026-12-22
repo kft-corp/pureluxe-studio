@@ -1,5 +1,8 @@
 import type { NegotiatedRateCode } from "@pureluxe/db";
 
+/** Sabre GetHotelAvail / GetHotelDetails allow at most 8 RatePlanCode items. */
+export const SABRE_MAX_RATE_PLAN_CODES = 8;
+
 /**
  * Active Sabre negotiated / consortia rate-plan codes for RatePlanCandidates.
  * Never invents codes — only trims DB rows.
@@ -26,6 +29,16 @@ export function sabreRatePlanCodesFromRows(
   }
 
   return codes;
+}
+
+/** Split negotiated codes into Sabre-legal RatePlanCandidate batches. */
+export function sabreRatePlanCodeChunks(codes: string[]): string[][] {
+  if (codes.length === 0) return [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < codes.length; i += SABRE_MAX_RATE_PLAN_CODES) {
+    chunks.push(codes.slice(i, i + SABRE_MAX_RATE_PLAN_CODES));
+  }
+  return chunks;
 }
 
 /** True when a returned rate_plan_code matches a requested negotiated code. */

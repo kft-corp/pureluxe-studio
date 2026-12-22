@@ -13,6 +13,8 @@ export type PriceCheckSabreInput = {
   rateKey: string;
   /** Prefer converted totals in this currency (default USD). */
   currency?: string;
+  /** Stay check-in so cancel offsets resolve to YYYY-MM-DD. */
+  checkIn?: string | null;
 };
 
 export type PriceCheckSabreResult =
@@ -68,7 +70,7 @@ export async function priceCheckSabreRate(
       currency: input.currency ?? "USD",
       config,
     });
-    const check = mapHotelPriceCheckResponse(response, rateKey);
+    const check = mapHotelPriceCheckResponse(response, rateKey, input.checkIn);
     if (!check.ok) {
       const rateGone = check.failureReason === "rate_gone" || check.requiresReshop;
       return {

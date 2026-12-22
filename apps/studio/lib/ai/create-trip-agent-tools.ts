@@ -10,6 +10,7 @@ import {
   clearQuoteSection,
   editQuoteLines,
   getTeamClientBrief,
+  markClientBriefOnTrip,
   getTripDetail,
   getTripReadiness,
   listOpenRateOffers,
@@ -269,6 +270,7 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           adults: party.adults,
           children: party.children,
           clientId: input.clientId,
+          travellerIds: input.travellerIds,
         },
         {
           tripLeadClientId: tripLeadId(detail),
@@ -276,6 +278,7 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
             adults: party.adults ?? 2,
             children: party.children ?? 0,
           },
+          tripTravellers: detail?.travellers ?? null,
         },
       );
     },
@@ -308,6 +311,7 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           checkIn: input.checkIn ?? stayDates?.checkIn ?? null,
           checkOut: input.checkOut ?? stayDates?.checkOut ?? null,
           clientId: input.clientId,
+          travellerIds: input.travellerIds,
           includeExperiences: input.includeExperiences ?? false,
         },
         {
@@ -316,6 +320,7 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
             adults: party.adults ?? 2,
             children: party.children ?? 0,
           },
+          tripTravellers: detail?.travellers ?? null,
         },
       );
     },
@@ -334,8 +339,12 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           checkIn: input.checkIn ?? stayDates?.checkIn,
           checkOut: input.checkOut ?? stayDates?.checkOut,
           clientId: input.clientId,
+          travellerIds: input.travellerIds,
         },
-        { tripLeadClientId: tripLeadId(detail) },
+        {
+          tripLeadClientId: tripLeadId(detail),
+          tripTravellers: detail?.travellers ?? null,
+        },
       );
     },
 
@@ -370,11 +379,16 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
         .filter((day): day is string => Boolean(day))
         .sort()
         .at(-1);
-      return getTeamClientBrief(id, {
+      const brief = await getTeamClientBrief(id, {
         onDate: checkIn ?? onDate ?? stayCheckIn ?? detail.trip.starts_on,
         checkIn: checkIn ?? onDate ?? stayCheckIn ?? detail.trip.starts_on,
         checkOut: checkOut ?? stayCheckOut ?? detail.trip.ends_on,
       });
+      if (!detail.travellers.length) return brief;
+      return markClientBriefOnTrip(
+        brief,
+        detail.travellers.map((row) => row.client_id),
+      );
     },
 
     getRateSnapshot: () => readRateSnapshot(options.tripId),
@@ -398,12 +412,17 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           currency: input.currency,
           ratePrograms: input.ratePrograms,
           includeNegotiated: input.includeNegotiated,
+          compareGds: input.compareGds,
           compact: input.compact,
           refundableOnly: input.refundableOnly,
           clientId: input.clientId,
+          travellerIds: input.travellerIds,
         },
         actor,
-        { tripLeadClientId: tripLeadId(detail) },
+        {
+          tripLeadClientId: tripLeadId(detail),
+          tripTravellers: detail?.travellers ?? null,
+        },
       );
     },
 

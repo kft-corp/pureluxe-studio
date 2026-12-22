@@ -166,6 +166,8 @@ export type HotelToolHandlers = {
     checkOut?: string;
     /** Research mode: plan stay-rule fit for this client without a trip. */
     clientId?: string;
+    /** Named household travellers when the party is a subset of the family. */
+    travellerIds?: string[];
   }) => Promise<{
     hotels: HotelBrief[];
     did_you_mean?: string[];
@@ -215,5 +217,7 @@ export type HotelToolHandlers = {
     rooms?: number;
     /** Research mode: plan for this client without a trip. */
     clientId?: string;
+    /** Named household travellers when the party is a subset of the family. */
+    travellerIds?: string[];
   }) => Promise<HotelFindResult>;
 };

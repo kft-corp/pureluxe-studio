@@ -19,6 +19,8 @@ export const TEAM_MCP_TOOL_PERMISSIONS: Record<string, string> = {
   trip_propose_split: "trip_builder.read",
   rates_search: "rates.search",
   rates_get_snapshot: "rates.search",
+  rates_shop_status: "rates.search",
+  rates_explain_ref: "rates.search",
   rates_price_check: "rates.search",
   quote_list_lines: "trip_builder.read",
   quote_preview: "trip_builder.read",

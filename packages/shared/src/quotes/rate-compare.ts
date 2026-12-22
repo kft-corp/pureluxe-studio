@@ -176,6 +176,7 @@ export type RateCompareHotel = {
     | "negotiated_empty"
     | "preferred_no_rates"
     | "not_on_sabre"
+    | "contract_season"
     | "other"
     | null;
   /**
@@ -185,9 +186,18 @@ export type RateCompareHotel = {
   nearby_dates?: Array<{
     check_in: string;
     check_out: string;
+    nights?: number | null;
     from_cost: number | null;
     currency: string | null;
   }>;
+  /** Contracted dates/nights miss keys for the advisor brief. */
+  contract_miss?: {
+    kind: "dates" | "nights";
+    stay_nights: number;
+    min_nights?: number;
+    live_rates: "shown" | "none" | "skipped";
+    nearby_source: "contract";
+  };
 };
 
 export type RateCompareCard = {

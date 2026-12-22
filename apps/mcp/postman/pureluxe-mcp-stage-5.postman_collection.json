@@ -1,0 +1,1087 @@
+{
+  "info": {
+    "_postman_id": "b7e4c2a1-9d53-4f18-8a60-2c1d5e7b9044",
+    "name": "PureLuxe MCP — Stage 5",
+    "description": "Stage 5 — Shop rates and last-look price check.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n4a. After `client_get`, copy one household traveller `client_id` into `companionClientId`\n5. Check London hotels, Tokyo hotel, Cocoa, Waldorf, dates, and season dates\n6. After research `rates_search`, copy a shown `rate_ref` into `researchShopRateRef`, then run `rates_price_check` with no `trip_id`\n7. After `trip_create`, copy `trip_id` into `tripId`\n8. After `trip_get`, copy the first stay `leg_id` into `stayLegId`\n9. After the London trip shop, copy a shown room name into `roomName`, that `rate_plan_name` into `ratePlanName`, and that `rate_ref` into `rateRef`. Copy the same `rate_ref` into `londonRateRef` before the Tokyo stay shop\n10. Run `rates_price_check` and read `result.structuredContent`\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access` — skill `ADVISOR_SKILL_V1.87`\n3. `client_search` → `client_get`\n4. Research `rates_search` with no `trip_id` (creates no blank trip). Shown `rate_ref` is a price-check ticket. A smaller unnamed party asks who is travelling. Named `traveller_ids` use those household profiles.\n5. Research `rates_price_check` with that `rate_ref` and no `trip_id`\n6. `trip_create` with `confirmed: true` for London\n7. London partner shop: The Dorchester, Four Seasons Park Lane, Mandarin Oriental Mayfair\n8. Trip `rates_price_check` with `trip_id` + `rateRef`\n9. Same sitting: `rates_get_snapshot`, `rates_shop_status`, `rates_explain_ref`\n10. Family re-shop with child ages, then two rooms, then currency override\n11. Second stay Tokyo shop. Earlier London `rate_ref` must still check\n12. Contracted Cocoa, Waldorf no GDS, Cocoa season / data with live fallback, Cocoa 2 nights, Waldorf miss no GDS, Tokyo partner shop\n13. Limits: reversed dates, 7 rooms, 365-day window\n14. New sitting: `trip_open`, `rates_shop_status`\n15. Negatives: unknown `rate_ref`, missing `trip_id`\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 5 tools:**\n- `rates_search` — shops up to 5 hotels. Returns shown rows with a real `rate_ref`. Research is not saved for quoting. Optional `traveller_ids` when research is a household subset. Trip shop fits trip travellers. No PDF URL. RateKey stays hidden.\n- `rates_price_check` — last-look Sabre check for one shown GDS `rate_ref`. Pass `trip_id` when a trip is open. Research omits `trip_id`. Returns `status`, cost on file vs today, and `confirmed` meal / cancel / tax / payment / nightly facts. A contracted `rate_ref` is availability only: `status` skipped, cost stays on file, `confirmed` empty, `availability_status` set. No RateKey.\n- `rates_get_snapshot` — leftover saved shop read. Follow-up after `rates_search` uses this chat JSON or a new shop.\n- `rates_shop_status` — leftover shop freshness. Often `none` after MCP shop.\n- `rates_explain_ref` — one saved quote-option row. A shop `rate_ref` is for `rates_price_check`.\n\n**Must pass:** R1–R20, retest 1–3 / 9 / 20 / 27 / 32 / 33, family re-shop with ages is a new shop.\n\nDo **not** call quote tools or expect a server PDF from a rates reply in this stage.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{mcpToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3010" },
+    { "key": "mcpToken", "value": "" },
+    { "key": "mcpProtocolVersion", "value": "2025-03-26" },
+    { "key": "clientQuery", "value": "Mehta" },
+    { "key": "clientId", "value": "" },
+    { "key": "destination", "value": "Tokyo" },
+    { "key": "hotelName", "value": "Aman Tokyo" },
+    { "key": "checkIn", "value": "2027-03-10" },
+    { "key": "checkOut", "value": "2027-03-14" },
+    { "key": "checkIn2", "value": "2027-03-14" },
+    { "key": "checkOut2", "value": "2027-03-18" },
+    { "key": "tripId", "value": "" },
+    { "key": "stayLegId", "value": "" },
+    { "key": "roomName", "value": "" },
+    { "key": "ratePlanName", "value": "" },
+    { "key": "rateRef", "value": "" },
+    { "key": "londonRateRef", "value": "" },
+    { "key": "researchShopRateRef", "value": "" },
+    { "key": "contractedRateRef", "value": "" },
+    { "key": "researchRateRef", "value": "00000000-0000-4000-8000-000000000099" },
+    { "key": "unknownRateRef", "value": "00000000-0000-4000-8000-000000000099" },
+    { "key": "unknownTripId", "value": "00000000-0000-4000-8000-000000000002" },
+    { "key": "londonDestination", "value": "London" },
+    { "key": "londonHotel1", "value": "The Dorchester" },
+    { "key": "londonHotel2", "value": "Four Seasons — London at Park Lane" },
+    { "key": "londonHotel3", "value": "Mandarin Oriental Mayfair, London" },
+    { "key": "tokyoHotel", "value": "Aman Tokyo" },
+    { "key": "maldivesDestination", "value": "Maldives" },
+    { "key": "contractedHotel", "value": "COMO Cocoa Island" },
+    { "key": "waldorfHotel", "value": "Waldorf Astoria Maldives" },
+    { "key": "currencyOverride", "value": "USD" },
+    { "key": "farCheckIn", "value": "2028-04-10" },
+    { "key": "farCheckOut", "value": "2028-04-14" },
+    { "key": "longStayCheckOut", "value": "2028-03-10" },
+    { "key": "cocoaSeasonCheckIn", "value": "2026-12-23" },
+    { "key": "cocoaSeasonCheckOut", "value": "2026-12-27" },
+    { "key": "cocoaShortCheckOut", "value": "2027-03-12" },
+    { "key": "companionClientId", "value": "" },
+    { "key": "unknownTravellerId", "value": "00000000-0000-4000-8000-000000000003" }
+  ],
+  "item": [
+    {
+      "name": "0 — Connect (required first)",
+      "description": "Run these two before any Stage 5 tool. Same order as Claude on a new chat.",
+      "item": [
+        {
+          "name": "ping",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"ping\",\n    \"arguments\": {\n      \"check_services\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Tool: `ping`\n\nUse `{ \"check_services\": true }` for Studio + Sabre.\nRead `result.structuredContent`."
+          },
+          "response": []
+        },
+        {
+          "name": "list_my_access",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.87`.\nMust run after `ping` before Stage 5 tools."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1 — Client setup",
+      "description": "Get a real client_id. Research shops can pass this sticky client without creating a trip.",
+      "item": [
+        {
+          "name": "client_search",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_search\",\n    \"arguments\": {\n      \"query\": \"{{clientQuery}}\",\n      \"limit\": 8\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Copy a match `id` into `clientId`. After `client_get`, copy one household traveller `client_id` into `companionClientId`."
+          },
+          "response": []
+        },
+        {
+          "name": "client_get",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_get\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Full planning pack. Keep this `client_id` sticky for research shops.\nCopy one `travellers[].client_id` into `companionClientId`.\n`on_trip` is omitted until a trip is open."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2 — Research shop (no trip)",
+      "description": "R13 / retest 17 research half. No blank trip. Shop returns a real `rate_ref` for `rates_price_check`. Not saved for quoting. No server PDF.",
+      "item": [
+        {
+          "name": "rates_search (research London, no trip)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 5,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R13. Omit `trip_id`. Expect shown rooms with a real `rate_ref`. Copy one `rate_ref` into `researchShopRateRef`. No `url` / PDF. RateKey stays hidden.\nThis call states 2 adults. If the household party is also 2, fit uses the household. If the household is larger, `client_note` asks who is travelling and fit uses the lead until `traveller_ids` are passed.\nKeep `client_selected`, `client_id`, `client_name`, `client_tier`, and `party`. Keep `client_note` when present.\nEmpty `notes` and a missing `preference` are omitted.\nThen `history_search_trips` must not show a new blank trip from this call."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (research, named travellers)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 51,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\",\n      \"traveller_ids\": [\"{{companionClientId}}\"]\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Skip if `companionClientId` is empty. Pass that companion id. The lead is added automatically. Shop 2 adults with no `trip_id`. Room `client_fit` should use the lead and that companion. `client_note` should name those travellers. Shown `rate_ref` is a price-check ticket, not a quote id. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (research, by rate_ref)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 52,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"rate_ref\": \"{{researchShopRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Run after research `rates_search`. Copy a shown `rate_ref` into `researchShopRateRef`. Omit `trip_id`.\nRead `result.structuredContent`:\n- `status`: `unchanged`, `changed`, `unavailable`, `skipped`, or `error`\n- `note`, `hotel`, `room`, `rate_source_label`\n- `cost_on_file` / `currency_on_file` vs `cost_today` / `currency_today`\n- `price_changed`, `price_difference`, `requires_reshop`\n- `confirmed`: `meal_plan` when present, `cancellation_deadline`, `cancellation_policy`, `guarantee_rule`, `rate_plan_description`, `room_description` as Sabre returned it, `nightly_rates`, `commission`. Benefits live in the plan and room text. Missing fields are omitted.\nMust not return RateKey, BookingKey, `url`, or PDF."
+          },
+          "response": []
+        },
+        {
+          "name": "history_search_trips (after research)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"history_search_trips\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"limit\": 20\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Research `rates_search` must not create a blank trip. Compare this list with the same search after create."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3 — Create the London trip",
+      "description": "Create only after confirm. Copy the new `trip_id` and stay `leg_id`.",
+      "item": [
+        {
+          "name": "trip_create (London, confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_create\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"with_household\": true,\n      \"start\": \"{{checkIn}}\",\n      \"end\": \"{{checkOut}}\",\n      \"stays\": [\n        {\n          \"city\": \"{{londonDestination}}\",\n          \"check_in\": \"{{checkIn}}\",\n          \"check_out\": \"{{checkOut}}\",\n          \"rooms\": 1\n        }\n      ],\n      \"confirmed\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect `status: created` and a `trip_id`. Copy `trip_id` into `tripId`.\n`with_household: true` puts the household on the trip. Later trip shops fit those travellers.\nIf `status: existing`, use create anyway or open an existing London trip."
+          },
+          "response": []
+        },
+        {
+          "name": "trip_create (create anyway, confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_create\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"with_household\": true,\n      \"start\": \"{{checkIn}}\",\n      \"end\": \"{{checkOut}}\",\n      \"stays\": [\n        {\n          \"city\": \"{{londonDestination}}\",\n          \"check_in\": \"{{checkIn}}\",\n          \"check_out\": \"{{checkOut}}\",\n          \"rooms\": 1\n        }\n      ],\n      \"create_anyway\": true,\n      \"confirmed\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Use only when the previous create returned `status: existing` and you want a new trip. Copy the new `trip_id` into `tripId`."
+          },
+          "response": []
+        },
+        {
+          "name": "trip_get",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 9,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_get\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Copy the London stay `leg_id` into `stayLegId`. Note party and dates."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4 — London partner shop",
+      "description": "Retest 1 / R1–R5 / R14–R16 / R19. One call prices every named hotel. Shown rows keep meal, cancel, tax, benefits, plan text. Codes stay hidden. No PDF URL.",
+      "item": [
+        {
+          "name": "hotel_find (London, trip_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"trip_id\": \"{{tripId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 8\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Optional. Copy the long `sabre_hotel_code` values if you want to pass `hotel_codes` on the shop. Hotel facts return that long Sabre HotelCode. Rate keys stay hidden.\nFit follows the trip travellers."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (London partner, 3 hotels)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 11,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\", \"{{londonHotel2}}\", \"{{londonHotel3}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"compact\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 1 London. One call for all three hotels. Expect partner rows labelled, native currency, compact 8 rooms per hotel, partner row kept when it equals or beats refundable public.\nShown row: `room_name` as returned, `meal`, `cancellation_summary` / `refundable` / `cancel_deadline`, tax fields, `benefits`, plan text. Shop `benefits_confirmed` is false until `rates_price_check`. `min_markup_percent` is null on this GDS shop.\nRoom `client_fit` follows the trip travellers.\nCopy one room name into `roomName`, that `rate_plan_name` into `ratePlanName`, and that `rate_ref` into `rateRef` and `londonRateRef`.\nMust not return `url`, `expires_in`, or `quote_review`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (trip shop, by rate_ref)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 53,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{rateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Run after the London trip shop. Copy a shown GDS `rate_ref` into `rateRef`.\nRead `result.structuredContent` for `status`, `note`, cost on file vs today, and `confirmed.meal_plan`, `cancellation_deadline`, `cancellation_policy`, `guarantee_rule`, plan text, and room text. Missing fields are omitted. Benefits live in `rate_plan_description` and `room_description`.\nMust not rematch a cheaper room. Must not return RateKey, BookingKey, or PDF."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (currency override USD)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 12,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"currency\": \"{{currencyOverride}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R2. Override currency. Shown rows use `{{currencyOverride}}`. Default shop without `currency` stays native. Copy the new `rate_ref` into `rateRef` after this re-shop."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5 — Snapshot, status, one ref, price check",
+      "description": "Retest 27 / 32 / 33. Same sitting reads leftover shop tools, then last-look price check. Unknown `rate_ref` fails.",
+      "item": [
+        {
+          "name": "rates_get_snapshot",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 13,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_get_snapshot\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 27 same sitting. Expect `status: found` and the same shown-row facts as the trip shop. No PDF URL. After the draft window this call should say the rates are no longer current."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_shop_status",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 14,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_shop_status\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 32. Expect `status: open` plus party, ages, hotels, dates. No room table. No PDF URL."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_explain_ref",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 15,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_explain_ref\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{rateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 33. Returns that one stored shown row. Does not rematch by hotel or room name."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (by rate_ref)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 16,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{rateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R6. Recheck by `rate_ref` with `trip_id`. Must not rematch a cheaper room. Missing plan fails.\nRead `result.structuredContent`: `status`, `note`, `cost_on_file`, `cost_today`, `price_changed`, `price_difference`, `confirmed`. No RateKey."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (by hotel, room, plan)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 54,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"hotel\": \"{{londonHotel1}}\",\n      \"room\": \"{{roomName}}\",\n      \"rate_plan_name\": \"{{ratePlanName}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Fallback when you want to check by name. Copy `roomName` and `ratePlanName` from the London shop. Prefer `rate_ref` when you have it.\nSame response shape as the `rate_ref` check. Must not return a cheaper unnamed plan."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6 — Family ages and two rooms",
+      "description": "Retest 2 / 3 / 20 and R7 / R8. Adult-only shop first, then ages, then two rooms.",
+      "item": [
+        {
+          "name": "rates_search (adults only, cache baseline)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R20 baseline. Adult-only shop. Shop occupancy is 2 adults. Room fit follows the trip travellers. Note `searched_at` if present, and one `rate_ref`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (children without ages — must ask)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 18,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 1\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R7 negative. Children with no `child_ages` and no trip ages must return `need_input`. Do not shop the family as adults."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (family re-shop with ages)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 19,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 1,\n      \"child_ages\": [8]\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 2 / 20. New shop, not the adult-only cache. Ages are on the shop. Room fit follows the trip travellers. Copy a new `rate_ref` into `rateRef`. Then `rates_shop_status` should show children 1 and age 8."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (two rooms)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 20,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 2,\n      \"adults\": 4,\n      \"children\": 0,\n      \"room_occupancies\": [\n        { \"adults\": 2, \"children\": 0 },\n        { \"adults\": 2, \"children\": 0 }\n      ]\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 3 / R8. Stay total is for the 2 requested rooms, not one room. Copy a new `rate_ref` into `rateRef`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7 — Second stay keeps the first shop",
+      "description": "R17 / R18. Shop Tokyo on Tokyo dates. London `rate_ref` must still explain.",
+      "item": [
+        {
+          "name": "trip_set_dates (add Tokyo window)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 21,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_set_dates\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"start\": \"{{checkIn}}\",\n      \"end\": \"{{checkOut2}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Widen the trip so London and Tokyo stays both fit. No PDF URL."
+          },
+          "response": []
+        },
+        {
+          "name": "trip_set_stays (London + Tokyo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 22,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_set_stays\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"start\": \"{{checkIn}}\",\n      \"end\": \"{{checkOut2}}\",\n      \"stays\": [\n        {\n          \"leg_id\": \"{{stayLegId}}\",\n          \"city\": \"{{londonDestination}}\",\n          \"check_in\": \"{{checkIn}}\",\n          \"check_out\": \"{{checkOut}}\",\n          \"rooms\": 1\n        },\n        {\n          \"city\": \"{{destination}}\",\n          \"check_in\": \"{{checkIn2}}\",\n          \"check_out\": \"{{checkOut2}}\",\n          \"rooms\": 1\n        }\n      ]\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Keep the London `leg_id`. After this, stay-shape change may mark the London shop stale. Re-shop London before the Tokyo shop if `rates_explain_ref` says the rates are no longer current."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (London again after stay shape)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 23,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Re-shop London on London dates after the stay change. Copy a new London `rate_ref` into `londonRateRef` and `rateRef`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Tokyo stay dates)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 24,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{tokyoHotel}}\"],\n      \"check_in\": \"{{checkIn2}}\",\n      \"check_out\": \"{{checkOut2}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 1 Tokyo / R18. Shop Tokyo on Tokyo dates, not the whole trip window. Native JPY unless overridden. Partner programmes on. Benefits from the price check."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_explain_ref (London rate_ref after Tokyo shop)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 25,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_explain_ref\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{londonRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R17. Shopping Tokyo must not wipe the open London shop. This London `rate_ref` must still return that room."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_shop_status (both stays)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 26,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_shop_status\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R17 / R18. Expect one row per stay, each with that stay’s dates and hotels."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8 — Contracted, Waldorf, season",
+      "description": "R9 / R16. Covered contracted stay stays contract-only. Dates or nights miss return contract_miss keys, near contract nearby_dates, and live rates when Sabre has them. Waldorf never GDS.",
+      "item": [
+        {
+          "name": "rates_search (Cocoa contracted, compact default)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 27,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{contractedHotel}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\",\n      \"compact\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Contracted research shop. Expect rooms, stay total, meal as Half board, collapsed `benefits`, `rate_plan_name`, tax basis. Omit `tax_amount` 0 when `tax_inclusive` is true. Omit duplicate `inclusions`. Cancel and payment appear only when the contract stores them. Compact must not hide contracted rooms with unset refundable. Rate label Contracted. `min_markup_percent` is a number. Hotel note must not contain a double period. No GDS Public / partner rows unless compare was asked. Sabre is availability only; a live gap is not sold out.\nCopy one shown `rate_ref` into `contractedRateRef`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (Cocoa contracted — availability only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 55,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"rate_ref\": \"{{contractedRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "After the Cocoa contracted shop. Copy a shown contracted `rate_ref` into `contractedRateRef`.\nExpect `status: skipped`. Cost stays `cost_on_file`. `confirmed` is empty. Read `availability_status` and the note. A live gap is not sold out.\nMust not return Sabre meal, cancel, tax, payment, benefits, today's GDS price, RateKey, or BookingKey."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Cocoa compare_gds true)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 28,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{contractedHotel}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\",\n      \"compare_gds\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Only after the advisor asks to compare. GDS rows may appear beside contracted rows. Contract prices stay from the contract source."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Waldorf, no GDS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 29,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{waldorfHotel}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Waldorf returns contracted rooms only. No GDS Public / partner rows."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Waldorf compare_gds true — still no GDS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{waldorfHotel}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\",\n      \"compare_gds\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Waldorf must still return no GDS rates even if `compare_gds` is true."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Cocoa season / data gap)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{contractedHotel}}\"],\n      \"check_in\": \"{{cocoaSeasonCheckIn}}\",\n      \"check_out\": \"{{cocoaSeasonCheckOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Cocoa dates outside the contract. Expect `contract_miss.kind` `dates`, `stay_nights` 4, `nearby_source` `contract`, and `live_rates` `shown` or `none`. `nearby_dates` should be the near contract window only, such as 2027-01-06 → 2027-01-10, not a far band-end window. MCP omits the long miss note when `contract_miss` is present. Not sold out. Live rows still need `rates_price_check`. Contracted commercial facts stay off those live rows."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Cocoa 2 nights — package miss)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 56,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{contractedHotel}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{cocoaShortCheckOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Cocoa 2-night stay. Contract package needs more nights. Expect `contract_miss.kind` `nights`, `stay_nights` 2, `min_nights`, near contract `nearby_dates` for a covering package length, and `live_rates` `shown` or `none`. Not sold out. Live rows still need `rates_price_check`."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (Waldorf season miss — still no GDS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 57,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{maldivesDestination}}\",\n      \"hotels\": [\"{{waldorfHotel}}\"],\n      \"check_in\": \"{{cocoaSeasonCheckIn}}\",\n      \"check_out\": \"{{cocoaSeasonCheckOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Waldorf dates the contract may not cover. Must still return no GDS Public / partner rows. Expect `contract_miss.live_rates` `skipped`. Availability must be confirmed with the hotel directly. Contract `nearby_dates` may appear when a Waldorf contract window can be priced."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "9 — Limit negatives",
+      "description": "R10 / R11. Real date or limit reason. Never sold out. Never a timeout labelled sold out.",
+      "item": [
+        {
+          "name": "rates_search (reversed dates — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 32,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkOut}}\",\n      \"check_out\": \"{{checkIn}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R10. Expect invalid / reversed dates. Must not say dates missing or sold out."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (7 rooms — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 33,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 7,\n      \"adults\": 14,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R11. Expect the 6-room shop limit. Must not say sold out."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (365 days ahead — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 34,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{farCheckIn}}\",\n      \"check_out\": \"{{farCheckOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R11. Check-in 365+ days ahead. Expect the real 365-day limit. Must not say sold out."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (365 nights — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 35,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{londonDestination}}\",\n      \"hotels\": [\"{{londonHotel1}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{longStayCheckOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R11. Stay of 365+ nights. Expect the stay-length limit. Must not say sold out."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10 — New chat restore",
+      "description": "Retest 32. Restart MCP if you want a fresh process, then ping + list_my_access again.",
+      "item": [
+        {
+          "name": "trip_open (confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 36,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_open\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"confirmed\": true\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Open the saved trip in a new sitting."
+          },
+          "response": []
+        },
+        {
+          "name": "trip_get (shop_status)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 37,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"trip_get\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 32. `shop_status` comes from the saved shop. An aged shop is not current."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_shop_status (new sitting)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 38,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_shop_status\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 32. Status from DB. Open only while the draft shop is still current."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11 — Negative cases",
+      "description": "Retest 9 / 33. Unknown `rate_ref` fails. No cheaper room is substituted. Missing trip_id fails.",
+      "item": [
+        {
+          "name": "rates_explain_ref (unknown rate_ref — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 39,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_explain_ref\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{unknownRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Retest 9 / 33. Unknown `rate_ref` fails. Must not return another room."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (unknown rate_ref — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 40,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{unknownRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "R6 / retest 9. Unknown `rate_ref` fails. No cheaper room added. Expect search again, not sold out."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_price_check (research unknown rate_ref — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 46,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_price_check\",\n    \"arguments\": {\n      \"rate_ref\": \"{{unknownRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Research unknown `rate_ref` with no trip_id and no stay facts. Expect not on the current shop. Must not invent a price or ask for stay dates first."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_explain_ref (research rate_ref — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 41,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_explain_ref\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\",\n      \"rate_ref\": \"{{researchShopRateRef}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "A research shop `rate_ref` is for `rates_price_check`, not `rates_explain_ref`. This call must fail. Quote add still needs a trip re-shop."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_get_snapshot (missing trip_id — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 42,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_get_snapshot\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect trip_id required."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_shop_status (missing trip_id — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 43,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_shop_status\",\n    \"arguments\": {}\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect trip_id required."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_explain_ref (missing rate_ref — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 44,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_explain_ref\",\n    \"arguments\": {\n      \"trip_id\": \"{{tripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Expect `rate_ref` required."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_get_snapshot (unknown trip_id — must fail)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 45,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_get_snapshot\",\n    \"arguments\": {\n      \"trip_id\": \"{{unknownTripId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Unknown trip. Expect not_found. Must not shop."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

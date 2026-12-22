@@ -52,6 +52,9 @@ export {
   cancellationLinesFromPoliciesV2,
   cancellationSummaryFromPolicies,
   checkOfflineAvailability,
+  contractCancelDeadline,
+  paymentSummaryFromPolicies,
+  isWaldorfAstoriaMaldives,
   isPoliciesV2,
   parseOfflineQuote,
   readContractPolicies,
@@ -92,6 +95,7 @@ export {
   isSabreReshopSignal,
   mapHotelPriceCheckResponse,
   mapHotelRatesToQuotes,
+  priceCheckLooksLikeOneRoom,
   openGdsMinSabreRating,
   priceCheckSabreRate,
   textIndicatesBreakfastIncluded,
@@ -129,13 +133,24 @@ export {
   hasUniformSabrePax,
   mergeSabreOccupancyShopQuotes,
   needsRoomOccupancySplit,
+  preferredShoppingSabreHotelCode,
+  shoppingSabreHotelCode,
+  isShortSabreHotelCode,
   validateRoomOccupancies,
   type RoomOccupancy,
   type RoomOccupancyValidation,
   type SabreOccupancyShopGroup,
 } from "./suppliers";
 
-export { resolveRates, searchRatesForLeg } from "./search";
+export {
+  inspectContractedStayMiss,
+  resolveRates,
+  searchRatesForLeg,
+  suggestContractedStayAlternatives,
+  type ContractedStayAlternative,
+  type ContractedStayMiss,
+  type ContractedStayMissKind,
+} from "./search";
 
 export {
   ASSUMED_CHILD_AGE,

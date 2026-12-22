@@ -43,19 +43,11 @@ function joinUnique(parts: Array<string | null | undefined>): string | null {
   return out.length > 0 ? out.join(" · ") : null;
 }
 
-function occupancyGuestLabel(group: SabreOccupancyShopGroup): string {
-  const a = `${group.adults}A`;
-  const c = group.children > 0 ? `+${group.children}C` : "";
-  if (group.rooms === 1) return `${a}${c}`;
-  return `${group.rooms}×${a}${c}`;
-}
-
 function roomNameForSegment(
   quote: RawRateInput,
-  group: SabreOccupancyShopGroup,
+  _group: SabreOccupancyShopGroup,
 ): string {
-  const room = quote.room_name?.trim() || "Room";
-  return `${room} (${occupancyGuestLabel(group)})`;
+  return quote.room_name?.trim() || "Room";
 }
 
 type SegmentPick = {

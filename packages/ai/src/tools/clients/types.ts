@@ -51,6 +51,8 @@ export type ClientPlanningTraveller = {
   internal_notes: string | null;
   birthday_during_stay: boolean;
   birthday_on: string | null;
+  /** Present when a trip is open. True when this person is on that trip. */
+  on_trip?: boolean;
 };
 
 /**
@@ -145,6 +147,8 @@ export type ClientBrief = {
   last_booking_date: string | null;
   /** Other household travellers with a short planning brief each. */
   travellers: ClientPlanningTraveller[];
+  /** Present when a trip is open. True when the lead is on that trip. */
+  on_trip?: boolean;
   note: string | null;
 };
 

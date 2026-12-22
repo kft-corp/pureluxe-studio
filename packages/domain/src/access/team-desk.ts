@@ -177,6 +177,8 @@ export type TeamClientBrief = {
   last_booking_date: string | null;
   /** Other household travellers with a short planning brief each. */
   travellers: PlanningTraveller[];
+  /** Present on client_get when a trip is open. True when the lead is on that trip. */
+  on_trip?: boolean;
   note: string | null;
 };
 

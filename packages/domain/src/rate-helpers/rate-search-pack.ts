@@ -202,6 +202,11 @@ function cancellationNote(option: NormalizedRateOption): string {
     option.raw.cancel_penalty_nights > 0
       ? option.raw.cancel_penalty_nights
       : null;
+  const penaltyAmount =
+    typeof option.raw.cancel_penalty_amount === "number" &&
+    Number.isFinite(option.raw.cancel_penalty_amount)
+      ? option.raw.cancel_penalty_amount
+      : null;
 
   if (!summary) {
     if (!deadline) return "cancellation not available yet";
@@ -209,14 +214,17 @@ function cancellationNote(option: NormalizedRateOption): string {
   }
 
   const extras: string[] = [];
-  if (deadline && !/until/i.test(summary)) {
+  if (deadline && !summary.includes(deadline)) {
     extras.push(` (cancel by ${deadline})`);
   }
-  if (penaltyNights != null && !/then \d+ night/i.test(summary)) {
+  if (penaltyAmount != null && !/fee\s/i.test(summary)) {
+    extras.push(`; fee ${penaltyAmount}`);
+  } else if (penaltyNights != null && !/then \d+ night/i.test(summary)) {
     extras.push(`; then ${penaltyNights} night charge after cut-off`);
   } else if (
-    /until/i.test(summary) &&
+    deadline &&
     penaltyNights == null &&
+    penaltyAmount == null &&
     !/post-deadline fee not returned/i.test(summary)
   ) {
     extras.push(`; ${POST_DEADLINE_FEE_UNKNOWN}`);

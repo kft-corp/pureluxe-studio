@@ -32,6 +32,8 @@ export const mcpMessages = {
       "Pass client_id from client_search.",
     clientTripMismatch:
       "That client_id does not match the lead client on this trip. Pass the trip lead, or omit client_id.",
+    travellerNotInHousehold:
+      "That traveller is not on this client's household. Pass traveller_ids from client_get, or set the trip travellers.",
     childAgesRequired:
       "Ask for each child's age before searching family rates. Do not invent ages.",
     datesInvalid:
@@ -46,6 +48,16 @@ export const mcpMessages = {
       "Confirm with the advisor before opening this trip.",
     researchRateRef:
       "That rate is from a research shop. Create or open the trip, shop again, then add from the trip shop.",
+  },
+  note: {
+    noClient: "No client is selected. Hotel and room results are destination-general.",
+    curatedFor: (name: string) => `Curated for ${name}.`,
+    noFitNotes: (name: string) =>
+      `${name} has no preferences, diet, or mobility notes on file. Ranked for party and destination.`,
+    planningForHousehold: (name: string) => `Planning for the household of ${name}.`,
+    planningForTravellers: (names: string) => `Planning for ${names}.`,
+    travellingPartyUnconfirmed: (name: string, householdSize: number, partySize: number) =>
+      `This party is ${partySize} and the household is ${householdSize}. Fit uses ${name} until the travelling names are confirmed. Pass traveller_ids from client_get, or set the trip travellers.`,
   },
   quoteReview: {
     missingTitle: "The quote has no title yet.",
@@ -94,6 +106,12 @@ export const mcpMessages = {
     tripId: "Open or create the trip first, then retry with that trip_id.",
     clientId: "Search the client first, then pass client_id from that result.",
     datesInvalid: "Ask for the real start and end dates. Do not invent dates.",
+    datesReversed:
+      "Say the stay dates are invalid or reversed. Ask for a check-out after check-in. Do not invent dates.",
+    stayLimit:
+      "Say the real shop limit from the error. Do not call it sold out. Ask for nearer dates, a shorter stay, or a pasted quote.",
+    roomsLimit:
+      "Say the real room limit from the error. Do not call it sold out. Ask to split the rooms, or paste a supplier quote.",
     stayDates: "Ask for that stay's check-in and check-out. Do not invent dates.",
     rooms: "Ask how many rooms this stay needs. Do not invent a room count.",
     researchRooms:
@@ -105,6 +123,8 @@ export const mcpMessages = {
       "Say that id is not an active Studio client. Search the client again. Do not reuse this id. Do not fall back to a general list.",
     clientTripMismatch:
       "Say that client does not match the trip lead. Pass the trip lead, or omit client_id.",
+    travellerNotInHousehold:
+      "Pass traveller_ids from that client's household on client_get, or set the trip travellers.",
     hotelLookup: "Ask for the hotel name, or the hotel id from the last shortlist.",
     placeDestination: "Ask which city or country this ask is about.",
     hotelName: "Ask for the hotel name. A hotel brief needs that name.",
@@ -125,7 +145,14 @@ export const mcpMessages = {
     undoNone: "Say there is nothing left to undo on this trip.",
     shiftDays: "Ask how many days to move the trip, earlier or later.",
     metricsWindow: "Ask for dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
-    priceCheck: "Name the quoted hotel and room, add the room to the quote, or choose the client's room first.",
+    priceCheck: "Name the hotel, room, and rate plan from the last rates_search. If that JSON is gone, search rates again.",
+    unknownPriceCheckRef:
+      "Say that rate is not on the current shop. Search rates again, then price-check with the new rate_ref. Do not invent a price.",
+    unknownRateRef:
+      "Search rates again, then add by hotel, room, and rate plan from that shop. Do not reuse a missing rate_ref.",
+    quotePlan: "Name the hotel, room, and rate plan from the last rates_search. If that plan is gone, search rates again.",
+    childAgesShop: "Ask for each child's age. Do not invent ages. Then search rates again.",
+    priceCheckStay: "Ask for stay dates, rooms, and adults. On a trip, set those stay facts first. Do not invent them.",
     paste: "Ask for the stay city and dates, or a clearer pasted supplier quote.",
     hostInvalid: "Name the missing or invalid field and ask for the value from the last tool result.",
     legOutside:
@@ -170,6 +197,7 @@ function mcpNegativeStatus(
   ) {
     return "not_found";
   }
+  if (code === "rates.unknown_price_check_ref") return "not_found";
   if (
     code.includes("locked") ||
     code.includes("quote_accepted") ||
@@ -189,7 +217,9 @@ function mcpNegativeStatus(
 function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]): string {
   if (code === "mcp.trip_id_required") return mcpMessages.negative.tripId;
   if (code === "mcp.client_id_required") return mcpMessages.negative.clientId;
-  if (code === "mcp.child_ages_required") return mcpMessages.negative.childAges;
+  if (code === "mcp.child_ages_required" || code === "rates.child_ages_required") {
+    return mcpMessages.negative.childAgesShop;
+  }
   if (code === "mcp.start_required") return mcpMessages.negative.startRequired;
   if (code === "mcp.trip_create_confirm_required") return mcpMessages.negative.tripCreateConfirm;
   if (code === "mcp.trip_open_confirm_required") return mcpMessages.negative.tripOpenConfirm;
@@ -199,8 +229,20 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
       ? mcpMessages.negative.metricsWindow
       : mcpMessages.negative.hostInvalid;
   }
-  if (code === "mcp.dates_invalid" || code === "trips.dates_invalid" || code === "trips.dates_required") {
+  if (
+    code === "mcp.dates_invalid" ||
+    code === "trips.dates_invalid" ||
+    code === "trips.dates_required" ||
+    code === "rates.dates_invalid"
+  ) {
     return mcpMessages.negative.datesInvalid;
+  }
+  if (code === "rates.dates_reversed") return mcpMessages.negative.datesReversed;
+  if (code === "rates.stay_too_far" || code === "rates.stay_too_long") {
+    return mcpMessages.negative.stayLimit;
+  }
+  if (code === "mcp.rooms_over_limit" || code === "rates.rooms_over_limit") {
+    return mcpMessages.negative.roomsLimit;
   }
   if (code === "trips.leg_outside") return mcpMessages.negative.legOutside;
   if (code === "trips.client_required") return mcpMessages.negative.leadRequired;
@@ -212,6 +254,9 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
   if (code === "mcp.trip_rate_search_input") return mcpMessages.negative.tripRateSearchInput;
   if (code === "mcp.room_split_required") return mcpMessages.negative.roomSplit;
   if (code === "mcp.client_trip_mismatch") return mcpMessages.negative.clientTripMismatch;
+  if (code === "mcp.traveller_not_in_household") {
+    return mcpMessages.negative.travellerNotInHousehold;
+  }
   if (code === "clients.not_found") return mcpMessages.negative.unknownClient;
   if (code === "mcp.hotel_lookup_required" || code === "mcp.hotel_find_lookup_required") {
     return mcpMessages.negative.hotelLookup;
@@ -237,9 +282,22 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
   if (code === "trips.options_line_missing" || code === "trips.options_line_protected") {
     return mcpMessages.negative.quoteLines;
   }
-  if (code === "rates.price_check_room_not_found" || code === "rates.price_check_ambiguous") {
+  if (code === "rates.unknown_price_check_ref" || code === "rates.price_check_ticket_expired") {
+    return mcpMessages.negative.unknownPriceCheckRef;
+  }
+  if (code === "trips.unknown_rate_ref") return mcpMessages.negative.unknownRateRef;
+  if (
+    code === "rates.price_check_room_not_found" ||
+    code === "rates.price_check_ambiguous"
+  ) {
     return mcpMessages.negative.priceCheck;
   }
+  if (code === "rates.price_check_need_stay") return mcpMessages.negative.priceCheckStay;
+  if (code === "rates.price_check_plan_missing") return mcpMessages.negative.quotePlan;
+  if (code === "trips.quote_plan_required" || code === "trips.quote_plan_missing") {
+    return mcpMessages.negative.quotePlan;
+  }
+  if (code === "rates.several_matches") return mcpMessages.negative.ambiguous;
   if (code.startsWith("trips.quote_")) return mcpMessages.negative.quoteRoom;
   if (status === "need_input") return mcpMessages.negative.needInput;
   if (status === "not_found") return mcpMessages.negative.notFound;

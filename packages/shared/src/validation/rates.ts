@@ -1,5 +1,97 @@
 import { z } from "zod";
 
+import { rateMessages } from "../messages/rates";
+
+/** Live shop room cap. 7 rooms is the Stage 5 limit case. */
+export const RATE_SEARCH_MAX_ROOMS = 6;
+/** Booking horizon and stay length cap for a live rate shop. */
+export const RATE_SEARCH_MAX_DAYS = 365;
+
+export type RateSearchLimitFailure = {
+  code:
+    | "rates.dates_invalid"
+    | "rates.dates_reversed"
+    | "rates.stay_too_far"
+    | "rates.stay_too_long"
+    | "rates.rooms_over_limit";
+  message: string;
+};
+
+function isoDayMs(value: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const ms = Date.UTC(year, month - 1, day);
+  const back = new Date(ms);
+  if (
+    back.getUTCFullYear() !== year ||
+    back.getUTCMonth() !== month - 1 ||
+    back.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return ms;
+}
+
+function utcTodayIso(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+/**
+ * Honest date / limit gate for a live rate shop.
+ * Returns the real reason. Null means the shop may run.
+ */
+export function rateSearchLimitFailure(input: {
+  checkIn: string;
+  checkOut: string;
+  rooms: number;
+  today?: string;
+}): RateSearchLimitFailure | null {
+  const checkIn = input.checkIn.trim();
+  const checkOut = input.checkOut.trim();
+  const inMs = isoDayMs(checkIn);
+  const outMs = isoDayMs(checkOut);
+  if (inMs == null || outMs == null) {
+    return {
+      code: "rates.dates_invalid",
+      message: rateMessages.error.datesInvalid,
+    };
+  }
+  if (outMs <= inMs) {
+    return {
+      code: "rates.dates_reversed",
+      message: rateMessages.error.datesReversed,
+    };
+  }
+
+  const nights = Math.round((outMs - inMs) / 86_400_000);
+  if (nights >= RATE_SEARCH_MAX_DAYS) {
+    return {
+      code: "rates.stay_too_long",
+      message: rateMessages.error.stayTooLong,
+    };
+  }
+
+  const today = isoDayMs(input.today?.trim() || utcTodayIso());
+  if (today != null) {
+    const daysAhead = Math.round((inMs - today) / 86_400_000);
+    if (daysAhead >= RATE_SEARCH_MAX_DAYS) {
+      return {
+        code: "rates.stay_too_far",
+        message: rateMessages.error.stayTooFarAhead,
+      };
+    }
+  }
+
+  if (Number.isInteger(input.rooms) && input.rooms > RATE_SEARCH_MAX_ROOMS) {
+    return {
+      code: "rates.rooms_over_limit",
+      message: rateMessages.error.roomsOverLimit(input.rooms),
+    };
+  }
+
+  return null;
+}
+
 const optionalUuid = z
   .union([z.string().uuid(), z.literal(""), z.null()])
   .optional()
@@ -55,7 +147,7 @@ export const searchRatesBodySchema = z
       .transform((value) => value?.trim() || null),
   })
   .refine((body) => body.check_out > body.check_in, {
-    message: "Check-out must be after check-in.",
+    message: rateMessages.error.datesReversed,
     path: ["check_out"],
   });
 

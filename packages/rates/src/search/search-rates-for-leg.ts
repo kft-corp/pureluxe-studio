@@ -1,17 +1,23 @@
 import {
+  findActivePropertyById,
   getRateSourcesSetting,
+  isRateSourceEnabled,
   listActiveNegotiatedRateCodes,
+  listActivePropertyContractsForProperty,
   listActiveWholesalersForProfile,
 } from "@pureluxe/db";
 import { rateMessages } from "@pureluxe/shared";
 
 import { runAdapterPlan } from "../adapters";
-import { checkOfflineAvailability } from "../offline";
+import { checkOfflineAvailability, isWaldorfAstoriaMaldives } from "../offline";
+import { listPricableRoomCategories } from "../pricing";
+import type { AdapterPlan } from "../resolve";
 import { matchRatePrograms } from "./match-rate-programs";
 import {
   buildAdapterPlan,
   resolveDestinationProfile,
   resolveRoutingLayer,
+  type ResolvedRouting,
 } from "../resolve";
 import {
   buildSearchRatesResult,
@@ -34,9 +40,10 @@ function joinTeamNotes(
   ...parts: Array<string | null | undefined>
 ): string | null {
   const text = parts
-    .map((part) => part?.trim())
+    .map((part) => part?.trim().replace(/\.{2,}$/g, "."))
     .filter((part): part is string => Boolean(part))
-    .join(" ");
+    .join(" ")
+    .replace(/\.\s+\./g, ".");
   return text || null;
 }
 
@@ -49,6 +56,9 @@ function pickAdapterTeamMessage(results: AdapterResult[]): string | null {
 
   const rank = (msg: string): number => {
     if (/timed out/i.test(msg)) return 0;
+    if (/invalid or reversed|stay dates are invalid|past that limit/i.test(msg)) {
+      return 1;
+    }
     if (/sign-in|credentials/i.test(msg)) return 1;
     if (
       /invalid or inactive|isn't mapped|GDS code|don't have live rates|can't pull live rates/i.test(
@@ -86,6 +96,9 @@ async function applyOfflineAvailability(
   setting: Awaited<ReturnType<typeof getRateSourcesSetting>>,
 ): Promise<NormalizedRateOption[]> {
   const next: NormalizedRateOption[] = [];
+  let cached:
+    | Awaited<ReturnType<typeof checkOfflineAvailability>>
+    | null = null;
 
   for (const option of options) {
     if (!isOfflineSource(option.rate_source_code)) {
@@ -93,23 +106,24 @@ async function applyOfflineAvailability(
       continue;
     }
 
-    const check = await checkOfflineAvailability({
-      property_id: option.property_id ?? request.property_id,
-      check_in: request.check_in,
-      check_out: request.check_out,
-      setting,
-    });
+    const check: Awaited<ReturnType<typeof checkOfflineAvailability>> =
+      cached ??
+      (await checkOfflineAvailability({
+        property_id: option.property_id ?? request.property_id,
+        check_in: request.check_in,
+        check_out: request.check_out,
+        setting,
+        adults: request.adults,
+        children: request.children,
+        rooms: request.rooms,
+        child_ages: request.child_ages,
+        currency: request.currency,
+      }));
+    cached = check;
 
-    let availability_status = option.availability_status;
-    if (check.status === "available" || check.status === "unavailable") {
-      availability_status = check.status;
-    } else if (check.status === "unknown") {
-      availability_status = "unknown";
-    }
-
+    // Keep the contracted / pasted room. A live gap is a check result, not sold out.
     next.push({
       ...option,
-      availability_status,
       raw: {
         ...option.raw,
         availability_check: check.status,
@@ -138,6 +152,20 @@ export async function searchRatesForLeg(
     profile: destination.profile,
   });
 
+  const property = request.property_id
+    ? await findActivePropertyById(request.property_id)
+    : null;
+  const contracts = property
+    ? await listActivePropertyContractsForProperty(property.id)
+    : [];
+  const contractedHotel = contracts.length > 0 || resolved.contracted_rates.length > 0;
+  const waldorf = property
+    ? isWaldorfAstoriaMaldives(property.name, property.aliases)
+    : false;
+  const compareGds = request.compare_gds === true && !waldorf;
+  const layer1Stay =
+    resolved.layer === 1 && resolved.contracted_rates.length > 0;
+
   const wholesalers = destination.profile
     ? await listActiveWholesalersForProfile(destination.profile.id)
     : [];
@@ -148,15 +176,27 @@ export async function searchRatesForLeg(
     wholesalers,
   });
 
+  // Covered contracted stay stays on the contract. A dates/nights miss uses
+  // Layer 2–4. Waldorf never shops GDS.
+  const contractedOnlyPlan: AdapterPlan | null =
+    waldorf || (layer1Stay && !compareGds)
+      ? {
+          ...basePlan,
+          steps: [{ source: "offline_contracted", role: "primary" }],
+          requires_offline_paste: false,
+        }
+      : null;
+
+  const planSource = contractedOnlyPlan ?? basePlan;
   const plan =
     request.include_negotiated === false
       ? {
-          ...basePlan,
-          steps: basePlan.steps.filter(
+          ...planSource,
+          steps: planSource.steps.filter(
             (step) => step.source !== "gds_negotiated",
           ),
         }
-      : basePlan;
+      : planSource;
 
   const needsNegotiated = plan.steps.some(
     (step) => step.source === "gds_negotiated" || step.source === "gds_public",
@@ -184,12 +224,134 @@ export async function searchRatesForLeg(
     negotiated_rate_codes,
   });
 
+  let quotes = ran.quotes;
+  let results = ran.results;
+  let compareProgrammeNote = programmeNote;
+  let fallbackRouting: ResolvedRouting | null = null;
+
+  const contractedQuoted = quotes.some(
+    (quote) => quote.rate_source_code === "offline_contracted",
+  );
+  const nightsMiss =
+    layer1Stay &&
+    listPricableRoomCategories(
+      resolved.contracted_rates,
+      request.check_in,
+      request.check_out,
+    ).length === 0;
+
+  if (
+    contractedHotel &&
+    !waldorf &&
+    layer1Stay &&
+    !contractedQuoted &&
+    nightsMiss
+  ) {
+    fallbackRouting = await resolveRoutingLayer({
+      property_id: null,
+      check_in: request.check_in,
+      check_out: request.check_out,
+      profile: destination.profile,
+    });
+    const fallbackSource = buildAdapterPlan({
+      routing: fallbackRouting,
+      setting,
+      wholesalers,
+    });
+    const fallbackPlan =
+      request.include_negotiated === false
+        ? {
+            ...fallbackSource,
+            steps: fallbackSource.steps.filter(
+              (step) => step.source !== "gds_negotiated",
+            ),
+          }
+        : fallbackSource;
+    const fallbackNeedsNegotiated = fallbackPlan.steps.some(
+      (step) => step.source === "gds_negotiated" || step.source === "gds_public",
+    );
+    const fallbackCodes = fallbackNeedsNegotiated
+      ? await listActiveNegotiatedRateCodes()
+      : [];
+    const fallbackMatch = matchRatePrograms(
+      request.rate_programs,
+      fallbackCodes,
+    );
+    const fallbackRan = await runAdapterPlan(fallbackPlan, {
+      request,
+      contracted_rates: [],
+      wholesalers,
+      negotiated_rate_codes: fallbackMatch.matched,
+    });
+    quotes = [...quotes, ...fallbackRan.quotes];
+    results = [...results, ...fallbackRan.results];
+    ran.needs_paste = ran.needs_paste || fallbackRan.needs_paste;
+    ran.had_stub = ran.had_stub || fallbackRan.had_stub;
+    if (
+      fallbackNeedsNegotiated &&
+      request.include_negotiated !== false &&
+      fallbackMatch.unmatched.length > 0
+    ) {
+      compareProgrammeNote = rateMessages.error.rateProgrammesUnknown(
+        fallbackMatch.unmatched,
+      );
+    }
+  }
+
+  const alreadyShoppedGds = results.some(
+    (result) =>
+      result.source === "gds_public" || result.source === "gds_negotiated",
+  );
+  if (compareGds && contractedHotel && !alreadyShoppedGds) {
+    const gdsSteps: AdapterPlan["steps"] = [];
+    if (isRateSourceEnabled(setting, "gds_public")) {
+      gdsSteps.push({ source: "gds_public", role: "primary" });
+    }
+    if (
+      request.include_negotiated !== false &&
+      isRateSourceEnabled(setting, "gds_negotiated")
+    ) {
+      gdsSteps.push({ source: "gds_negotiated", role: "primary" });
+    }
+    if (gdsSteps.length > 0) {
+      const gdsPlan: AdapterPlan = {
+        layer: resolved.layer,
+        pattern: resolved.pattern,
+        steps: gdsSteps,
+        requires_offline_paste: false,
+        in_peak_window: resolved.peak_windows.length > 0,
+      };
+      const gdsCodes = gdsSteps.some((step) => step.source === "gds_negotiated")
+        ? await listActiveNegotiatedRateCodes()
+        : [];
+      const gdsMatch = matchRatePrograms(request.rate_programs, gdsCodes);
+      const gdsRan = await runAdapterPlan(gdsPlan, {
+        request,
+        contracted_rates: [],
+        wholesalers,
+        negotiated_rate_codes: gdsMatch.matched,
+      });
+      quotes = [...quotes, ...gdsRan.quotes];
+      results = [...results, ...gdsRan.results];
+      if (
+        gdsSteps.some((step) => step.source === "gds_negotiated") &&
+        request.include_negotiated !== false &&
+        gdsMatch.unmatched.length > 0
+      ) {
+        compareProgrammeNote = rateMessages.error.rateProgrammesUnknown(
+          gdsMatch.unmatched,
+        );
+      }
+    }
+  }
+
+  const routingSource = fallbackRouting ?? resolved;
   const routing: RateRoutingMeta = {
-    layer: resolved.layer,
-    pattern: resolved.pattern,
-    destination_type: resolved.destination_type,
-    destination_profile_id: resolved.destination_profile_id,
-    sources_tried: ran.results.map((result) => result.source),
+    layer: routingSource.layer,
+    pattern: routingSource.pattern,
+    destination_type: routingSource.destination_type,
+    destination_profile_id: routingSource.destination_profile_id,
+    sources_tried: results.map((result) => result.source),
   };
 
   const normalizeDefaults = {
@@ -199,7 +361,7 @@ export async function searchRatesForLeg(
     property_id: request.property_id ?? null,
   };
 
-  const normalized = ran.quotes.map((quote) =>
+  const normalized = quotes.map((quote) =>
     normalizeRate(quote, normalizeDefaults),
   );
   const withAvailability = await applyOfflineAvailability(
@@ -207,11 +369,19 @@ export async function searchRatesForLeg(
     request,
     setting,
   );
+  const availabilityNote =
+    withAvailability
+      .map((option) =>
+        typeof option.raw?.availability_message === "string"
+          ? option.raw.availability_message
+          : null,
+      )
+      .find((note): note is string => Boolean(note?.trim())) ?? null;
 
   const ranked = rankAndRecommend(
     withAvailability,
     setting,
-    resolved.pattern,
+    routingSource.pattern,
   );
 
   if (ranked.length > 0) {
@@ -219,15 +389,21 @@ export async function searchRatesForLeg(
       status: "ok",
       options: ranked,
       routing,
-      message: joinTeamNotes(pickOkAdapterMessages(ran.results), programmeNote),
-      adapterResults: ran.results,
+      message: joinTeamNotes(
+        pickOkAdapterMessages(results),
+        compareProgrammeNote,
+        availabilityNote,
+        waldorf ? rateMessages.warn.waldorfNoGds : null,
+      ),
+      adapterResults: results,
     });
   }
 
   if (
-    ran.needs_paste ||
-    plan.requires_offline_paste ||
-    resolved.pattern === "offline_only"
+    !contractedHotel &&
+    (ran.needs_paste ||
+      plan.requires_offline_paste ||
+      resolved.pattern === "offline_only")
   ) {
     return buildSearchRatesResult({
       status: "consultant_required",
@@ -235,9 +411,9 @@ export async function searchRatesForLeg(
       routing,
       message: joinTeamNotes(
         rateMessages.error.offlineQuoteRequired,
-        programmeNote,
+        compareProgrammeNote,
       ),
-      adapterResults: ran.results,
+      adapterResults: results,
     });
   }
 
@@ -247,11 +423,11 @@ export async function searchRatesForLeg(
       options: [],
       routing,
       message: joinTeamNotes(
-        pickAdapterTeamMessage(ran.results) ??
+        pickAdapterTeamMessage(results) ??
           rateMessages.error.liveRatesUnavailable,
-        programmeNote,
+        compareProgrammeNote,
       ),
-      adapterResults: ran.results,
+      adapterResults: results,
     });
   }
 
@@ -260,9 +436,12 @@ export async function searchRatesForLeg(
     options: [],
     routing,
     message: joinTeamNotes(
-      pickAdapterTeamMessage(ran.results) ?? rateMessages.error.noRatesFound,
-      programmeNote,
+      contractedHotel && resolved.contracted_rates.length === 0
+        ? rateMessages.warn.contractedSeasonGap
+        : (pickAdapterTeamMessage(results) ?? rateMessages.error.noRatesFound),
+      compareProgrammeNote,
+      waldorf ? rateMessages.warn.waldorfNoGds : availabilityNote,
     ),
-    adapterResults: ran.results,
+    adapterResults: results,
   });
 }

@@ -136,6 +136,7 @@ export type DeskAgentHandlers = DeskToolHandlers & {
     children?: number;
     full?: boolean;
     clientId?: string;
+    travellerIds?: string[];
     ask?: string;
   }) => Promise<PlaceNotes>;
 };
@@ -164,6 +165,16 @@ export type TripAgentHandlers = DeskAgentHandlers & {
     hotel?: string;
     room?: string;
     lineItemId?: string;
+    rateRef?: string;
+    ratePlanName?: string;
+    destination?: string;
+    checkIn?: string;
+    checkOut?: string;
+    rooms?: number;
+    adults?: number;
+    children?: number;
+    childAges?: number[];
+    currency?: string;
   }) => Promise<unknown>;
   setClient: (
     input: { clientId: string; withHousehold: boolean; lead: LeadChoice },

@@ -83,11 +83,12 @@ export const ratesGetSnapshotTool = defineAgentTool({
 export const ratesPriceCheckTool = defineAgentTool({
   name: "rates_price_check",
   description: [
-    "Recheck today's hotel cost for a room on this trip — use anytime after options quote / PDF, or after the client chose a room.",
+    "Last-look price check for one chosen live GDS rate after rates_search, and later quote recheck.",
     "Live GDS (Public / Special): calls the live price check and compares cost on file vs today.",
-    "Contracted: returns skipped — tell the advisor no live recheck is needed; cost stays as on file.",
+    "Contracted: availability-only check. Cost stays cost_on_file. Do not take meal, cancel, tax, payment, benefits, or stay total from Sabre.",
     "Pasted quote: returns skipped — advise confirming with the supplier if the quote is old.",
-    "Pass hotel + room when the advisor names them. Pass hotel or room alone to recheck every matching quoted room. Omit both to recheck every selected client room, or every quoted room when none is selected yet.",
+    "Pass rate_ref from the shown rates_search row. Pass trip when a trip is open. If rate_ref is missing, pass hotel + room + rate_plan_name. Research: pass rate_ref from that shop. If rate_ref is gone, omit trip and pass destination, hotel, room, rate_plan_name, dates, rooms, and adults.",
+    "Unknown or expired rate_ref: say that rate is not on the current shop. Search rates again, then price-check with the new rate_ref. Do not invent a price.",
     "Do NOT use rates_search for a pure today's-price ask on an already-chosen room — this tool is the source of truth.",
     "Reply in short prose from the note field. If status is changed, tell them to tap Use today's cost (or update cost). If requires_reshop / rate gone: tell them to search rates again for that hotel. Never invent prices. Never mention supplier brand names.",
   ].join(" "),
@@ -112,6 +113,36 @@ export const ratesPriceCheckTool = defineAgentTool({
         .uuid()
         .optional()
         .describe("Exact options-quote room id when known from trip facts."),
+      rate_ref: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("rate_ref from the shown rates_search row or a saved client option. Checks that one row. Does not rematch by hotel or room name."),
+      rate_plan_name: z
+        .string()
+        .trim()
+        .min(1)
+        .max(160)
+        .optional()
+        .describe("Rate plan name from rates_search when checking a named plan."),
+      destination: z
+        .string()
+        .trim()
+        .min(2)
+        .max(80)
+        .optional()
+        .describe("Stay city. Required for a research price check with no trip."),
+      check_in: z.string().trim().optional().describe("YYYY-MM-DD. Required for a research price check."),
+      check_out: z.string().trim().optional().describe("YYYY-MM-DD. Required for a research price check."),
+      rooms: z.number().int().min(1).max(10).optional(),
+      adults: z.number().int().min(1).max(20).optional(),
+      children: z.number().int().min(0).max(20).optional(),
+      child_ages: z.array(z.number().int().min(0).max(17)).optional(),
+      currency: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z]{3}$/)
+        .optional(),
     })
     .strict(),
   risk: "read",
@@ -124,6 +155,16 @@ export const ratesPriceCheckTool = defineAgentTool({
       hotel: input.hotel,
       room: input.room,
       lineItemId: input.line_item_id,
+      rateRef: input.rate_ref,
+      ratePlanName: input.rate_plan_name,
+      destination: input.destination,
+      checkIn: input.check_in,
+      checkOut: input.check_out,
+      rooms: input.rooms,
+      adults: input.adults,
+      children: input.children,
+      childAges: input.child_ages,
+      currency: input.currency ? input.currency.trim().toUpperCase() : undefined,
     }),
 });
 
@@ -131,10 +172,10 @@ export const ratesSearchTool = defineAgentTool({
   name: "rates_search",
   description: [
     "Search rates for one or more hotels in a destination for given dates and party. A saved stay hotel is NOT required — never ask the advisor to save a stay or confirm before searching.",
-    "HARD GATE: only call when check-in, check-out, rooms, and adult count are known from the trip facts or this message. Prefer the stay that matches destination (multi-city: Maldives hotels → Maldives stay dates, not the full trip window); else pass check_in/check_out from that stay or the advisor message; party from travellers. If any of those are missing, do NOT call this tool and do NOT invent dates, party, or rooms — ask once in plain text. Child count may be 0. If children are travelling, ask each child's age once when missing, then pass child_ages. Do not invent ages.",
+    "HARD GATE: only call when check-in, check-out, rooms, and adult count are known from the trip facts or this message. Prefer the stay that matches destination (multi-city: Maldives hotels → Maldives stay dates, not the full trip window); else pass check_in/check_out from that stay or the advisor message; party from travellers. If any of those are missing, do NOT call this tool and do NOT invent dates, party, or rooms — ask once in plain text. Child count may be 0. If children are travelling, ask each child's age once when missing, then pass child_ages. Do not invent ages. Do not shop a family as adults. Stay total is for the requested rooms. If the call returns reversed dates, a stay past the 365-day shop window, a stay of 365 nights or more, or 7 or more rooms, say that real date or limit reason. Do not call it sold out.",
     "ROOMS: required before every rates_search when stay.rooms is unset — ask once and suggest (e.g. family of four: \"1 or 2 for Tokyo? Families often need 2 for live rates\"). If a trip is open, then trip_set_stays with rooms and pass rooms here. If no trip is open, pass rooms on this call only — do not create a trip or call trip_set_stays just to shop. Never invent or default a room count. Prefer stay.rooms from trip facts when set. Rooms are optional at trip create.",
     "MULTI-ROOM SPLITS: when rooms > 1 and the party divides evenly, call this tool — Studio applies a matching split. When it does not (e.g. 3A+1C in 2 rooms), ask who sleeps in each room, then pass room_occupancies (matching or mixed both OK) — Studio prices mixed layouts as separate rooms and combines totals. Never invent a split. Each room ≥1 adult.",
-    "Use when the advisor names hotels for prices, asks for rates / cheapest / compare costs, or says \"need rates\" / \"suggest and get rates\". Pass hotels in one call (max 5); they run in parallel. Never ask \"Search rates?\".",
+    "Use when the advisor names hotels for prices, asks for rates / cheapest / compare costs, or says \"need rates\" / \"suggest and get rates\". Pass hotels in one call (max 5); they run in parallel. Never ask \"Search rates?\". Pass sticky primary client_id when a client is selected and no trip is open. If research is for some of the household, pass those travellers[].client_id values as traveller_ids. Never pass names. rooms, adults, children, and child_ages stay the shop occupancy. When a trip is open, fit follows trip travellers; omit traveller_ids.",
     "Do not use after hotel_find when the advisor only asked to suggest or find hotels — wait until they ask for rates in plain text.",
     "When suggest-and-rates in one message: rates_search the top 1–2 named picks (prefer contracted / open with sabre_hotel_code). Preferred/guide-only with no code: still call rates_search — Studio resolves a live hotel by destination + name when clear; if preferred_no_rates, offer paste + alts.",
     "Named hotel not in PureLuxe, or Preferred without a mapped code: still call rates_search with destination + hotel name — Studio resolves a live hotel code when the match is clear, then shops. If status is several_matches: ask which exact name (never guess). If not_in_pureluxe / unmapped / preferred_no_rates after search: paste or suggest a hotel you can price. Prefer passing hotel_codes from hotel_find open rows when you already have them.",
@@ -142,7 +183,7 @@ export const ratesSearchTool = defineAgentTool({
     "When the advisor also wants the hotel on the trip itinerary, call trip_set_stays in the same turn, then this. Pricing alone does not need trip_set_stays.",
     "Do not use for place questions (place_get_notes) or to list hotels without prices (hotel_find).",
     "Returns one entry per hotel: ok | no_rates | not_in_pureluxe | several_matches | offline | timeout, with note, alternatives, and empty_reason when not ok. Cost is advisor-only. Never echo status codes, supplier brands, mapping, hotel codes, GDS, Rate Layer, or Atlas in the reply.",
-    "When status is no_rates / timeout / not_in_pureluxe / several_matches: speak like a senior travel advisor — relay the hotel note in plain English. Honour empty_reason: preferred_no_rates → live resolve failed / rates not loaded — offer paste quote + shoppable alternatives from the note (never say sold out; never invent prices). several_matches → ask which exact name. no_inventory → if nearby_dates is present, offer those verified windows only (trip stay dates stay unchanged until the advisor asks); if empty, other hotels / paste — never invent nearby availability. restricted → different dates / other hotels / paste; timeout / auth / unavailable → try again shortly or paste (do not pretend sold out); occupancy → 2 rooms / larger room / paste; unmapped / bad_hotel → paste quote or another hotel you can price; negotiated_empty → special rates missing, public may still show. Always name the hotel. Never invent prices or seasons. Never change trip stay dates unless the advisor confirms. Never say Sabre, GDS, mapped, unmapped, hotel code, Preferred badge, or ops.",
+    "When status is no_rates / timeout / not_in_pureluxe / several_matches: speak like a senior travel advisor — relay the hotel note in plain English. Honour empty_reason: preferred_no_rates → live resolve failed / rates not loaded — offer paste quote + shoppable alternatives from the note (never say sold out; never invent prices). contract_season → contracted rates do not cover these dates or this stay length; this is a season or data gap, not sold out. If contract_miss is present, read kind, stay_nights, min_nights when present, live_rates, and nearby_dates. Do not paste contract_miss JSON. kind dates: dates outside the contracted season. kind nights: stay_nights vs min_nights. If nearby_dates is present, offer those contracted windows only (trip stay dates stay unchanged until the advisor asks). live_rates shown: show those live rows. live_rates none: do not invent a live price. live_rates skipped: confirm availability with the hotel. If contract_miss is absent, brief the hotel note. several_matches → ask which exact name. no_inventory → if nearby_dates is present, offer those verified windows only (trip stay dates stay unchanged until the advisor asks); if empty, other hotels / paste — never invent nearby availability. restricted → different dates / other hotels / paste; timeout / auth / unavailable → try again shortly or paste (do not pretend sold out); occupancy → 2 rooms / larger room / paste; unmapped / bad_hotel → paste quote or another hotel you can price; negotiated_empty → special rates missing, public may still show. Always name the hotel. Never invent prices or seasons. Never change trip stay dates unless the advisor confirms. Never say Sabre, GDS, mapped, unmapped, hotel code, Preferred badge, or ops.",
     "Do not use when the advisor only changes markup or sell — that is quote_add_options / quote_set_client_price (no new search, no rate table). Never say you refreshed rates for a markup change.",
     "After this tool (shopping only): Studio shows the room-rate table under the reply — it already has room, offer/promo line, meal, cost, cancel (often \"Free until {date}\"), payment, and hotel notes. If show_compare_card is false (same dates/party and hotels already covered): do not say \"see the table below\" or that you refreshed rates; reply in 1–2 short lines. The table shows cost only — no sell or Set markup in the UI. When the table is shown (show_compare_card true): HARD RULE — chat is only 1–2 short talkable lines (which room/offer to prefer + ask markup % or sell to add now in this short window). End by inviting them to ask for any room or the full cancel / payment detail if they need more than the table. Do NOT restate hotel, dates, party, nights, prices, cost/night, stay cost, meal plans, cancellation, payment, deposit, inclusions, hotel stars/amenities, or \"Search: …\" — the table has them. Never open with process talk (\"I asked…\", \"the search ran…\"). Later cancel-date / payment-card / commission questions: call rates_get_snapshot — if a cancel-by date is in the notes or table, state it; never claim it is missing when \"until\" or cancel_deadline is present. If post-deadline fee was not returned by GDS, say so and advise confirming with the hotel. If returned nights/dates do not match the stay you meant (e.g. full trip vs one city stay): one \"> **Heads-up:** …\" then stop short — do not mark up or treat as the correct stay quote. Else Heads-up only for cancel/market risk or location mismatch. Package rates → package sheet + extra-night; sell after markup is package + extras for the stay. Nightly costs live in the table only. Never paste a markdown table of rooms or prices. Advisors add rooms via chat with quote_add_options — never tell them to tap Add or any rate-row control (founder #19). Prefer rates_get_snapshot for follow-ups that do not need a fresh search.",
     "When comparing hotels on fit (which hotel is better), use the fixed hotel-compare markdown table (Entry room, Pool upgrade, Water / overwater, Meal plans, Transfers & taxes, Free cancel until, Applied markup; optional Location / Family). That compare table is separate from the room-rate UI table. Pass child_ages when the advisor stated ages.",
@@ -191,7 +232,7 @@ export const ratesSearchTool = defineAgentTool({
         .record(z.string().trim().min(1).max(120), z.string().trim().min(1).max(32))
         .optional()
         .describe(
-          "Sabre hotel codes keyed by hotel name from hotel_find sabre_hotel_code, including contracted hotels and live suggestions. Pass every returned code so the shop can use the saved mapping.",
+          "Long Sabre HotelCode values keyed by hotel name from hotel_find sabre_hotel_code, including contracted hotels and live suggestions. Pass every returned code so the shop can use the saved mapping.",
         ),
       currency: z
         .string()
@@ -214,17 +255,30 @@ export const ratesSearchTool = defineAgentTool({
         .describe(
           "Include partner/negotiated programme rates alongside public rates (default true). Set false for public rates only.",
         ),
+      compare_gds: z
+        .boolean()
+        .optional()
+        .describe(
+          "Set true only when the advisor asks to compare live rates on a contracted hotel. Default false. Never set this for Waldorf Astoria Maldives.",
+        ),
       compact: z
         .boolean()
         .optional()
         .describe(
-          "Compact mode (default true): returns the lowest refundable rate per room category (capped at 20 rooms/hotel) to keep responses readable. When a partner rate equals or beats the public rate, the partner row is kept. Set false only when full multi-rate detail is requested.",
+          "Compact mode (default false on MCP): false returns every room and every plan. Set true only when the advisor wants the lowest refundable rate per room category.",
         ),
       refundable_only: z
         .boolean()
         .optional()
         .describe(
           "Filter to refundable rates only (defaults to true in compact mode, false in full mode).",
+        ),
+      traveller_ids: z
+        .array(z.string().uuid())
+        .max(12)
+        .optional()
+        .describe(
+          "Household client ids from client_get travellers[].client_id when research is for some of the family. Never pass names. The lead is included automatically. Omit when the whole household is travelling or a trip is open.",
         ),
       client_id: z
         .string()
@@ -270,7 +324,10 @@ export const ratesSearchTool = defineAgentTool({
     }
     // Verified nearby windows after sold-out — search those dates only (does not change trip stays).
     for (const hotel of compare.hotels) {
-      if (hotel.status === "ok") continue;
+      if (hotel.status === "ok" && !(hotel.nearby_dates && hotel.nearby_dates.length > 0)) {
+        continue;
+      }
+      if (hotel.status !== "ok" && hotel.status !== "no_rates") continue;
       for (const nearby of hotel.nearby_dates?.slice(0, 2) ?? []) {
         buttons.push({
           label: `Rates · ${hotel.hotel} · ${nearby.check_in}`,
@@ -339,9 +396,11 @@ export const ratesSearchTool = defineAgentTool({
           ? input.rate_programs
           : undefined,
       includeNegotiated: input.include_negotiated,
+      compareGds: input.compare_gds,
       compact: input.compact,
       refundableOnly: input.refundable_only,
       clientId: input.client_id,
+      travellerIds: input.traveller_ids,
     });
   },
 });

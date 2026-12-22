@@ -25,7 +25,6 @@ import {
 } from "@pureluxe/db";
 import {
   AppError,
-  RATE_SHOP_DRAFT_MS,
   isRateShopFreshForSend,
   isRateShopOpenForDraft,
   rateMessages,
@@ -33,12 +32,14 @@ import {
 } from "@pureluxe/shared";
 
 import {
-  findStoredRateByHotelRoom,
   hasAgedOutRateShop,
-  listOpenStayRateSearches,
   loadStoredRateOption,
   searchMatchesStayHint,
 } from "../rate-helpers/rate-search-store";
+import {
+  resolveSelectedQuoteRate,
+  type SelectedQuoteShopCache,
+} from "../rates/save-selected-quote-rate";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { setJourneyStatus } from "../trip/set-journey-status";
 
@@ -342,6 +343,38 @@ function callerStay(
   return byId ?? byIndex;
 }
 
+/** Named stay, else the only stay, else one hotel/city match. */
+function stayForQuoteAdd(
+  detail: TripDetail,
+  option: QuoteAddOptionsInput["options"][number],
+): TripDetail["stays"][number] | null {
+  const named = callerStay(detail, {
+    callerLegId: option.legId,
+    stayIndex: option.stayIndex,
+  });
+  if (named) return named;
+  const stays = listedStays(detail);
+  if (stays.length === 1) return stays[0] ?? null;
+  const hotel = option.hotel.trim().toLowerCase();
+  const hits = stays.filter((stay) => {
+    const city = stay.city?.trim().toLowerCase() ?? "";
+    const property = stay.property_name?.trim().toLowerCase() ?? "";
+    return (
+      (city && (hotel.includes(city) || city.includes(hotel))) ||
+      (property && (property.includes(hotel) || hotel.includes(property)))
+    );
+  });
+  if (hits.length === 1) return hits[0] ?? null;
+  if (hits.length > 1 || stays.length > 1) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteStayAmbiguous(option.hotel),
+      code: "trips.quote_stay_ambiguous",
+      status: 409,
+    });
+  }
+  return null;
+}
+
 /**
  * Attach quote rooms to the correct stay on multi-stay trips.
  * Prefer caller stay, then the shop stay, then unique dates / city.
@@ -507,30 +540,57 @@ async function resolveOffer(
   tripId: string,
   detail: TripDetail,
   option: QuoteAddOptionsInput["options"][number],
-  resolveOpts?: { excludeResultIds?: string[] },
+  resolveOpts?: {
+    excludeResultIds?: string[];
+    actor?: { memberId: string };
+    shopCache?: SelectedQuoteShopCache;
+  },
 ): Promise<{
   rateOption: NonNullable<Awaited<ReturnType<typeof loadStoredRateOption>>>["option"];
   resultId: string | null;
   legId: string | null;
   destinationText: string | null;
 } | null> {
-  const namedStay = callerStay(detail, {
-    callerLegId: option.legId,
-    stayIndex: option.stayIndex,
-  });
-  const stayHint = namedStay
-    ? {
-        legId: namedStay.leg_id,
-        checkIn: namedStay.check_in,
-        checkOut: namedStay.check_out,
-      }
-    : undefined;
+  const namedStay = stayForQuoteAdd(detail, option);
 
   if (option.rateRef) {
     const stored = await loadStoredRateOption(option.rateRef);
-    if (!stored || stored.tripId !== tripId) return null;
-    if (stored.searchedAt && !isRateShopOpenForDraft(stored.searchedAt)) {
-      return null;
+    if (!stored || (stored.tripId != null && stored.tripId !== tripId)) {
+      throw new AppError({
+        userMessage: rateMessages.error.unknownRateRef,
+        code: "trips.unknown_rate_ref",
+        status: 409,
+      });
+    }
+    if (!stored.tripId) {
+      throw new AppError({
+        userMessage: rateMessages.error.researchRateRef,
+        code: "trips.research_rate_ref",
+        status: 409,
+      });
+    }
+    const liveGds =
+      stored.option.rate_source_code === "gds_public" ||
+      stored.option.rate_source_code === "gds_negotiated";
+    if (liveGds && stored.option.raw?.price_checked !== true) {
+      throw new AppError({
+        userMessage: rateMessages.error.priceCheckGdsFirst,
+        code: "trips.price_check_required",
+        status: 409,
+      });
+    }
+    if (!stored.shopOpen) {
+      throw new AppError({
+        userMessage:
+          stored.searchedAt && !isRateShopOpenForDraft(stored.searchedAt)
+            ? rateMessages.error.shopExpired
+            : rateMessages.error.unknownRateRef,
+        code:
+          stored.searchedAt && !isRateShopOpenForDraft(stored.searchedAt)
+            ? "trips.shop_expired"
+            : "trips.unknown_rate_ref",
+        status: 409,
+      });
     }
     if (namedStay && !shopBelongsToStay(stored, namedStay)) {
       throw new AppError({
@@ -546,29 +606,29 @@ async function resolveOffer(
       destinationText: stored.destinationText,
     };
   }
-  const matched = await findStoredRateByHotelRoom(
+  // MCP shops are not saved. Hotel+room against a leftover shop can attach the
+  // wrong plan. Live re-shop the named room unless a stored rate_ref was passed.
+  if (!resolveOpts?.actor) return null;
+  const selected = await resolveSelectedQuoteRate({
     tripId,
-    option.hotel,
-    option.room,
-    {
-      excludeResultIds: resolveOpts?.excludeResultIds,
-      maxAgeMs: RATE_SHOP_DRAFT_MS,
-      stay: stayHint,
-    },
-  );
-  if (!matched) return null;
-  if (matched.ambiguousStay) {
-    throw new AppError({
-      userMessage: rateMessages.error.quoteStayAmbiguous(option.hotel),
-      code: "trips.quote_stay_ambiguous",
-      status: 409,
-    });
-  }
+    detail,
+    actor: resolveOpts.actor,
+    hotel: option.hotel,
+    room: option.room,
+    ratePlanName: option.ratePlanName,
+    destination: namedStay?.city,
+    checkIn: namedStay?.check_in,
+    checkOut: namedStay?.check_out,
+    adults: namedStay?.adults,
+    children: namedStay?.children,
+    rooms: namedStay?.rooms,
+    shopCache: resolveOpts.shopCache,
+  });
   return {
-    rateOption: matched.option,
-    resultId: matched.resultId,
-    legId: namedStay?.leg_id ?? matched.legId,
-    destinationText: matched.destinationText,
+    rateOption: selected.option,
+    resultId: selected.resultId,
+    legId: namedStay?.leg_id ?? selected.legId,
+    destinationText: selected.destinationText,
   };
 }
 
@@ -668,6 +728,7 @@ async function resolveQuoteAddBatch(
   detail: TripDetail,
   options: QuoteAddOptionsInput["options"],
   clearRateRefs: boolean,
+  actor: { memberId: string },
 ): Promise<{
   resolvedOptions: ResolvedQuoteOption[];
   missing: string[];
@@ -677,12 +738,13 @@ async function resolveQuoteAddBatch(
   const missing: string[] = [];
   const needMarkup: string[] = [];
   const usedResultIds: string[] = [];
+  const shopCache: SelectedQuoteShopCache = new Map();
   for (const option of options) {
     const resolved = await resolveOffer(
       tripId,
       detail,
       clearRateRefs ? { ...option, rateRef: undefined } : option,
-      { excludeResultIds: usedResultIds },
+      { excludeResultIds: usedResultIds, actor, shopCache },
     );
     if (!resolved) {
       missing.push(`${option.hotel} · ${option.room}`);
@@ -731,6 +793,7 @@ export function addQuoteOptions(
       before,
       input.options,
       false,
+      context.actor,
     );
 
     // Research or foreign rate_ref must not silently remap onto this trip.
@@ -769,6 +832,7 @@ export function addQuoteOptions(
           before,
           input.options,
           true,
+          context.actor,
         );
         resolvedOptions = again.resolvedOptions;
         missing = again.missing;
@@ -1566,37 +1630,30 @@ export function sendQuote(context: TripChangeContext): Promise<TripChange> {
         row.rate_source_code === "gds_negotiated",
     );
     if (needsLiveShopFreshness) {
-      const shops = await listOpenStayRateSearches(context.tripId);
-      const liveLegs = new Set(
-        options
-          .filter(
-            (row) =>
-              row.rate_source_code === "gds_public" ||
-              row.rate_source_code === "gds_negotiated",
-          )
-          .map((row) => row.leg_id)
-          .filter((legId): legId is string => Boolean(legId)),
+      const gdsRows = options.filter(
+        (row) =>
+          row.rate_source_code === "gds_public" ||
+          row.rate_source_code === "gds_negotiated",
       );
-      const matchedShops =
-        liveLegs.size > 0
-          ? shops.filter(
-              (shop) => shop.event.leg_id && liveLegs.has(shop.event.leg_id),
-            )
-          : shops;
-      const stayShops = matchedShops.length > 0 ? matchedShops : shops;
-      const sendFresh =
-        stayShops.length > 0 &&
-        stayShops.every(
-          (shop) =>
-            shop.event.created_at != null &&
-            isRateShopFreshForSend(shop.event.created_at),
-        );
-      if (!sendFresh && (shops.length > 0 || (await hasAgedOutRateShop(context.tripId)))) {
-        throw new AppError({
-          userMessage: rateMessages.error.shopTooOldToSend,
-          code: "trips.rates_stale",
-          status: 409,
-        });
+      for (const row of gdsRows) {
+        const resultId = row.rate_search_result_id?.trim() || "";
+        const stored = resultId ? await loadStoredRateOption(resultId) : null;
+        const checkedAt =
+          typeof stored?.option.raw?.price_checked_at === "string"
+            ? stored.option.raw.price_checked_at
+            : stored?.searchedAt ?? null;
+        if (
+          !stored ||
+          stored.tripId !== context.tripId ||
+          !checkedAt ||
+          !isRateShopFreshForSend(checkedAt)
+        ) {
+          throw new AppError({
+            userMessage: rateMessages.error.shopTooOldToSend,
+            code: "trips.rates_stale",
+            status: 409,
+          });
+        }
       }
     }
     await generateOptionsQuotePdf(context.tripId, { force: false }, context.actor);

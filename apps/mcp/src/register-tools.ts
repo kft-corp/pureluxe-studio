@@ -169,6 +169,13 @@ const RELOAD_TRIP_AFTER_READ = new Set([
   "quote_preview",
 ]);
 
+const HOST_ONLY_RATE_TOOLS = new Set([
+  "rates_search",
+  "rates_get_snapshot",
+  "rates_shop_status",
+  "rates_explain_ref",
+]);
+
 function canReuseTripFacts(toolName: string, mode: string): boolean {
   return mode === "read" && !RELOAD_TRIP_AFTER_READ.has(toolName);
 }
@@ -200,6 +207,18 @@ async function withSavedTrip(
       ? loaded
       : await loadTripFacts(tripId, memberId);
   return attachTripPayload(result, tripId, saved);
+}
+
+/** Stage 5 rates reads stay confirmed JSON. Trip attach is a read, not a PDF rebuild. */
+function hostOnlyRateResult(toolName: string, result: unknown): unknown {
+  if (!HOST_ONLY_RATE_TOOLS.has(toolName) || result === null || typeof result !== "object") {
+    return result;
+  }
+  const row = { ...asRecord(result) };
+  delete row.url;
+  delete row.expires_in;
+  delete row.quote_review;
+  return row;
 }
 
 function teamMcpTripGetResult(
@@ -324,12 +343,99 @@ async function runAgentTool(
   }
   return {
     result: redactSensitive(
-      await withSavedTrip(
-        result,
-        savedTripId,
-        context.actor.actorId,
-        loaded,
-        reuseTrip,
+      hostOnlyRateResult(
+        toolName,
+        await withSavedTrip(
+          result,
+          savedTripId,
+          context.actor.actorId,
+          loaded,
+          reuseTrip,
+        ),
+      ),
+    ),
+    tripId: savedTripId,
+  };
+}
+
+async function runMcpOnlyRead(
+  toolName: string,
+  spec: McpToolSpec,
+  context: McpCallContext,
+  raw: unknown,
+): Promise<{ result: unknown; tripId: string | null }> {
+  const parsed = spec.inputSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new AppError({
+      userMessage: issue
+        ? `${issue.path.join(".") || "input"}: ${issue.message}`
+        : mcpMessages.error.invalidRequest,
+      code: "mcp.invalid_request",
+      status: 400,
+    });
+  }
+
+  const input = asRecord(parsed.data);
+  const tripMode = teamMcpTripIdMode(toolName);
+  const tripId = typeof input.trip_id === "string" ? input.trip_id : null;
+  if (tripMode === "required" && !tripId) {
+    throw new AppError({
+      userMessage: mcpMessages.error.tripIdRequired,
+      code: "mcp.trip_id_required",
+      status: 400,
+    });
+  }
+  if (!context.actor.actorId) {
+    throw new AppError({
+      userMessage: mcpMessages.error.unknownTool,
+      code: "mcp.tool_unregistered",
+      status: 403,
+    });
+  }
+
+  const loaded =
+    tripId != null ? await loadTripFacts(tripId, context.actor.actorId) : null;
+  const handlers = createTeamMcpHandlers({
+    memberId: context.actor.actorId,
+    tripId,
+    idempotencyKey: idempotencyKey(
+      context.actor.actorId,
+      toolName,
+      context.requestId,
+      input,
+      true,
+    ),
+    preloadedDetail: loaded?.trip ?? null,
+  });
+
+  let result: unknown;
+  if (toolName === "rates_shop_status") {
+    result = await handlers.getShopStatus();
+  } else if (toolName === "rates_explain_ref") {
+    const rateRef = typeof input.rate_ref === "string" ? input.rate_ref : "";
+    result = await handlers.explainRateRef({ rateRef });
+  } else {
+    throw new AppError({
+      userMessage: mcpMessages.error.unknownTool,
+      code: "mcp.tool_unregistered",
+      status: 403,
+    });
+  }
+
+  const savedTripId = tripIdOf(input, result);
+  const reuseTrip = canReuseTripFacts(toolName, spec.mode);
+  return {
+    result: redactSensitive(
+      hostOnlyRateResult(
+        toolName,
+        await withSavedTrip(
+          result,
+          savedTripId,
+          context.actor.actorId,
+          loaded,
+          reuseTrip,
+        ),
       ),
     ),
     tripId: savedTripId,
@@ -409,6 +515,13 @@ async function runTeamMcpTool(
         });
       }
       result = await readTeamConnectorMetrics(parsed.data);
+    } else if (
+      toolName === "rates_shop_status" ||
+      toolName === "rates_explain_ref"
+    ) {
+      const ran = await runMcpOnlyRead(toolName, decision.spec, context, raw);
+      result = ran.result;
+      tripId = ran.tripId;
     } else {
       const ran = await runAgentTool(toolName, decision.spec, context, raw);
       result = ran.result;

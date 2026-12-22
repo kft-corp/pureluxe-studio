@@ -1,4 +1,4 @@
-import { RATE_SHOP_MATCH_WITHIN_HOURS } from "@pureluxe/shared";
+import { RATE_SHOP_DRAFT_MS, RATE_SHOP_MATCH_WITHIN_HOURS } from "@pureluxe/shared";
 
 import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
@@ -278,6 +278,49 @@ export async function findRecentRateSearchesForTrip(
   return out;
 }
 
+/** Patch one stored room offer after a host price check. */
+export async function updateRateSearchResult(
+  resultId: string,
+  patch: {
+    board?: string | null;
+    team_cost?: number;
+    currency?: string;
+    cancellation?: string | null;
+    payment?: string | null;
+    inclusions?: string[];
+    raw?: Record<string, unknown>;
+  },
+): Promise<RateSearchResult> {
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_results")
+      .update(patch)
+      .eq("id", resultId)
+      .select(RESULT_COLUMNS)
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as unknown as RateSearchResult;
+}
+
+/** Add one host-selected room offer to an open shop. */
+export async function insertRateSearchResult(
+  eventId: string,
+  row: InsertRateSearchResultInput,
+): Promise<RateSearchResult> {
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_results")
+      .insert({ ...row, search_event_id: eventId })
+      .select(RESULT_COLUMNS)
+      .single(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as unknown as RateSearchResult;
+}
+
 /** One stored room offer by id. */
 export async function findRateSearchResultById(
   resultId: string,
@@ -311,6 +354,44 @@ export async function findRateSearchByEventId(
   );
   if (resultsError) throw dbQueryError(resultsError);
   return { event: saved, results: (results as unknown as RateSearchResult[]) ?? [] };
+}
+
+/** Keep a selected-option bucket open from the latest quote-add last look. */
+export async function refreshRateSearchEventWindow(eventId: string): Promise<void> {
+  const id = eventId.trim();
+  if (!id) return;
+  const supabase = getServiceClient();
+  const now = Date.now();
+  const { error } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_events")
+      .update({
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + RATE_SHOP_DRAFT_MS).toISOString(),
+      })
+      .eq("id", id),
+  );
+  if (error) throw dbQueryError(error);
+}
+
+/** Close named open shops. Used when a later shop replaces the same stay. */
+export async function expireRateSearchesByIds(eventIds: string[]): Promise<void> {
+  const ids = [...new Set(eventIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) return;
+  const supabase = getServiceClient();
+  const now = new Date().toISOString();
+
+  const { error } = await runSupabaseQuery(() =>
+    supabase
+      .from("rate_search_events")
+      .update({ expires_at: now })
+      .in("id", ids)
+      .gt("expires_at", now),
+  );
+
+  if (error) {
+    throw dbQueryError(error);
+  }
 }
 
 /** Close every open search on a trip. Call after the trip, a stay, or a rate changes. */

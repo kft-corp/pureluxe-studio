@@ -1,4 +1,4 @@
-import { rateMessages, roomCountAskForParty } from "@pureluxe/shared";
+import { rateMessages, rateSearchLimitFailure, roomCountAskForParty } from "@pureluxe/shared";
 
 import type { TripFacts } from "../../types";
 
@@ -146,6 +146,13 @@ export function resolveRateSearchInput(
 ): RateSearchResolved | { error: string; missing: string[]; code: string } {
   const inputIn = input.check_in?.trim() ?? "";
   const inputOut = input.check_out?.trim() ?? "";
+  if (isIsoDate(inputIn) && isIsoDate(inputOut) && inputOut <= inputIn) {
+    return {
+      error: rateMessages.error.datesReversed,
+      missing: ["valid check-in and check-out dates"],
+      code: "rates.dates_reversed",
+    };
+  }
   const inputDatesOk =
     isIsoDate(inputIn) && isIsoDate(inputOut) && inputOut > inputIn
       ? { checkIn: inputIn, checkOut: inputOut }
@@ -212,7 +219,11 @@ export function resolveRateSearchInput(
   if (!isIsoDate(checkIn) || !isIsoDate(checkOut)) {
     missing.push("check-in and check-out dates");
   } else if (checkOut <= checkIn) {
-    missing.push("check-out after check-in");
+    return {
+      error: rateMessages.error.datesReversed,
+      missing: ["valid check-in and check-out dates"],
+      code: "rates.dates_reversed",
+    };
   }
   if (adultsN == null) {
     missing.push("adult traveller count");
@@ -248,11 +259,7 @@ export function resolveRateSearchInput(
     const roomHint = missing.includes("room count")
       ? ` For rooms: ${roomAsk} ${roomFollowUp}`
       : "";
-    const datesOnly =
-      missing.every(
-        (item) =>
-          item === "check-in and check-out dates" || item === "check-out after check-in",
-      );
+    const datesOnly = missing.every((item) => item === "check-in and check-out dates");
     return {
       error:
         `Cannot search rates yet — need ${missing.join(", ")}. ` +
@@ -271,6 +278,21 @@ export function resolveRateSearchInput(
 
   const resolvedRooms = rooms as number;
   const resolvedAdults = adultsN as number;
+  const limit = rateSearchLimitFailure({
+    checkIn,
+    checkOut,
+    rooms: resolvedRooms,
+  });
+  if (limit) {
+    return {
+      error: limit.message,
+      missing:
+        limit.code === "rates.rooms_over_limit"
+          ? ["room count within the shop limit"]
+          : ["shoppable stay dates"],
+      code: limit.code,
+    };
+  }
   const roomOccupancies = input.room_occupancies;
 
   if (resolvedRooms > 1 && resolvedAdults < resolvedRooms) {

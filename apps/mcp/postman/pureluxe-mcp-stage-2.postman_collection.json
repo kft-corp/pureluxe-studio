@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b7e4c2a1-9d30-4f18-8c55-2a6e91d04b73",
     "name": "PureLuxe MCP — Stage 2",
-    "description": "Stage 2 — Research without creating a trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`\n5a. After `hotel_find` or named `hotel_get`, copy `property_id` into `hotelPropertyId`\n6. After `history_search_trips`, copy a `trip_id` into `tripId` if you want to inspect a trip\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. `client_search` → `client_get`\n4. `history_search_trips` (note trip ids)\n5. Research tools with `client_id` and **no** `trip_id`\n6. `history_search_trips` again — same trip ids. Studio trip list must stay unchanged.\n7. Optional inspect: `trip_get` with `tripId` from history. Do **not** call `trip_open` just to read.\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 2 tools:**\n- `hotel_find` — optional `client_id`, optional `ask` for stay needs, optional `check_in` / `check_out`. Optional budget: `max_nightly` or `max_stay` plus `budget_currency`. Contracted hotels return a stored contract `starting_price_note`. Non-contracted hotels may return a live lowest nightly in the hotel local currency, same as `rates_search`. `starting_price_note` is only the from-price, for example `From 1100.20 JPY per night.` Show that from-price when the tool returns it. Do not expect check-in or check-out in that note. This is a from-price, not a room quote.\n- `hotel_get` — optional `client_id` + stay dates. Pass `property_id` from `hotel_find` to load the exact hotel. `entity_id` is the Atlas fallback.\n- `place_get_notes` — pass `destination` and `topic`. Do not pass `query`. Optional `client_id` + stay dates. `when_and_where` returns structured `when` and `where`. `hotels` stays empty. Dates fill `when.stay_season`. A client ranks neighbourhoods and uses that client's nationality on visa.\n- `rates_search` — dates, rooms, adults, optional `child_ages`, optional `client_id`. No trip needed.\n\n**Inspect helper (not a Stage 2 write):** `history_search_trips` is a brief list. `trip_get` loads the full saved trip. `trip_open` is only when you want to work on it.\n\n**Must pass:** C9, R13, retest 16 / 17, Studio trip list unchanged.\n\nDo **not** call `trip_create` on this path. Quote attach waits for Stage 3.",
+    "description": "Stage 2 — Research without creating a trip.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery`, then copy a match `id` into `clientId`\n5. Set `destination`, `hotelName`, `checkIn`, `checkOut`\n5a. After `hotel_find` or named `hotel_get`, copy `property_id` into `hotelPropertyId`\n5b. After `client_get`, copy one household traveller `client_id` into `companionClientId`\n6. After `history_search_trips`, copy a `trip_id` into `tripId` if you want to inspect a trip\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nSuccess JSON is in `result.structuredContent`. Recoverable misses return `result.isError` and the miss JSON in `result.content[0].text` (`ok: false`, `status`, `error`, `next_step`).\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. `client_search` → `client_get`\n4. `history_search_trips` (note trip ids)\n5. Research tools with `client_id` and **no** `trip_id`\n5a. Travelling-party folder: named `traveller_ids`, then a smaller unnamed party\n6. `history_search_trips` again — same trip ids. Studio trip list must stay unchanged.\n7. Optional inspect: `trip_get` with `tripId` from history. Do **not** call `trip_open` just to read.\n\nThe server blocks later tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 2 tools:**\n- `hotel_find` — optional `client_id`, optional `traveller_ids` when research is a household subset, optional `ask` for stay needs, optional `check_in` / `check_out`. Optional budget: `max_nightly` or `max_stay` plus `budget_currency`. Contracted hotels return a stored contract `starting_price_note`. Non-contracted hotels may return a live lowest nightly in the hotel local currency, same as `rates_search`. `starting_price_note` is only the from-price, for example `From 1100.20 JPY per night.` Show that from-price when the tool returns it. Do not expect check-in or check-out in that note. This is a from-price, not a room quote.\n- `hotel_get` — optional `client_id` + stay dates, optional `traveller_ids`. Pass `property_id` from `hotel_find` to load the exact hotel. `entity_id` is the Atlas fallback.\n- `place_get_notes` — pass `destination` and `topic`. Do not pass `query`. Optional `client_id` + stay dates, optional `traveller_ids`. `when_and_where` returns structured `when` and `where`. `hotels` stays empty. Dates fill `when.stay_season`. A client ranks neighbourhoods and uses that client's nationality on visa.\n- `rates_search` — dates, rooms, adults, optional `child_ages`, optional `client_id`, optional `traveller_ids`. No trip needed. If the stated party is smaller than the household and `traveller_ids` are omitted, `client_note` asks who is travelling and fit uses the lead until those names are confirmed.\n\n**Inspect helper (not a Stage 2 write):** `history_search_trips` is a brief list. `trip_get` loads the full saved trip. `trip_open` is only when you want to work on it.\n\n**Must pass:** C9, R13, retest 16 / 17, Studio trip list unchanged.\n\nDo **not** call `trip_create` on this path. Quote attach waits for Stage 3.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -31,6 +31,8 @@
     { "key": "checkIn", "value": "2027-03-10" },
     { "key": "checkOut", "value": "2027-03-14" },
     { "key": "unknownClientId", "value": "00000000-0000-4000-8000-000000000000" },
+    { "key": "companionClientId", "value": "" },
+    { "key": "unknownTravellerId", "value": "00000000-0000-4000-8000-000000000003" },
     { "key": "tripId", "value": "" }
   ],
   "item": [
@@ -70,7 +72,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_my_access\",\n    \"arguments\": {}\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.63`.\nMust run after `ping` before Stage 2 tools."
+            "description": "Tool: `list_my_access`\n\nCheck `skill_version` is `ADVISOR_SKILL_V1.87`.\nMust run after `ping` before Stage 2 tools."
           },
           "response": []
         }
@@ -94,7 +96,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_search\",\n    \"arguments\": {\n      \"query\": \"{{clientQuery}}\",\n      \"limit\": 8\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Copy a match `id` into `clientId`. No `trip_id`."
+            "description": "Copy a match `id` into `clientId`. No `trip_id`. After `client_get`, copy one household traveller `client_id` into `companionClientId`."
           },
           "response": []
         },
@@ -112,7 +114,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"client_get\",\n    \"arguments\": {\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Full planning pack for research. Note household adults/children and any child `age_on_arrival`.\nNo passport numbers."
+            "description": "Full planning pack for research. Note household adults/children and any child `age_on_arrival`.\nCopy one `travellers[].client_id` into `companionClientId`.\n`on_trip` is omitted until a trip is open.\nNo passport numbers."
           },
           "response": []
         },
@@ -138,7 +140,7 @@
     },
     {
       "name": "2 — Research with client_id (no trip)",
-      "description": "Retest 16 / 17 and C9. Pass client_id. Omit trip_id. Do not call trip_create.",
+      "description": "Retest 16 / 17 and C9. Pass client_id. Omit trip_id. Do not call trip_create. With no stated party, fit uses the household. A smaller stated party needs traveller_ids.",
       "item": [
         {
           "name": "hotel_find (research)",
@@ -154,7 +156,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 6,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 5\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Retest 16. Expect `client_selected: true`, `client_id`, `client_name`, `client_tier`, `party`, and `client_fit` on hotels.\nCreates no trip. No `trip_id` in the result.\nEach Rate Layer hotel should include `property_id`. Copy one `property_id` into `hotelPropertyId` for the id lookup. Live suggestions with no stored hotel may have `property_id: null`.\n`client_fit` is an object: `status`, `fits`, `watch`, `unconfirmed`. Each item has `kind` and `label`. No sentence such as `Cannot confirm: Vegetarian`.\nWhen the client pack or party has stay needs, each hotel has `stay_match`: `percent`, `scored_needs`, `known_needs`, `hard_fail`, `parts`. Each part has `need`, `kind`, `match`, `evidence`. `match` null means stored notes do not evidence that need.\n`why` is hotel-specific: why this hotel was shortlisted, for example `Shortlisted mainly for Vegetarian fit. family stay fit is also strong.` `choose_if` is hotel-specific: who should pick this hotel, for example `Choose if Vegetarian is the priority for this stay.` Do not expect the same `why` or `choose_if` on every hotel when stay_match strengths differ. The same hotel is not listed twice. `style_tags` has no `tier_1`. `partner` has no internal suffix such as quoted to clients or placeholder only.\nReturned `hotels` should be shoppable when any shoppable hotel exists. `also_matched` names matchable hotels that stayed unpriced. If every hotel is shoppable, `note` says they can be priced now. `client_note` is the client curation line only.\nA hotel with no stored code may still return `shoppable: true` and `sabre_hotel_code` when hotel_find found one clear live match. `contracted` stays false unless a Rate Layer contract is on file.\nExpect `starting_price_note` as `From {amount} {currency} per night.` with no check-in or check-out in that note. Contracted hotels use `starting_price_source: contracted`. Non-contracted hotels with a Sabre code may return a live `starting_price` and `starting_price_source: sabre`. No rooms or `rate_ref`."
+            "description": "Retest 16. Expect `client_selected: true`, `client_id`, `client_name`, `client_tier`, `party`, and `client_fit` on hotels.\nNo adults are passed, so fit uses the household. `client_note` should mention the household.\nCreates no trip. No `trip_id` in the result.\nEach Rate Layer hotel should include `property_id`. Copy one `property_id` into `hotelPropertyId` for the id lookup. Live suggestions with no stored hotel may have `property_id: null`.\n`client_fit` is an object: `status`, `fits`, `watch`, `unconfirmed`. Each item has `kind` and `label`. No sentence such as `Cannot confirm: Vegetarian`.\nWhen the client pack or party has stay needs, each hotel has `stay_match`: `percent`, `scored_needs`, `known_needs`, `hard_fail`, `parts`. Each part has `need`, `kind`, `match`, `evidence`. `match` null means stored notes do not evidence that need.\n`why` is hotel-specific: why this hotel was shortlisted, for example `Shortlisted mainly for Vegetarian fit. family stay fit is also strong.` `choose_if` is hotel-specific: who should pick this hotel, for example `Choose if Vegetarian is the priority for this stay.` Do not expect the same `why` or `choose_if` on every hotel when stay_match strengths differ. The same hotel is not listed twice. `style_tags` has no `tier_1`. `partner` has no internal suffix such as quoted to clients or placeholder only.\nReturned `hotels` should be shoppable when any shoppable hotel exists. `also_matched` names matchable hotels that stayed unpriced. If every hotel is shoppable, `note` says they can be priced now. `client_note` is the client curation line only.\nA hotel with no stored code may still return `shoppable: true` and `sabre_hotel_code` when hotel_find found one clear live match. `contracted` stays false unless a Rate Layer contract is on file.\nExpect `starting_price_note` as `From {amount} {currency} per night.` with no check-in or check-out in that note. Contracted hotels use `starting_price_source: contracted`. Non-contracted hotels with a Sabre code may return a live `starting_price` and `starting_price_source: sabre`. No rooms or `rate_ref`."
           },
           "response": []
         },
@@ -172,7 +174,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 7,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"name\": \"{{hotelName}}\",\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Expect one clear hotel when the name is exact. `did_you_mean` only when the name is unclear. Hotel detail may include address, amenities, stay rules, and stored `starting_price_note`. Expect `property_id` and `entity_id` when linked. Copy `property_id` into `hotelPropertyId`. No rooms. If `contracted` is true, do not expect live Sabre policies. `facts` has no smoke or auto-discover notes. `note` says when stay rules are not on file. Short fit slice + structured `client_fit` (`status`, `fits`, `watch`, `unconfirmed`) on hotels. Creates no trip."
+            "description": "Expect one clear hotel when the name is exact. `did_you_mean` only when the name is unclear. Hotel detail may include address, amenities, stay rules, and stored `starting_price_note`. Expect `property_id` and `entity_id` when linked. Copy `property_id` into `hotelPropertyId`. No rooms. If `contracted` is true, do not expect live Sabre policies. `facts` has no smoke or auto-discover notes. `note` says when stay rules are not on file. Short fit slice + structured `client_fit` (`status`, `fits`, `watch`, `unconfirmed`) on hotels.\nNo party is stated, so fit uses the household. `client_note` should mention the household. Creates no trip."
           },
           "response": []
         },
@@ -244,7 +246,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 8,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"place_get_notes\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"topic\": \"when_and_where\",\n      \"client_id\": \"{{clientId}}\",\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Expect `client_selected: true`, `shortlist_basis: client`, `stay.dates_passed: true`, `when.summary` and `when.stay_season` for this stay window, named `where.neighbourhoods` with area-specific `why` and `choose_if`, city climate without other-city names, city `getting_there` with this destination airport, empty `hotels`, and empty `experiences`. Empty area `client_fit` is omitted. Diet sits on `where.client_fit` once. No contract labels, scores, brand labels, or demo copy. Creates no trip."
+            "description": "Expect `client_selected: true`, `shortlist_basis: client`, `stay.dates_passed: true`, `when.summary` and `when.stay_season` for this stay window, named `where.neighbourhoods` with area-specific `why` and `choose_if`, city climate without other-city names, city `getting_there` with this destination airport, empty `hotels`, and empty `experiences`. Empty area `client_fit` is omitted. Diet sits on `where.client_fit` once. No contract labels, scores, brand labels, or demo copy.\nNo party is stated, so ranking and fit use the household. Creates no trip."
           },
           "response": []
         },
@@ -262,7 +264,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 9,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "R13 + retest 17. No `trip_id`. Expect room `client_fit` as `{ status, fits, watch, unconfirmed }` and `recommended_for_client`.\nResearch shop is not saved for quoting: shown `rate_ref` must be null.\nNo `trip_id` on the result."
+            "description": "R13 + retest 17. No `trip_id`. Expect room `client_fit` as `{ status, fits, watch, unconfirmed }` and `recommended_for_client`.\nThis call states 2 adults. If the household party is also 2, fit uses the household. If the household is larger, `client_note` asks who is travelling and fit uses the lead until `traveller_ids` are passed.\nKeep `client_selected`, `client_id`, `client_name`, `client_tier`, and `party`. Keep `client_note` when present.\nEmpty `notes` and a missing `preference` are omitted.\nResearch shop is not saved for quoting: shown `rate_ref` must be null.\nNo `trip_id` on the result."
           },
           "response": []
         },
@@ -281,6 +283,120 @@
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
             "description": "C9. Same trip ids and count as the before-research call.\nAlso check Studio trip list: no new blank trip.\nTo read one of those trips, copy `trip_id` into `tripId` and call `trip_get`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2b — Travelling party fit",
+      "description": "Research fit follows who is travelling. Copy a household traveller id into companionClientId first. These calls create no trip.",
+      "item": [
+        {
+          "name": "hotel_find (named travellers)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 25,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"traveller_ids\": [\"{{companionClientId}}\"],\n      \"adults\": 2,\n      \"children\": 0,\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Skip if `companionClientId` is empty. Pass that companion id. The lead is added automatically. Expect `client_note` to name the travelling people. Fit should use those named profiles, including companion prefs, diet, and mobility. Stay-at-home household notes should not appear. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_get (named travellers)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 26,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_get\",\n    \"arguments\": {\n      \"name\": \"{{hotelName}}\",\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"traveller_ids\": [\"{{companionClientId}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Skip if `companionClientId` is empty. Pass that companion id. The lead is added automatically. Expect stay-rule `client_fit` for the named travelling people. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "place_get_notes (named travellers)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 27,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"place_get_notes\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"topic\": \"when_and_where\",\n      \"client_id\": \"{{clientId}}\",\n      \"traveller_ids\": [\"{{companionClientId}}\"],\n      \"adults\": 2,\n      \"children\": 0,\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Skip if `companionClientId` is empty. Pass that companion id. The lead is added automatically. Expect ranking and `client_fit` for the named travelling people. `party` should follow the stated 2 adults. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (named travellers)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 28,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\",\n      \"traveller_ids\": [\"{{companionClientId}}\"]\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Skip if `companionClientId` is empty. Pass that companion id. The lead is added automatically. Shop 2 adults. Room `client_fit` should use the lead and that companion. `client_note` should name those travellers. Shown `rate_ref` must be null. Creates no trip."
+          },
+          "response": []
+        },
+        {
+          "name": "rates_search (smaller party, names unconfirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 29,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 1,\n      \"children\": 0,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Use a household larger than 1. Shop 1 adult and omit `traveller_ids`. Expect `client_note` to say the travelling names are unconfirmed. Fit uses the lead until names are confirmed. Stay-at-home household notes should not appear. Shown `rate_ref` must be null."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_find (smaller party, names unconfirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 31,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"adults\": 2,\n      \"children\": 0,\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Use a household larger than 2. Pass 2 adults and omit `traveller_ids`. Expect `client_note` to say the travelling names are unconfirmed. Fit uses the lead until names are confirmed. Stay-at-home household notes should not appear. Creates no trip."
           },
           "response": []
         }
@@ -412,7 +528,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 13,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "R13. Quick price check with no trip and no client. Creates no trip. Research `rate_ref` must be null."
+            "description": "R13. Quick price check with no trip and no client. Creates no trip. Research `rate_ref` must be null.\nEmpty `notes` and a missing `preference` are omitted. Keep `client_note` when present."
           },
           "response": []
         }
@@ -454,7 +570,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 15,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 1,\n      \"adults\": 2,\n      \"children\": 2,\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Family shop with no `child_ages`.\nIf the pack has every child age, expect a shop and `child_ages_source: client_file`.\nIf pack ages are incomplete, expect `ok: false` and ask for each child's age. Ages must not be invented."
+            "description": "Family shop with no `child_ages`.\nIf the pack has every child age, expect a shop and `child_ages_source: client_file`.\nIf pack ages are incomplete, expect `ok: false` and ask for each child's age. Ages must not be invented.\nIf 2 adults + 2 children is smaller than the household and `traveller_ids` are omitted, `client_note` asks who is travelling."
           },
           "response": []
         },
@@ -472,7 +588,7 @@
               "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 16,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"rates_search\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"hotels\": [\"{{hotelName}}\"],\n      \"check_in\": \"{{checkIn}}\",\n      \"check_out\": \"{{checkOut}}\",\n      \"rooms\": 2,\n      \"adults\": 2,\n      \"children\": 2,\n      \"child_ages\": [8, 5],\n      \"client_id\": \"{{clientId}}\"\n    }\n  }\n}"
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
-            "description": "Stated ages win. Expect a shop, room fit for the family party, `rate_ref` null, no trip created.\nEdit ages to match the client if needed. If 2 rooms + children does not divide evenly, add `room_occupancies`."
+            "description": "Stated ages win. Expect a shop, room fit for the travelling family party, `rate_ref` null, no trip created.\nEdit ages to match the client if needed. If 2 rooms + children does not divide evenly, add `room_occupancies`.\nIf this party is smaller than the household, pass `traveller_ids` or expect `client_note` to ask who is travelling."
           },
           "response": []
         },
@@ -498,7 +614,7 @@
     },
     {
       "name": "5 — Negatives",
-      "description": "Bad client id and invalid dates. Must not fall back to a general ranked list as if the client were selected.",
+      "description": "Bad client id, unknown traveller id, and invalid dates. Must not fall back to a general ranked list as if the client were selected.",
       "item": [
         {
           "name": "hotel_find (unknown client_id)",
@@ -515,6 +631,24 @@
             },
             "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
             "description": "Unknown / inactive client. Expect `ok: false` and `status: not_found`. Re-run `client_search`. Do not reuse this id. Do not fall back to a general hotel list."
+          },
+          "response": []
+        },
+        {
+          "name": "hotel_find (unknown traveller_ids)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json, text/event-stream" },
+              { "key": "MCP-Protocol-Version", "value": "{{mcpProtocolVersion}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 30,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"hotel_find\",\n    \"arguments\": {\n      \"destination\": \"{{destination}}\",\n      \"client_id\": \"{{clientId}}\",\n      \"traveller_ids\": [\"{{unknownTravellerId}}\"],\n      \"limit\": 5\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/mcp", "host": ["{{baseUrl}}"], "path": ["mcp"] },
+            "description": "Unknown traveller id. Expect `ok: false` and a message to pass `traveller_ids` from that client's household. Do not fall back to household fit as if the id were valid."
           },
           "response": []
         },

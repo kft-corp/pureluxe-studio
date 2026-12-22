@@ -65,6 +65,8 @@ export type PlanningTraveller = {
   internal_notes: string | null;
   birthday_during_stay: boolean;
   birthday_on: string | null;
+  /** Present on client_get when a trip is open. True when this person is on that trip. */
+  on_trip?: boolean;
 };
 
 /** Labelled date from the client profile (anniversary, etc.). */

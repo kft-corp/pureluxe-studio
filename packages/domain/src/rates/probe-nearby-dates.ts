@@ -4,6 +4,7 @@ import { searchRatesForLeg } from "@pureluxe/rates";
 export type NearbyDateOption = {
   check_in: string;
   check_out: string;
+  nights?: number | null;
   from_cost: number | null;
   currency: string | null;
 };
@@ -176,6 +177,7 @@ export async function probeNearbyDateAvailability(input: {
           return {
             check_in: window.check_in,
             check_out: window.check_out,
+            nights: stayNights(window.check_in, window.check_out),
             from_cost: from,
             currency,
           } satisfies NearbyDateOption;

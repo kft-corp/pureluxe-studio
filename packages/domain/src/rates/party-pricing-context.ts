@@ -17,7 +17,7 @@ export type PartyPricingContext = {
 
 /**
  * Child ages (on check-in) and lead nationality for Stage 3b pricing.
- * Missing ages are omitted so the rates layer can assume a default age.
+ * Missing ages stay omitted. The shop must ask for them; it must not invent an age.
  * Pass childAges to prefer stated ages over stored DOBs.
  */
 export async function loadPartyPricingContext(input: {

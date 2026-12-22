@@ -1,9 +1,10 @@
 import type { RawRateInput } from "../../../results";
 import type { RateSourceCode } from "../../../types";
-import { asArray, asNumber, asRecord, asString } from "../helpers";
+import { asArray, asNumber, asRecord, asString, shoppingSabreHotelCode } from "../helpers";
 import {
   extractHotelAdvisorFacts,
   extractPricedRateRows,
+  hotelLeadAmountFromRateInfo,
   mapRateInfosToQuotes,
 } from "./rate-fields";
 
@@ -38,6 +39,7 @@ export type MapHotelRatesToQuotesInput = {
   checkIn: string;
   checkOut: string;
   currency?: string;
+  rooms?: number;
 };
 
 /**
@@ -60,9 +62,10 @@ export function mapHotelRatesToQuotes(
     if (!hotel) continue;
 
     const hotelInfo = asRecord(hotel.HotelInfo) ?? {};
-    const hotelCode = asString(hotelInfo.HotelCode);
+    const hotelCode = shoppingSabreHotelCode(hotelInfo);
     const hotelName = asString(hotelInfo.HotelName);
     const hotelRateInfo = asRecord(hotel.HotelRateInfo);
+    const hotelLeadAmount = hotelLeadAmountFromRateInfo(hotelRateInfo);
     const supplierFromRange = rateRangeSupplierCurrency(hotelRateInfo);
     const rates = extractPricedRateRows(hotel).map((row) => {
       if (!supplierFromRange) return row;
@@ -88,6 +91,8 @@ export function mapHotelRatesToQuotes(
         rates,
         shopStep: "avail",
         hotelFacts: extractHotelAdvisorFacts(hotelInfo),
+        rooms: input.rooms,
+        hotelLeadAmount,
       }),
     );
   }

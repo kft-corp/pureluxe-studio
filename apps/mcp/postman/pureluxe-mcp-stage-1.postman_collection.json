@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "a1b2c3d4-e5f6-4789-a012-3456789abcde",
     "name": "PureLuxe MCP — Stage 1",
-    "description": "Stage 1 — Client named, planning pack.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery` (name/email/phone/company/city/code) and, after search, `clientId`\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nThe tool JSON is in `result.structuredContent`.\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. Stage 1 client tools (`client_search` → `client_get`, or `client_list`)\n\nThe server blocks client tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 1 tools:**\n- `client_search` — find candidates by name / contact / company / city / desk code; optional owner, tier, household, nationality\n- `client_get` — full team planning pack (DOB, ages, medication, share_with_hotels, internal_notes, travellers[]). No passport numbers, emergency contacts, or payment\n- `client_list` — directory counts / filters (not the planning pack)\n\n**What to check on `client_get`:**\n- `date_of_birth`, `age_on_arrival`\n- `health.medication_notes`, `health.share_with_hotels`\n- `internal_notes` (advisor-only; not for PDF)\n- `preferences[].type`\n- `travellers[]` for household\n- documents have type/status/expiry/country only — no document numbers\n\n**Next:** import **PureLuxe MCP — Stage 2** for research with `client_id` and no trip.",
+    "description": "Stage 1 — Client named, planning pack.\n\nImport this collection and environment **PureLuxe MCP local**.\n\n1. Start MCP: `pnpm dev:mcp`\n2. Select environment **PureLuxe MCP local**\n3. Set `mcpToken` to your personal key\n4. Set `clientQuery` (name/email/phone/company/city/code) and, after search, `clientId`\n\nEvery tool is `POST {{baseUrl}}/mcp`. Change only `params.name` and `params.arguments`.\nThe tool JSON is in `result.structuredContent`.\n\n**Order (required):**\n1. `ping`\n2. `list_my_access`\n3. Stage 1 client tools (`client_search` → `client_get`, or `client_list`)\n\nThe server blocks client tools until ping + list_my_access have both run on this MCP process.\n\n**Stage 1 tools:**\n- `client_search` — find candidates by name / contact / company / city / desk code; optional owner, tier, household, nationality\n- `client_get` — full team planning pack (DOB, ages, medication, share_with_hotels, internal_notes, travellers[]). No passport numbers, emergency contacts, or payment\n- `client_list` — directory counts / filters (not the planning pack)\n\n**What to check on `client_get`:**\n- `date_of_birth`, `age_on_arrival`\n- `health.medication_notes`, `health.share_with_hotels`\n- `internal_notes` (advisor-only; not for PDF)\n- `preferences[].type`\n- `travellers[]` for household, including each `client_id`\n- documents have type/status/expiry/country only — no document numbers\n- `on_trip` is omitted until a trip is open\n\n**Next:** import **PureLuxe MCP — Stage 2** for research with `client_id` and no trip.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -34,6 +34,10 @@
     },
     {
       "key": "clientId",
+      "value": ""
+    },
+    {
+      "key": "companionClientId",
       "value": ""
     }
   ],
@@ -168,7 +172,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["mcp"]
             },
-            "description": "Tool: `client_get` — **main Stage 1 check**\n\nEdit `params.arguments`:\n- `client_id` — UUID from `client_search`\n- optional `check_in` / `check_out` / `on_date` — ages + birthday_during_stay before a trip\n\nExpect in `result.structuredContent`:\n- `date_of_birth`, `age_on_arrival`, `birthday_during_stay`, `birthday_on`\n- `important_dates[]` with `during_stay` / `falls_on` when check_in/check_out set (anniversary, etc.)\n- `heads_up[]`, `missing_for_planning[]`, `planning_ready_note`\n- `health.medication_notes`, `share_with_hotels`, `internal_notes`\n- `travellers[]`\n\nMust NOT include: passport numbers, emergency contacts, payment.\n\nNegative: bad/inactive `client_id` → not_found; re-run `client_search`, do not reuse the id."
+            "description": "Tool: `client_get` — **main Stage 1 check**\n\nEdit `params.arguments`:\n- `client_id` — UUID from `client_search`\n- optional `check_in` / `check_out` / `on_date` — ages + birthday_during_stay before a trip\n\nExpect in `result.structuredContent`:\n- `date_of_birth`, `age_on_arrival`, `birthday_during_stay`, `birthday_on`\n- `important_dates[]` with `during_stay` / `falls_on` when check_in/check_out set (anniversary, etc.)\n- `heads_up[]`, `missing_for_planning[]`, `planning_ready_note`\n- `health.medication_notes`, `share_with_hotels`, `internal_notes`\n- `travellers[]` with each household `client_id`\n- copy one traveller `client_id` into `companionClientId` for later research `traveller_ids`\n- `on_trip` is omitted on this research pack\n\nMust NOT include: passport numbers, emergency contacts, payment.\n\nNegative: bad/inactive `client_id` → not_found; re-run `client_search`, do not reuse the id."
           },
           "response": []
         },

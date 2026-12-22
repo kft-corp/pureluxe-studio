@@ -18,7 +18,6 @@ import {
   clientFitSlice,
   experienceRankFromClient,
   marketCodesFromClientBrief,
-  resolvePlanningParty,
   resolveResearchChildAges,
   createTripFromChat,
   editQuoteLines,
@@ -39,14 +38,23 @@ import {
   proposeTripSplit,
   isTeamRateSnapshotDetail,
   readTeamRateSnapshot,
+  readRateShopStatus,
+  explainRateRef,
   recheckChosenRate,
   removeQuoteOption,
   removeTripStay,
   requireAssignedTrip,
   resolvePlanningClientBrief,
+  resolveTravellingPartyContext,
+  markClientBriefOnTrip,
   rewriteQuoteSection,
   searchRatesForHotels,
+  slimMcpHotelFacts,
+  slimMcpPriceCheckResult,
+  slimMcpRateSearchContext,
+  slimTeamMcpRateGroups,
   slimTeamMcpRateSearchHotels,
+  shownTeamMcpRate,
   searchTeamBookings,
   searchTeamClients,
   searchTeamTrips,
@@ -61,6 +69,9 @@ import {
   undoTripChange,
   usePastedQuote,
   type TeamClientBrief,
+  type TeamRateHotelFacts,
+  type TeamRateOption,
+  type TeamRateRoomGroup,
   type TripChangeContext,
   type TripDetail,
   hotelPlaceKey,
@@ -68,7 +79,11 @@ import {
 } from "@pureluxe/domain";
 import { AppError, hotelMessages, mcpMessages, mcpRateSourceLabel, placeMessages, type PlaceNoteTopic } from "@pureluxe/shared";
 
-export type TeamMcpHandlers = TripAgentHandlers & HomeAgentHandlers;
+export type TeamMcpHandlers = TripAgentHandlers &
+  HomeAgentHandlers & {
+    getShopStatus: () => Promise<unknown>;
+    explainRateRef: (input: { rateRef: string }) => Promise<unknown>;
+  };
 
 type HandlerOptions = {
   memberId: string;
@@ -82,29 +97,6 @@ function isIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
-/** Research shops are a look only. Quote attach needs a trip shop rate_ref. */
-function stripResearchRateRefs<T>(hotels: T[], savedOnTrip: boolean): T[] {
-  if (savedOnTrip) return hotels;
-  return hotels.map((hotel) => {
-    if (!hotel || typeof hotel !== "object") return hotel;
-    const row = hotel as Record<string, unknown>;
-    const rooms = Array.isArray(row.rooms)
-      ? row.rooms.map((group) => {
-          if (!group || typeof group !== "object") return group;
-          const groupRow = group as Record<string, unknown>;
-          const rates = Array.isArray(groupRow.rates)
-            ? groupRow.rates.map((rate) =>
-                rate && typeof rate === "object"
-                  ? { ...(rate as Record<string, unknown>), rate_ref: null }
-                  : rate,
-              )
-            : groupRow.rates;
-          return { ...groupRow, rates, rate_ref: null };
-        })
-      : row.rooms;
-    return { ...row, rooms, rate_ref: null } as T;
-  });
-}
 
 function partyFromDetail(detail: TripDetail | null) {
   const travellers = detail?.travellers ?? [];
@@ -284,6 +276,29 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     });
   }
 
+  function travellingFit(
+    brief: TeamClientBrief | null,
+    detail: TripDetail | null,
+    stated?: { adults?: number; children?: number; ages?: number[] } | null,
+    travellerIds?: string[] | null,
+  ) {
+    return resolveTravellingPartyContext({
+      brief,
+      tripTravellers: detail?.travellers ?? null,
+      stated,
+      travellerIds,
+      tripParty: detail ? partyFromDetail(detail) : null,
+    });
+  }
+
+  function fitSlice(context: ReturnType<typeof travellingFit>) {
+    const slice = clientFitSlice(context.brief, context.party);
+    return {
+      ...slice,
+      client_note: context.note ?? slice.client_note,
+    };
+  }
+
   const change = (tool: string, args: Record<string, unknown>): TripChangeContext => ({
     tripId: requireTripId(options.tripId),
     actor,
@@ -329,12 +344,11 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const stayDates = stayDatesForPlace(detail, destination);
       const checkIn = input.checkIn ?? stayDates?.checkIn;
       const checkOut = input.checkOut ?? stayDates?.checkOut;
-      const brief = await leadBrief(detail, input.clientId, { checkIn, checkOut });
-      const party = resolvePlanningParty({
-        tripParty: partyFromDetail(detail),
-        brief,
-      });
-      const slice = clientFitSlice(brief, party);
+      const pack = await leadBrief(detail, input.clientId, { checkIn, checkOut });
+      const fit = travellingFit(pack, detail, null, input.travellerIds);
+      const brief = fit.brief;
+      const party = fit.party;
+      const slice = fitSlice(fit);
       const result = await getTeamHotelFacts({
         name: input.name,
         propertyId: input.propertyId,
@@ -382,11 +396,16 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           status: 400,
         });
       }
-      return getTeamClientBrief(id, {
+      const brief = await getTeamClientBrief(id, {
         onDate: checkIn ?? onDate ?? planningOnDate(detail),
         checkIn: checkIn ?? onDate ?? planningOnDate(detail),
         checkOut: checkOut ?? detail?.trip.ends_on ?? null,
       });
+      if (!detail?.travellers.length) return brief;
+      return markClientBriefOnTrip(
+        brief,
+        detail.travellers.map((row) => row.client_id),
+      );
     },
 
     async findHotels(input) {
@@ -395,22 +414,25 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const destination =
         input.destination?.trim() || tripStayCity(detail) || null;
       const stayDates = stayDatesForPlace(detail, destination);
-      const brief = await leadBrief(detail, input.clientId, {
+      const pack = await leadBrief(detail, input.clientId, {
         checkIn: input.checkIn ?? stayDates?.checkIn,
         checkOut: input.checkOut ?? stayDates?.checkOut,
       });
       const tripAges = await tripChildAges(detail);
-      const party = resolvePlanningParty({
-        stated: {
+      const fit = travellingFit(
+        pack,
+        detail,
+        {
           adults: input.adults,
           children: input.children,
-          ages: input.childAges,
+          ages: input.childAges ?? tripAges,
         },
-        tripParty: { ...partyFromDetail(detail), ages: tripAges },
-        brief,
-      });
+        input.travellerIds,
+      );
+      const brief = fit.brief;
+      const party = fit.party;
       const prefHints = prefHintsFromClientBrief(brief);
-      const slice = clientFitSlice(brief, party);
+      const slice = fitSlice(fit);
       if (!destination && !namedHotel && tripStayCount(detail) > 1) {
         return {
           hotels: [],
@@ -499,15 +521,18 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     async getPlaceNotes(input) {
       const detail = await loadDetail();
       const stay = detail?.stays.find((row) => row.check_in) ?? detail?.stay ?? null;
-      const brief = await leadBrief(detail, input.clientId, {
+      const pack = await leadBrief(detail, input.clientId, {
         checkIn: input.travelFrom ?? stay?.check_in,
         checkOut: input.travelTo ?? stay?.check_out,
       });
-      const party = resolvePlanningParty({
-        stated: { adults: input.adults, children: input.children },
-        tripParty: partyFromDetail(detail),
-        brief,
-      });
+      const fit = travellingFit(
+        pack,
+        detail,
+        { adults: input.adults, children: input.children },
+        input.travellerIds,
+      );
+      const brief = fit.brief;
+      const party = fit.party;
       const rank = experienceRankFromClient(brief, party, input.ask ?? "");
       const notes = await getTeamPlaceNotes({
         topic: input.topic as PlaceNoteTopic,
@@ -530,7 +555,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         preferMobility: rank.preferMobility,
         prefHints: rank.prefHints.length > 0 ? rank.prefHints : undefined,
       });
-      const slice = clientFitSlice(brief, party);
+      const slice = fitSlice(fit);
       const askOnly = !brief && notes.shortlist_basis === "ask";
       const where = notes.where
         ? {
@@ -615,47 +640,54 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const tripId = requireTripId(options.tripId);
       const snapshot = await readTeamRateSnapshot(tripId);
       const detail = await loadDetail();
-      const brief = await leadBrief(detail);
-      const party = resolvePlanningParty({
-        tripParty: partyFromDetail(detail),
-        brief,
-      });
-      const slice = clientFitSlice(brief, party);
+      const pack = await leadBrief(detail);
+      const fit = travellingFit(pack, detail);
+      const brief = fit.brief;
+      const party = fit.party;
+      const slice = fitSlice(fit);
       if (!isTeamRateSnapshotDetail(snapshot)) {
         return {
           ...snapshot,
           ...slice,
         };
       }
+      const { compare_planning: _comparePlanning, ...snapshotShown } = snapshot;
       return {
-        ...snapshot,
+        ...snapshotShown,
         ...slice,
+        hotel_facts: snapshot.hotel_facts
+          .map((facts) => slimMcpHotelFacts(facts))
+          .filter((facts): facts is Record<string, unknown> => Boolean(facts)) as TeamRateHotelFacts[],
         rooms_detail: snapshot.rooms_detail.map((room) => ({
-          ...room,
+          ...shownTeamMcpRate(room as unknown as Record<string, unknown>),
           ...clientFitForRoom(room, brief, party),
-        })),
-        rooms: snapshot.rooms.map((group) => ({
-          ...group,
-          ...clientFitForRoom(
-            {
-              room_name: group.room_type,
-              room_label: group.room_label,
-              board: group.default_meal,
-              view: group.view,
-              bed: group.bed,
-              room_amenities: group.room_amenities,
-            },
-            brief,
-            party,
-          ),
-        })),
+        })) as unknown as TeamRateOption[],
+        rooms: (() => {
+          const fitted = snapshot.rooms.map((group) => ({
+            ...group,
+            ...clientFitForRoom(
+              {
+                room_name: group.room_name ?? group.room_type,
+                room_label: group.room_label,
+                board: group.default_meal,
+                view: group.view,
+                bed: group.bed,
+                room_amenities: group.room_amenities,
+              },
+              brief,
+              party,
+            ),
+          }));
+          const slimmed = slimTeamMcpRateGroups(fitted);
+          return (Array.isArray(slimmed) ? slimmed : fitted) as TeamRateRoomGroup[];
+        })(),
       };
     },
 
     searchRates: async (input) => {
       const tripId = options.tripId?.trim() || null;
       const detail = tripId ? await loadDetail() : null;
-      const brief = await leadBrief(detail, input.clientId, {
+      const pack = await leadBrief(detail, input.clientId, {
         checkIn: input.checkIn,
         checkOut: input.checkOut,
       });
@@ -664,21 +696,35 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
         input.childAges && input.childAges.length > 0
           ? input.childAges
           : (input.roomOccupancies ?? []).flatMap((row) => row.childAges ?? []);
-      const researchAges = !tripId
-        ? resolveResearchChildAges({
-            children: shopChildren,
-            stated: statedAges,
-            brief,
-          })
-        : null;
-      if (researchAges?.source === "missing") {
+      const tripAges = tripId ? await tripChildAges(detail) : undefined;
+      const agesForShop =
+        statedAges.length > 0 ? statedAges : (tripAges ?? []);
+      const fitPreview = travellingFit(
+        pack,
+        detail,
+        {
+          adults: input.adults,
+          children: shopChildren,
+          ages: agesForShop,
+        },
+        input.travellerIds,
+      );
+      const researchAges =
+        shopChildren > 0
+          ? resolveResearchChildAges({
+              children: shopChildren,
+              stated: agesForShop,
+              brief: fitPreview.brief,
+            })
+          : { ages: [] as number[], source: "none" as const };
+      if (researchAges.source === "missing") {
         return {
           error: mcpMessages.error.childAgesRequired,
           code: "mcp.child_ages_required",
           missing: ["child ages"],
         };
       }
-      const childAges = researchAges?.ages ?? input.childAges;
+      const childAges = researchAges.ages;
       const result = await searchRatesForHotels(
         {
           tripId,
@@ -691,38 +737,47 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           children: input.children,
           infants: input.infants,
           childAges,
-          marketCodes: tripId ? undefined : marketCodesFromClientBrief(brief),
+          marketCodes: tripId ? undefined : marketCodesFromClientBrief(fitPreview.brief),
           roomOccupancies: input.roomOccupancies,
           hotelCodes: input.hotelCodes,
           currency: input.currency,
           ratePrograms: input.ratePrograms,
           includeNegotiated: input.includeNegotiated,
-          compact: input.compact,
+          compareGds: input.compareGds,
+          compact: input.compact === true,
           refundableOnly: input.refundableOnly,
           includeOptions: true,
         },
         actor,
       );
       if (tripId) latest = null;
-      const { compare: _compare, ...mcpResult } = result;
+      const {
+        compare: _compare,
+        compare_planning: _comparePlanning,
+        show_compare_card: _showCompareCard,
+        ...mcpResult
+      } = result;
       const packedHotels = mcpResult.hotels ?? [];
-      const party = resolvePlanningParty({
-        stated: {
+      const fit = travellingFit(
+        pack,
+        detail,
+        {
           adults: input.adults,
           children: shopChildren,
           ages: childAges,
         },
-        tripParty: partyFromDetail(detail),
-        brief,
-      });
-      const slice = clientFitSlice(brief, party);
+        input.travellerIds,
+      );
+      const brief = fit.brief;
+      const party = fit.party;
+      const slice = fitSlice(fit);
       if (!tripId && !brief) {
-        return {
+        return slimMcpRateSearchContext({
           ...mcpResult,
-          hotels: stripResearchRateRefs(slimTeamMcpRateSearchHotels(packedHotels), false),
+          hotels: slimTeamMcpRateSearchHotels(packedHotels),
           ...slice,
           client_context: null,
-        };
+        });
       }
       const fittedHotels = packedHotels.map((hotel) => {
         if (!("options" in hotel) || !Array.isArray(hotel.options)) return hotel;
@@ -730,9 +785,6 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           ...hotel,
           options: hotel.options.map((option) => ({
             ...option,
-            rate_ref: tripId
-              ? ("rate_ref" in option && option.rate_ref) || null
-              : null,
             ...clientFitForRoom(option, brief, party),
           })),
           rooms: Array.isArray(hotel.rooms)
@@ -740,7 +792,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
                 ...group,
                 ...clientFitForRoom(
                   {
-                    room_name: group.room_type,
+                    room_name: group.room_name ?? group.room_type,
                     room_label: group.room_label,
                     board: group.default_meal,
                     view: group.view,
@@ -754,39 +806,83 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
             : hotel.rooms,
         };
       });
-      return {
+      return slimMcpRateSearchContext({
         ...mcpResult,
         ...slice,
-        ...(researchAges?.source === "client_file"
+        ...(researchAges.source === "client_file"
           ? { child_ages_source: "client_file" }
           : {}),
-        hotels: stripResearchRateRefs(slimTeamMcpRateSearchHotels(fittedHotels), Boolean(tripId)),
+        hotels: slimTeamMcpRateSearchHotels(fittedHotels),
+      });
+    },
+
+    getShopStatus: async () => {
+      const tripId = requireTripId(options.tripId);
+      return readRateShopStatus(tripId, actor);
+    },
+
+    explainRateRef: async (input) => {
+      const tripId = requireTripId(options.tripId);
+      const explained = await explainRateRef(tripId, input.rateRef, actor);
+      const detail = await loadDetail();
+      const pack = await leadBrief(detail);
+      const fit = travellingFit(pack, detail);
+      const brief = fit.brief;
+      const party = fit.party;
+      const room = shownTeamMcpRate(explained.room);
+      return {
+        ...explained,
+        room: {
+          ...room,
+          ...clientFitForRoom(
+            {
+              room_name:
+                typeof room.room_name === "string" ? room.room_name : null,
+              board: typeof room.meal === "string" ? room.meal : null,
+              view: typeof room.view === "string" ? room.view : null,
+              bed: typeof room.bed === "string" ? room.bed : null,
+            },
+            brief,
+            party,
+          ),
+        },
+        ...fitSlice(fit),
       };
     },
 
     priceCheckRate: async (input) => {
       const result = await recheckChosenRate(
         {
-          tripId: requireTripId(options.tripId),
+          tripId: options.tripId?.trim() || null,
           lineItemId: input.lineItemId,
           hotel: input.hotel,
           room: input.room,
+          rateRef: input.rateRef,
+          ratePlanName: input.ratePlanName,
+          destination: input.destination,
+          checkIn: input.checkIn,
+          checkOut: input.checkOut,
+          rooms: input.rooms,
+          adults: input.adults,
+          children: input.children,
+          childAges: input.childAges,
+          currency: input.currency,
         },
         actor,
       );
       if ("results" in result) {
-        return {
+        return slimMcpPriceCheckResult({
           ...result,
           results: result.results.map((row) => ({
             ...row,
             rate_source_label: mcpRateSourceLabel(row.rate_source_code),
           })),
-        };
+        });
       }
-      return {
+      return slimMcpPriceCheckResult({
         ...result,
         rate_source_label: mcpRateSourceLabel(result.rate_source_code),
-      };
+      });
     },
 
     setClient: async (input) => setTripClient(change("trip_set_client", input), input),

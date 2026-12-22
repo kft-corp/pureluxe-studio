@@ -1,6 +1,9 @@
+import { rateMessages } from "@pureluxe/shared";
+
 import type { RawRateInput } from "../../../results";
 import type { RateSourceCode } from "../../../types";
 import { asArray, asNumber, asRecord, asString } from "../helpers";
+import { applyRequestedRoomStayTotal } from "./requested-room-stay-total";
 
 /**
  * Stay total for cost_internal — never use AverageNightlyRate here.
@@ -53,35 +56,43 @@ function textList(value: unknown): string[] {
  * Prefer room type → bed → short plan/name. Long RoomDescription.Text is rate_terms.
  */
 export function pickRoomName(rate: Record<string, unknown>): string | null {
+  // Old details path groups by RoomType. Some hotels put the rate plan in RoomDescription.Name.
+  const fromDescName = asString(asRecord(rate.RoomDescription)?.Name);
   const roomType = asString(rate.RoomType);
-  if (roomType) return roomType;
+  const planName = asString(rate.RatePlanName);
+  const nameIsPlan =
+    Boolean(fromDescName) &&
+    Boolean(planName) &&
+    fromDescName!.trim().toLowerCase() === planName!.trim().toLowerCase();
+  if (
+    fromDescName &&
+    !looksLikeRoomNamePolicy(fromDescName) &&
+    !nameIsPlan
+  ) {
+    return fromDescName;
+  }
 
-  const bed = asString(rate.BedType);
-  if (bed) return bed;
+  if (roomType) return roomType;
+  if (fromDescName && !looksLikeRoomNamePolicy(fromDescName)) return fromDescName;
 
   // Name only — Text is often the advance-purchase / cancel policy blurb.
-  const fromDescName = asArray(rate.RoomRateDescription)
+  const fromRateName = asArray(rate.RoomRateDescription)
     .map((d) => asRecord(d))
     .filter((d): d is Record<string, unknown> => Boolean(d))
     .map((d) => asString(d.Name))
     .find(Boolean);
-  if (fromDescName && !looksLikeRatePolicyBlurb(fromDescName)) return fromDescName;
+  if (fromRateName && !looksLikeRoomNamePolicy(fromRateName)) return fromRateName;
 
-  const planName =
-    asString(rate.RatePlanName) ??
-    asString(rate.ProductName) ??
-    asString(asRecord(rate.RoomDescription)?.Name);
-  if (planName && !looksLikeRatePolicyBlurb(planName)) return planName;
+  const bed = asString(rate.BedType);
+  if (bed) return bed;
 
-  return asString(rate.RoomTypeCode) ?? planName ?? null;
+  return asString(rate.RoomTypeCode) ?? null;
 }
 
-/** Policy / prepaid blurbs belong under the table, not as the room title. */
-function looksLikeRatePolicyBlurb(text: string): boolean {
-  const t = text.trim();
-  if (t.length > 60) return true;
+/** True when a Sabre name field is really cancel / prepaid policy text. */
+function looksLikeRoomNamePolicy(text: string): boolean {
   return /\b(full payment|non[\s-]?refundable|no changes|no credit|paid in (full )?advance)\b/i.test(
-    t,
+    text.trim(),
   );
 }
 
@@ -116,6 +127,14 @@ export function textIndicatesBreakfastIncluded(
   if (/\bap\b[\s\w-]{0,24}\bbreakfast\b/i.test(raw)) return true;
   // Sabre partner blurbs often use INCL BKFST instead of "breakfast included".
   if (/\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(raw)) {
+    return true;
+  }
+  // Partner / package blurbs: daily full breakfast, English breakfast, buffet breakfast.
+  if (
+    /\b(?:daily\s+)?(?:full|buffet|english|continental)\s+breakfast\b|\bbreakfast\s+for\s+(?:two|2)\b/i.test(
+      raw,
+    )
+  ) {
     return true;
   }
 
@@ -214,8 +233,11 @@ function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
     if (deniesBreakfast(text)) continue;
     // Description fragments stay on explicit include wording. A short
     // "breakfast" line is not enough to upgrade a room-only public rate.
+    if (textIndicatesBreakfastIncluded(text) && text.trim().length > 40) {
+      return true;
+    }
     if (
-      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b|\bbuffet\s+breakfast\b|\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(
+      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b|\b(?:daily\s+)?(?:full|buffet|english|continental)\s+breakfast\b|\bbreakfast\s+for\s+(?:two|2)\b|\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(
         text,
       )
     ) {
@@ -271,7 +293,7 @@ function isFalsyFlag(value: unknown): boolean {
 }
 
 /** Sabre boolish fields (true/"true"/"1"/"Y") → boolean | null when absent. */
-function asSabreBool(value: unknown): boolean | null {
+export function asSabreBool(value: unknown): boolean | null {
   if (value === true || value === "true" || value === "True" || value === "1") {
     return true;
   }
@@ -280,7 +302,7 @@ function asSabreBool(value: unknown): boolean | null {
   return null;
 }
 
-/** YYYY-MM-DD from Sabre AbsoluteDeadline (keeps calendar date, drops time/offset). */
+/** YYYY-MM-DD from Sabre AbsoluteDeadline. Time stays on the raw deadline. */
 export function formatSabreAbsoluteDeadline(
   value: string | null | undefined,
 ): string | null {
@@ -289,16 +311,12 @@ export function formatSabreAbsoluteDeadline(
   return match?.[1] ?? null;
 }
 
-function formatCancelUntilLabel(isoDate: string): string {
-  const ms = Date.parse(`${isoDate}T12:00:00Z`);
-  if (!Number.isFinite(ms)) return `Free cancel until ${isoDate}`;
-  const label = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(ms);
-  return `Free cancel until ${label}`;
+/** AbsoluteDeadline as Sabre sent it, including time and offset. */
+function sabreAbsoluteDeadline(
+  value: string | null | undefined,
+): string | null {
+  const text = value?.trim() ?? "";
+  return text.length > 0 ? text : null;
 }
 
 /** Subtract whole days from YYYY-MM-DD (UTC noon) → YYYY-MM-DD. */
@@ -327,7 +345,7 @@ function absoluteDeadlineFromPenalty(
     asString(deadline?.AbsoluteDeadline) ??
     asString(deadline?.absoluteDeadline) ??
     asString(penalty.AbsoluteDeadline);
-  const fromAbsolute = formatSabreAbsoluteDeadline(absolute);
+  const fromAbsolute = sabreAbsoluteDeadline(absolute);
   if (fromAbsolute) return fromAbsolute;
 
   const checkInIso = checkIn?.trim() ?? "";
@@ -375,8 +393,9 @@ function penaltyNightsFromPenalty(
 }
 
 /**
- * First cancel-by date on a rate (AbsoluteDeadline or offset BeforeArrival).
- * Pass checkIn so Day/Hour offsets resolve to YYYY-MM-DD.
+ * First cancel-by value on a rate.
+ * AbsoluteDeadline is returned as Sabre sent it, including time.
+ * Pass checkIn so Day/Hour offsets still resolve to YYYY-MM-DD.
  */
 export function pickCancelDeadline(
   rate: Record<string, unknown>,
@@ -423,6 +442,50 @@ export function pickCancelPenaltyNights(
   return null;
 }
 
+function penaltyAmountPercent(
+  penalty: Record<string, unknown>,
+): Record<string, unknown> | null {
+  return asRecord(penalty.AmountPercent) ?? asRecord(penalty.Amount);
+}
+
+/** Post-deadline fee amount Sabre returned. Null when Sabre sent none. */
+export function pickCancelPenaltyAmount(
+  rate: Record<string, unknown>,
+): { amount: number; currency: string | null } | null {
+  const penaltiesBlock =
+    asRecord(rate.CancelPenalties) ?? asRecord(rate.CancellationPenalties);
+  for (const row of asArray(
+    penaltiesBlock?.CancelPenalty ??
+      penaltiesBlock?.CancellationPenalty ??
+      rate.CancelPenalty,
+  )) {
+    const penalty = asRecord(row);
+    if (!penalty) continue;
+    const amountPercent = penaltyAmountPercent(penalty);
+    const amount = asNumber(amountPercent?.Amount ?? penalty.Amount);
+    if (amount == null || amount < 0) continue;
+    return {
+      amount,
+      currency:
+        asString(amountPercent?.CurrencyCode) ??
+        asString(penalty.CurrencyCode) ??
+        asString(rate.CurrencyCode),
+    };
+  }
+  return null;
+}
+
+function penaltyDescriptionText(
+  penalty: Record<string, unknown>,
+): string | null {
+  const block = asRecord(penalty.PenaltyDescription);
+  const joined = textList(block?.Text ?? penalty.PenaltyDescription)
+    .join(" ")
+    .trim();
+  if (joined) return joined;
+  return asString(penalty.Description) ?? asString(penalty.PolicyCode);
+}
+
 /** Refundable flag from the first Sabre cancel penalty. */
 export function pickRefundable(rate: Record<string, unknown>): boolean | null {
   const penaltiesBlock =
@@ -442,7 +505,7 @@ export function pickRefundable(rate: Record<string, unknown>): boolean | null {
 
 /**
  * Flatten Sabre CancelPenalties into advisor text.
- * Reads AbsoluteDeadline or BeforeArrival offset (+ checkIn) + NmbrOfNights.
+ * Keeps PenaltyDescription, AbsoluteDeadline with time, and any returned fee.
  */
 export function pickCancellation(
   rate: Record<string, unknown>,
@@ -478,48 +541,41 @@ export function pickCancellation(
 
     const deadline = absoluteDeadlineFromPenalty(penalty, checkIn);
     const nights = penaltyNightsFromPenalty(penalty);
-    const description =
-      asString(penalty.Description) ?? asString(penalty.PolicyCode);
+    const amountPercent = penaltyAmountPercent(penalty);
+    const feeAmount = asNumber(amountPercent?.Amount ?? penalty.Amount);
+    const feeCurrency =
+      asString(amountPercent?.CurrencyCode) ??
+      asString(penalty.CurrencyCode) ??
+      asString(rate.CurrencyCode);
+    const description = penaltyDescriptionText(penalty);
+    const refundable = asSabreBool(penalty.Refundable);
 
-    if (isFalsyFlag(penalty.Refundable)) {
-      parts.push("Non-refundable");
-      if (description && !/non[\s-]?refundable/i.test(description)) {
-        parts.push(description);
+    if (refundable === false) {
+      if (description) parts.push(description);
+      if (!description || !/non[\s-]?refundable/i.test(description)) {
+        parts.push("Non-refundable");
       }
       continue;
     }
 
-    if (penalty.Refundable === true || penalty.Refundable === "true") {
-      if (deadline) {
-        parts.push(formatCancelUntilLabel(deadline));
-      } else {
-        parts.push("Free cancel");
-      }
-      if (nights != null) {
-        parts.push(
-          nights === 1
-            ? "then 1 night charge"
-            : `then ${nights} nights charge`,
-        );
-      } else if (deadline) {
-        parts.push("post-deadline fee not returned by GDS");
-      }
-      if (description && !/refundable|free cancel/i.test(description)) {
-        parts.push(description);
-      }
-      continue;
+    if (description) parts.push(description);
+    if (refundable === true && !/refundable|free cancel/i.test(description ?? "")) {
+      parts.push("Refundable");
     }
-
-    // Refundable flag omitted — still use deadline / description when present.
-    if (deadline) parts.push(formatCancelUntilLabel(deadline));
-    if (nights != null) {
+    if (deadline) {
+      parts.push(`deadline ${deadline}`);
+    } else if (refundable === true) {
+      parts.push(rateMessages.error.cancelRefundableNoDeadline);
+    }
+    if (feeAmount != null && feeAmount >= 0) {
+      parts.push(`fee ${formatMoney(feeAmount, feeCurrency)}`);
+    } else if (nights != null) {
       parts.push(
         nights === 1
           ? "then 1 night charge"
           : `then ${nights} nights charge`,
       );
     }
-    if (description) parts.push(description);
   }
 
   if (parts.length === 0 && advanceHint) {
@@ -691,13 +747,38 @@ function pickRateNotes(rate: Record<string, unknown>): string[] {
   return out;
 }
 
-function pickGuaranteeRule(rate: Record<string, unknown>): string | null {
+/**
+ * Tax included vs extra from Sabre rate notes.
+ * Null when the notes do not say. A tax amount alone is not enough.
+ */
+export function taxInclusiveFromRateNotes(notes: string[]): boolean | null {
+  const blob = notes.join(" ").trim();
+  if (!blob) return null;
+  if (
+    /\b(?:taxes?|tax)\s+(?:are\s+)?(?:extra|excluded|not included)\b|\b(?:plus|excluding|exclusive of)\s+taxes?\b|\bnot inclusive of tax/i.test(
+      blob,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /\b(?:includes?|including|inclusive of)\s+taxes?\b|\btaxes?\s+included\b|\binclusive of tax/i.test(
+      blob,
+    )
+  ) {
+    return true;
+  }
+  return null;
+}
+
+export function pickGuaranteeRule(rate: Record<string, unknown>): string | null {
   const guarantee = asRecord(rate.Guarantee);
-  const text =
-    textList(asRecord(guarantee?.GuaranteeDescription)?.Text)[0] ??
+  const texts = textList(asRecord(guarantee?.GuaranteeDescription)?.Text);
+  if (texts.length > 0) return texts.join(" ");
+  return (
     asString(guarantee?.GuaranteeDescription) ??
-    asString(rate.GuaranteeDescription);
-  return text;
+    asString(rate.GuaranteeDescription)
+  );
 }
 
 /** Commissionable / non-commissionable from Sabre Commission block or text. */
@@ -768,8 +849,48 @@ export function pickNightlyRates(
   return out;
 }
 
+function pickDepositAmount(
+  rate: Record<string, unknown>,
+): { amount: number; currency: string | null } | null {
+  const guaranteeBlock =
+    asRecord(rate.Guarantee) ??
+    asRecord(rate.Guarantees) ??
+    asRecord(rate.GuaranteeInfo);
+  const depositPolicies = asArray(
+    asRecord(guaranteeBlock?.DepositPolicies)?.DepositPolicy ??
+      guaranteeBlock?.DepositPolicy,
+  );
+  for (const row of depositPolicies) {
+    const policy = asRecord(row);
+    if (!policy) continue;
+    const amountPercent = asRecord(policy.AmountPercent);
+    const amount = asNumber(amountPercent?.Amount ?? policy.Amount);
+    if (amount == null || amount <= 0) continue;
+    return {
+      amount,
+      currency:
+        asString(amountPercent?.CurrencyCode ?? policy.CurrencyCode) ??
+        asString(rate.CurrencyCode),
+    };
+  }
+  return null;
+}
+
 /** Flatten nested Sabre guarantee / deposit shapes. */
 export function pickPayment(rate: Record<string, unknown>): string | null {
+  const rule = pickGuaranteeRule(rate);
+  if (rule) {
+    const deposit = pickDepositAmount(rate);
+    if (
+      deposit &&
+      !rule.includes(String(deposit.amount)) &&
+      !rule.includes(deposit.amount.toFixed(2))
+    ) {
+      return `${rule} Deposit ${formatMoney(deposit.amount, deposit.currency)}.`;
+    }
+    return rule;
+  }
+
   const timing = pickPaymentTiming(rate);
   const direct =
     asString(rate.GuaranteeDescription) ?? asString(rate.DepositPolicy);
@@ -873,22 +994,11 @@ export function pickInclusions(rate: Record<string, unknown>): string[] {
     seen.add(key);
     out.push(text);
   }
-  if (out.length === 0) {
-    const roomText = textList(rate.RoomDescriptionTexts)[0] ?? null;
-    if (
-      roomText &&
-      /\b(breakfast|half[\s-]?board|full[\s-]?board|all[\s-]?inclus|dinner|lunch|meal)\b/i.test(
-        roomText,
-      )
-    ) {
-      out.push(roomText);
-    }
-  }
   return out;
 }
 
 /** Tax total from ConvertedRateInfo.Taxes when present. */
-function pickTaxAmount(rate: Record<string, unknown>): {
+export function pickTaxAmount(rate: Record<string, unknown>): {
   amount: number | null;
   currency: string | null;
 } {
@@ -990,15 +1100,53 @@ function pickRoomAmenityFlags(
   return out;
 }
 
-/** Policy / prepaid blurb for notes under the table (not the room title). */
+/** Rate policy text from Sabre notes, cancel, and guarantee. Not the room description. */
 function pickRateTerms(rate: Record<string, unknown>): string | null {
-  const fromTexts = textList(rate.RoomDescriptionTexts).find((t) =>
-    looksLikeRatePolicyBlurb(t),
-  );
-  if (fromTexts) return fromTexts;
-  const roomDesc = asRecord(rate.RoomDescription);
-  const fromObj = textList(roomDesc?.Text).find((t) => looksLikeRatePolicyBlurb(t));
-  return fromObj ?? null;
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  const add = (value: string | null) => {
+    const text = value?.trim() ?? "";
+    if (!text) return;
+    const key = text.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    parts.push(text);
+  };
+
+  for (const note of pickRateNotes(rate)) add(note);
+
+  const penaltiesBlock =
+    asRecord(rate.CancelPenalties) ?? asRecord(rate.CancellationPenalties);
+  for (const row of asArray(
+    penaltiesBlock?.CancelPenalty ??
+      penaltiesBlock?.CancellationPenalty ??
+      rate.CancelPenalty,
+  )) {
+    const penalty = asRecord(row);
+    if (!penalty) continue;
+    add(penaltyDescriptionText(penalty));
+  }
+
+  add(pickGuaranteeRule(rate));
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+/** Cheapest hotel-level RateInfos total, when Sabre sends one. */
+export function hotelLeadAmountFromRateInfo(
+  hotelRateInfo: Record<string, unknown> | null,
+): number | null {
+  if (!hotelRateInfo) return null;
+  const amounts = rateInfosFromHotelRateInfo(hotelRateInfo)
+    .map((row) => {
+      const rate = asRecord(row);
+      return (
+        asNumber(rate?.AmountAfterTax) ??
+        asNumber(rate?.AmountBeforeTax) ??
+        asNumber(rate?.ApproxTotalPrice)
+      );
+    })
+    .filter((amount): amount is number => amount != null && amount > 0);
+  return amounts.length > 0 ? Math.min(...amounts) : null;
 }
 
 /** Flat ConvertedRateInfo / RateInfo arrays (legacy / thin Avail shape). */
@@ -1066,6 +1214,8 @@ export function extractPricedRateRows(
 function pickBedType(room: Record<string, unknown>): string | null {
   const options = asRecord(room.BedTypeOptions);
   const groups = asArray(options?.BedTypes ?? room.BedTypes);
+  const labels: string[] = [];
+  const seen = new Set<string>();
   for (const groupRow of groups) {
     const group = asRecord(groupRow);
     const beds = asArray(group?.BedType ?? groupRow);
@@ -1074,10 +1224,14 @@ function pickBedType(room: Record<string, unknown>): string | null {
       const label = asString(bed?.Description) ?? textFromUnknown(bedRow);
       if (!label) continue;
       const count = asNumber(bed?.Count);
-      if (count != null && count > 1) return `${count}× ${label}`;
-      return label;
+      const text = count != null ? `${count} x ${label}` : label;
+      const key = text.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      labels.push(text);
     }
   }
+  if (labels.length > 0) return labels.join(", ");
   return asString(room.BedType) ?? asString(room.BedTypeDescription);
 }
 
@@ -1250,7 +1404,22 @@ export function extractHotelAdvisorFacts(
     asString(asRecord(address?.CityName)?.value) ??
     asString(address?.CityName) ??
     null;
-  const addressLine = [asString(address?.AddressLine1), asString(address?.AddressLine2)]
+  const state =
+    asString(asRecord(address?.StateProv)?.value) ??
+    asString(address?.StateProv) ??
+    null;
+  const country =
+    asString(asRecord(address?.CountryName)?.value) ??
+    asString(address?.CountryName) ??
+    null;
+  const addressLine = [
+    asString(address?.AddressLine1),
+    asString(address?.AddressLine2),
+    asString(address?.PostalCode),
+    city,
+    state,
+    country,
+  ]
     .filter(Boolean)
     .join(", ");
   const phone = asString(asRecord(location?.Contact)?.Phone);
@@ -1440,6 +1609,7 @@ function extractRatesFromRooms(
         AdditionalDetails: money.AdditionalDetails ?? plan.AdditionalDetails ?? null,
         // Name only — Text is policy and must not become the room title.
         RoomRateDescription: roomDescName ? [{ Name: roomDescName }] : undefined,
+        RoomIndex: asNumber(room.Index) ?? asNumber(room.RoomIndex),
       });
     }
   }
@@ -1460,6 +1630,10 @@ export type MapSabreRatesInput = {
   shopStep: "avail" | "details";
   /** Optional hotel-level facts for Trip Builder notes. */
   hotelFacts?: SabreHotelAdvisorFacts | null;
+  /** Rooms requested on this shop. Stay totals must cover these rooms. */
+  rooms?: number;
+  /** Hotel-level RateInfos lead total, used to detect per-room amounts. */
+  hotelLeadAmount?: number | null;
 };
 
 function quoteDedupeKey(quote: RawRateInput): string {
@@ -1564,15 +1738,44 @@ function quoteRichness(quote: RawRateInput): number {
   return score;
 }
 
+function quoteShopStep(quote: RawRateInput): string {
+  return typeof quote.raw?.shop_step === "string" ? quote.raw.shop_step : "";
+}
+
 function keepRicherQuote(
   byKey: Map<string, RawRateInput>,
   key: string,
   quote: RawRateInput,
 ): void {
   const existing = byKey.get(key);
-  if (!existing || quoteRichness(quote) > quoteRichness(existing)) {
+  if (!existing) {
+    byKey.set(key, quote);
+    return;
+  }
+  const existingDetails = quoteShopStep(existing) === "details";
+  const nextDetails = quoteShopStep(quote) === "details";
+  if (existingDetails && !nextDetails) return;
+  if (!existingDetails && nextDetails) {
+    byKey.set(key, quote);
+    return;
+  }
+  if (quoteRichness(quote) > quoteRichness(existing)) {
     byKey.set(key, quote);
   }
+}
+
+function quotePlanIdentity(quote: RawRateInput): string {
+  const raw = quote.raw ?? {};
+  return [
+    quote.rate_source_code ?? "",
+    (quote.room_name ?? "").trim().toLowerCase(),
+    typeof raw.rate_plan_name === "string"
+      ? raw.rate_plan_name.trim().toLowerCase()
+      : "",
+    typeof raw.product_code === "string" ? raw.product_code.trim().toLowerCase() : "",
+    typeof raw.bed_type === "string" ? raw.bed_type.trim().toLowerCase() : "",
+    typeof raw.room_view === "string" ? raw.room_view.trim().toLowerCase() : "",
+  ].join("|");
 }
 
 /** Dedupe by RateKey, then collapse commercial twins; keep the richer advisor row. */
@@ -1625,6 +1828,7 @@ export function mapRateInfosToQuotes(
     const cancelSummary = pickCancellation(rate, input.checkIn);
     const cancelDeadline = pickCancelDeadline(rate, input.checkIn);
     const cancelPenaltyNights = pickCancelPenaltyNights(rate);
+    const cancelPenaltyFee = pickCancelPenaltyAmount(rate);
     const commissionable = pickCommissionable(rate);
     const commission = pickCommissionFacts(rate);
     const acceptedCards = pickAcceptedPaymentCards(rate);
@@ -1675,6 +1879,7 @@ export function mapRateInfosToQuotes(
         accessible_room: asSabreBool(rate.AccessibleRoom),
         occupancy_adults: asNumber(rate.Adults),
         occupancy_children: asNumber(rate.Children),
+        room_index: asNumber(rate.RoomIndex),
         max_occupancy: asNumber(rate.MaxOccupancy),
         meal_plan_code: mealPlanCodeOf(rate),
         meal_plan_description: mealPlanDescriptionOf(rate),
@@ -1687,6 +1892,8 @@ export function mapRateInfosToQuotes(
         limited_availability: limitedAvailability,
         cancel_deadline: cancelDeadline,
         cancel_penalty_nights: cancelPenaltyNights,
+        cancel_penalty_amount: cancelPenaltyFee?.amount ?? null,
+        cancel_penalty_currency: cancelPenaltyFee?.currency ?? null,
         average_nightly_rate: averageNightly,
         highest_nightly_rate: asNumber(rate.HighestNightlyRate),
         nightly_rates: nightlyRates,
@@ -1738,7 +1945,13 @@ export function mapRateInfosToQuotes(
     });
   }
 
-  return dedupeQuotes(quotes);
+  return dedupeQuotes(
+    applyRequestedRoomStayTotal({
+      quotes,
+      rooms: input.rooms ?? 1,
+      hotelLeadAmount: input.hotelLeadAmount,
+    }),
+  );
 }
 
 /** Safety ceiling after Avail+Details merge. Distinct commercial rates stay. */
@@ -1877,11 +2090,21 @@ export function availNeedsDetailsEnrichment(quotes: RawRateInput[]): boolean {
 }
 
 /**
- * Merge Details + Avail: prefer richer row per RateKey.
+ * Merge Details + Avail. Details wins when the same plan is on both.
  */
 export function mergeAvailAndDetailsQuotes(
   availQuotes: RawRateInput[],
   detailsQuotes: RawRateInput[],
 ): RawRateInput[] {
-  return dedupeQuotes([...detailsQuotes, ...availQuotes]);
+  const merged = dedupeQuotes([...detailsQuotes, ...availQuotes]);
+  const detailsIds = new Set(
+    merged
+      .filter((quote) => quoteShopStep(quote) === "details")
+      .map(quotePlanIdentity),
+  );
+  if (detailsIds.size === 0) return merged;
+  return merged.filter(
+    (quote) =>
+      quoteShopStep(quote) !== "avail" || !detailsIds.has(quotePlanIdentity(quote)),
+  );
 }

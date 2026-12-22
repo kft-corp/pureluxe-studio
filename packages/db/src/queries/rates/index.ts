@@ -82,6 +82,7 @@ export {
   saveAutoDiscoveredSabreHotel,
   listPropertySabreStatuses,
   searchActivePropertiesByName,
+  listActiveContractedRatesForProperty,
   listActiveContractedRatesForStay,
   listActiveContractedRatesOverlappingStay,
   listActiveSabreCodesForPropertyIds,
@@ -121,7 +122,17 @@ export {
   type ListPeakWindowsInput,
 } from "./rate-peak-windows";
 export {
+  expireRatePriceChecksForStay,
+  findRatePriceCheckById,
+  insertRatePriceChecks,
+  updateRatePriceCheck,
+  type InsertRatePriceCheckInput,
+  type UpdateRatePriceCheckInput,
+} from "./rate-price-checks";
+export {
   expireRateSearches,
+  expireRateSearchesByIds,
+  refreshRateSearchEventWindow,
   findLatestRateSearch,
   listLatestRateSearchesForTrip,
   listOpenRateSearchesForTrip,
@@ -129,6 +140,8 @@ export {
   findRateSearchByEventId,
   findRateSearchResultById,
   insertRateSearch,
+  insertRateSearchResult,
+  updateRateSearchResult,
   type InsertRateSearchEventInput,
   type InsertRateSearchResultInput,
   type StoredRateSearch,

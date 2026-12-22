@@ -26,6 +26,16 @@ const BOARD_RE =
   /\b(BB|HB|FB|AI|RO|bed\s*&\s*breakfast|half\s*board|full\s*board|all\s*inclusive|room\s*only)\b/i;
 const TAX_RE =
   /\b(?:tax|gst|vat)\b[^%\n]{0,16}(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*(?:tax|gst|vat)\b/i;
+const ROOM_RE =
+  /(?:^|\n)\s*(?:room|villa|suite|category)\s*[:\-]\s*([^\n]+)/i;
+const CANCEL_LINE_RE = /[^\n]*\bcancel[^\n]*/i;
+const DEADLINE_RE = /\b(20\d{2}-\d{2}-\d{2})\b/;
+const PAYMENT_LINE_RE =
+  /[^\n]*(?:deposit|prepay|pay at(?: the)? hotel|card guarantee|credit card|pay now)[^\n]*/i;
+const INCLUDES_RE =
+  /(?:includes?|including|inclusions?)\s*[:\-]?\s*([^\n]+)/i;
+const TAX_INCLUDED_RE = /\b(?:tax(?:es)? included|incl(?:usive)? of tax(?:es)?)\b/i;
+const TAX_EXTRA_RE = /\b(?:plus|excluding|excl\.?)\s+tax(?:es)?\b/i;
 
 function parseAmount(text: string): number | null {
   const match = text.match(MONEY_RE) ?? text.match(BARE_MONEY_RE);
@@ -81,6 +91,19 @@ export function parseOfflineQuote(
     taxPercentage != null && Number.isFinite(taxPercentage) && taxPercentage >= 0
       ? taxPercentage
       : null;
+  const roomName = text.match(ROOM_RE)?.[1]?.trim() || null;
+  const cancellation = text.match(CANCEL_LINE_RE)?.[0]?.trim() || null;
+  const cancelDeadline = cancellation?.match(DEADLINE_RE)?.[1] ?? null;
+  const payment = text.match(PAYMENT_LINE_RE)?.[0]?.trim() || null;
+  const inclusions = (text.match(INCLUDES_RE)?.[1] ?? "")
+    .split(/[,;]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const taxInclusive = TAX_INCLUDED_RE.test(text)
+    ? true
+    : TAX_EXTRA_RE.test(text)
+      ? false
+      : null;
 
   if (cost == null) {
     return { status: "empty", fields: null, warnings };
@@ -89,16 +112,24 @@ export function parseOfflineQuote(
   const fields: RawRateInput = {
     property_id: input.property_id ?? null,
     property_name: input.property_name ?? null,
+    room_name: roomName,
     board,
     check_in: input.check_in,
     check_out: input.check_out,
     currency,
     cost_internal: cost,
     rate_source_code: input.rate_source_code ?? "offline_manual",
-    inclusions: [],
+    inclusions,
+    cancellation_summary: cancellation,
+    payment_summary: payment,
     availability_status: "on_request",
     raw: {
       paste_text: text,
+      benefits: inclusions,
+      cancel_deadline: cancelDeadline,
+      tax_inclusive: taxInclusive,
+      taxes_included: taxInclusive,
+      rate_terms: payment,
       ...(tax != null ? { tax_percentage: tax } : {}),
     },
   };

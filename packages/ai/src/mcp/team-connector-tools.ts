@@ -41,7 +41,8 @@ const TRIP_ID_REQUIRED = new Set([
   "trip_undo",
   "trip_remove_stay",
   "rates_get_snapshot",
-  "rates_price_check",
+  "rates_shop_status",
+  "rates_explain_ref",
   "rates_use_pasted_quote",
   "quote_list_lines",
   "quote_preview",
@@ -62,6 +63,7 @@ const TRIP_ID_OPTIONAL = new Set([
   "hotel_get",
   "place_get_notes",
   "rates_search",
+  "rates_price_check",
 ]);
 
 const TRIP_ID_DESCRIPTION =
@@ -243,6 +245,53 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
   },
 ];
 
+const RATES_SHOP_STATUS_SCHEMA = z.object({}).strict();
+const RATES_EXPLAIN_REF_SCHEMA = z
+  .object({
+    rate_ref: z
+      .string()
+      .uuid()
+      .describe("rate_ref from a saved client option on this trip."),
+  })
+  .strict();
+
+function mcpOnlyToolSpec(input: {
+  name: string;
+  description: string;
+  schema: z.ZodTypeAny;
+}): McpToolSpec {
+  const permission = teamMcpToolPermission(input.name);
+  if (!permission) {
+    throw new Error(`Team connector tool ${input.name} is not registered.`);
+  }
+  return {
+    name: input.name,
+    title: titleOf(input.name),
+    description: mcpDescription(input.name, input.description),
+    audienceAllowlist: TEAM_AUDIENCE,
+    mode: "read",
+    requiredPermission: permission,
+    inputSchema: mcpInputSchema(input.name, input.schema),
+    outputSchema: teamMcpOutputSchema(input.name),
+  };
+}
+
+/** Reads that live on the MCP door only. Studio trip chat does not register them. */
+const MCP_ONLY_TOOLS: readonly McpToolSpec[] = [
+  mcpOnlyToolSpec({
+    name: "rates_shop_status",
+    description:
+      "Read shop freshness for this trip: open, stale, expired, or none, with party, ages, and hotels.",
+    schema: RATES_SHOP_STATUS_SCHEMA,
+  }),
+  mcpOnlyToolSpec({
+    name: "rates_explain_ref",
+    description:
+      "Read one trip shop row by rate_ref. Returns room, meal, cancel, tax, benefits, and source.",
+    schema: RATES_EXPLAIN_REF_SCHEMA,
+  }),
+];
+
 /**
  * Team MCP allowlist. Only names in this list may be called.
  */
@@ -264,6 +313,8 @@ export const TEAM_MCP_ALLOWED_TOOLS = [
   "trip_propose_split",
   "rates_search",
   "rates_get_snapshot",
+  "rates_shop_status",
+  "rates_explain_ref",
   "rates_price_check",
   "quote_list_lines",
   "quote_preview",
@@ -305,6 +356,7 @@ const AGENT_TOOL_NAMES = [
 const REGISTERED_TEAM_MCP_TOOLS: readonly McpToolSpec[] = [
   ...IDENTITY_TOOLS,
   ...AGENT_TOOL_NAMES.map(agentToolSpec),
+  ...MCP_ONLY_TOOLS,
 ];
 
 const TEAM_MCP_ALLOWED_SET = new Set<string>(TEAM_MCP_ALLOWED_TOOLS);
