@@ -1,5 +1,5 @@
 /** Recorded when Claude loads the advisor skill. Bump when the rules change. */
-export const ADVISOR_SKILL_VERSION = "ADVISOR_SKILL_V1.87";
+export const ADVISOR_SKILL_VERSION = "ADVISOR_SKILL_V1.66";
 
 export const ADVISOR_SKILL_NAME = "advisor_skill";
 export const ADVISOR_SKILL_URI = "pureluxe://skills/advisor";
