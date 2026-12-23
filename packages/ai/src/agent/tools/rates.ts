@@ -178,7 +178,7 @@ export const ratesSearchTool = defineAgentTool({
     "Use when the advisor names hotels for prices, asks for rates / cheapest / compare costs, or says \"need rates\" / \"suggest and get rates\". Pass hotels in one call (max 5); they run in parallel. Never ask \"Search rates?\". Pass sticky primary client_id when a client is selected and no trip is open. If research is for some of the household, pass those travellers[].client_id values as traveller_ids. Never pass names. rooms, adults, children, and child_ages stay the shop occupancy. When a trip is open, fit follows trip travellers; omit traveller_ids.",
     "Do not use after hotel_find when the advisor only asked to suggest or find hotels — wait until they ask for rates in plain text.",
     "When suggest-and-rates in one message: rates_search the top 1–2 named picks (prefer contracted / open with sabre_hotel_code). Preferred/guide-only with no code: still call rates_search — Studio resolves a live hotel by destination + name when clear; if preferred_no_rates, offer paste + alts.",
-    "Named hotel not in PureLuxe, or Preferred without a mapped code: still call rates_search with destination + hotel name — Studio resolves a live hotel code when the match is clear, then shops. If status is several_matches: ask which exact name (never guess). If not_in_pureluxe / unmapped / preferred_no_rates after search: paste or suggest a hotel you can price. Prefer passing hotel_codes from hotel_find open rows when you already have them.",
+    "Named hotel not in PureLuxe, or Preferred without a mapped code: still call rates_search with destination + hotel name — Studio resolves a live hotel code when the match is clear, then shops. If status is several_matches: ask which exact name (never guess). If not_in_pureluxe / unmapped / preferred_no_rates after search: paste or suggest a hotel you can price. Prefer passing property_ids and hotel_codes from hotel_find open rows when you already have them.",
     "When the client already chose a room and the advisor only wants today's price: use rates_price_check instead of this tool. Do not re-open a shopping rates table for a pure price recheck.",
     "When the advisor also wants the hotel on the trip itinerary, call trip_set_stays in the same turn, then this. Pricing alone does not need trip_set_stays.",
     "Do not use for place questions (place_get_notes) or to list hotels without prices (hotel_find).",
@@ -233,6 +233,12 @@ export const ratesSearchTool = defineAgentTool({
         .optional()
         .describe(
           "Long Sabre HotelCode values keyed by hotel name from hotel_find sabre_hotel_code, including contracted hotels and live suggestions. Pass every returned code so the shop can use the saved mapping.",
+        ),
+      property_ids: z
+        .record(z.string().trim().min(1).max(120), z.string().uuid())
+        .optional()
+        .describe(
+          "Rate Layer property_id values keyed by hotel name from hotel_find. Pass every returned property_id so the shop uses that hotel record and does not rematch by name.",
         ),
       currency: z
         .string()
@@ -370,6 +376,14 @@ export const ratesSearchTool = defineAgentTool({
               .filter(([name, code]) => name.length > 0 && code.length > 0),
           )
         : undefined;
+    const propertyIds =
+      input.property_ids && Object.keys(input.property_ids).length > 0
+        ? Object.fromEntries(
+            Object.entries(input.property_ids)
+              .map(([name, id]) => [name.trim(), id.trim()] as const)
+              .filter(([name, id]) => name.length > 0 && id.length > 0),
+          )
+        : undefined;
     const roomOccupancies =
       input.room_occupancies?.map((row) => ({
         adults: row.adults,
@@ -390,6 +404,8 @@ export const ratesSearchTool = defineAgentTool({
       roomOccupancies,
       hotelCodes:
         hotelCodes && Object.keys(hotelCodes).length > 0 ? hotelCodes : undefined,
+      propertyIds:
+        propertyIds && Object.keys(propertyIds).length > 0 ? propertyIds : undefined,
       currency: input.currency ? input.currency.trim().toUpperCase() : undefined,
       ratePrograms:
         input.rate_programs && input.rate_programs.length > 0

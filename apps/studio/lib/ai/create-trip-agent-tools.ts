@@ -409,6 +409,7 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
           childAges: input.childAges,
           roomOccupancies: input.roomOccupancies,
           hotelCodes: input.hotelCodes,
+          propertyIds: input.propertyIds,
           currency: input.currency,
           ratePrograms: input.ratePrograms,
           includeNegotiated: input.includeNegotiated,

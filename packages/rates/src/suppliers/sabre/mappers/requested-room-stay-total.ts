@@ -107,6 +107,7 @@ export function multiplyQuoteForRooms(
   const amountAfterTax = scaleNumber(raw.amount_after_tax, rooms);
   const amountBeforeTax = scaleNumber(raw.amount_before_tax, rooms);
   const taxAmount = scaleNumber(raw.tax_amount, rooms);
+  const feeAmount = scaleNumber(raw.fee_amount, rooms);
   const averageNightly = scaleNumber(raw.average_nightly_rate, rooms);
   const highestNightly = scaleNumber(raw.highest_nightly_rate, rooms);
   const nightly = scaleNightly(raw.nightly_rates, rooms);
@@ -131,6 +132,7 @@ export function multiplyQuoteForRooms(
           ? { amount_before_tax: amountBeforeTax }
           : {}),
         ...(taxAmount != null ? { tax_amount: taxAmount } : {}),
+        ...(feeAmount != null ? { fee_amount: feeAmount } : {}),
         ...(averageNightly != null
           ? { average_nightly_rate: averageNightly }
           : {}),
@@ -153,6 +155,9 @@ function sumRoomQuotes(quotes: RawRateInput[], rooms: number): RawRateInput {
   );
   const taxValues = quotes
     .map((quote) => quote.raw?.tax_amount)
+    .filter((value): value is number => typeof value === "number");
+  const feeValues = quotes
+    .map((quote) => quote.raw?.fee_amount)
     .filter((value): value is number => typeof value === "number");
   const afterTax = quotes
     .map((quote) => quote.raw?.amount_after_tax)
@@ -186,6 +191,13 @@ function sumRoomQuotes(quotes: RawRateInput[], rooms: number): RawRateInput {
           ? {
               tax_amount: roundMoney(
                 taxValues.reduce((sum, value) => sum + value, 0),
+              ),
+            }
+          : {}),
+        ...(feeValues.length === quotes.length
+          ? {
+              fee_amount: roundMoney(
+                feeValues.reduce((sum, value) => sum + value, 0),
               ),
             }
           : {}),

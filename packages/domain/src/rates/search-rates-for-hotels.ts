@@ -1,6 +1,7 @@
 import type { RateCompareCard } from "@pureluxe/shared";
 import {
   findActivePropertyById,
+  findActivePropertyIdBySabreCode,
   findCurrencyForDestination,
   listActiveHotelsInDestination,
   listClientPreferences,
@@ -21,7 +22,11 @@ import {
 } from "@pureluxe/rates";
 import { AppError, rateMessages, rateSearchLimitFailure } from "@pureluxe/shared";
 
-import { matchPropertyByName } from "../rate-helpers/match-property";
+import {
+  matchPropertyByName,
+  namesLooselyMatch,
+  type PropertyNameMatch,
+} from "../rate-helpers/match-property";
 import {
   filterShoppablePropertyIds,
   propertyHasShoppableRates,
@@ -230,6 +235,11 @@ export type SearchRatesForHotelsInput = {
    * When present, shops by code with `property_id` null (no properties write).
    */
   hotelCodes?: Record<string, string>;
+  /**
+   * Rate Layer property ids keyed by hotel name from hotel_find.
+   * When present and the name still matches, skip fuzzy name search.
+   */
+  propertyIds?: Record<string, string>;
   /** Explicit ISO 4217 currency override (e.g. "GBP", "JPY"). Defaults to hotel/destination native currency. */
   currency?: string;
   /** Optional programme labels to filter gds_negotiated (e.g. ["Four Seasons"]). */
@@ -915,6 +925,32 @@ function lookupHotelCode(
   return null;
 }
 
+function lookupPropertyId(
+  hotelName: string,
+  propertyIds: Record<string, string> | undefined,
+): string | null {
+  return lookupHotelCode(hotelName, propertyIds);
+}
+
+async function matchKnownProperty(
+  hotelName: string,
+  propertyId: string | null,
+): Promise<PropertyNameMatch | null> {
+  const id = propertyId?.trim();
+  if (!id) return null;
+  const property = await findActivePropertyById(id);
+  if (!property) return null;
+  const typed = hotelName.trim();
+  if (
+    typed &&
+    !namesLooselyMatch(property.name, typed) &&
+    !(property.aliases ?? []).some((alias) => namesLooselyMatch(alias, typed))
+  ) {
+    return null;
+  }
+  return { status: "linked", names: [property.name], property };
+}
+
 /** Attach verified nearby windows on sold-out shops — never mutates trip stays. */
 async function withNearbyDateSuggestions(
   outcome: HotelRateSearchOutcome,
@@ -990,6 +1026,7 @@ async function searchOneHotel(input: {
   marketCodes: string[];
   memberId: string;
   hotelCode?: string | null;
+  propertyId?: string | null;
   explicitCurrency?: string | null;
   destinationCurrency?: string | null;
   ratePrograms?: string[];
@@ -1124,9 +1161,21 @@ async function searchOneHotel(input: {
     }
   }
 
-  const match = await matchPropertyByName(input.hotel, {
-    destination: input.destination,
-  });
+  const known =
+    (await matchKnownProperty(input.hotel, input.propertyId ?? null)) ??
+    (openCode
+      ? await matchKnownProperty(
+          input.hotel,
+          await findActivePropertyIdBySabreCode(openCode),
+        )
+      : null);
+  const match =
+    known ??
+    (await matchPropertyByName(input.hotel, {
+      destination: input.destination,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+    }));
   // A shortlist code must not skip Rate Layer routing. Contracted / Waldorf
   // hotels stay on the property path even when hotel_codes is present.
   if (openCode && (match.status !== "linked" || !match.property)) {
@@ -1540,6 +1589,7 @@ export async function searchRatesForHotels(
               marketCodes: party.client_market_codes,
               memberId: actor.memberId,
               hotelCode: lookupHotelCode(hotel, input.hotelCodes),
+              propertyId: lookupPropertyId(hotel, input.propertyIds),
               explicitCurrency,
               destinationCurrency,
               ratePrograms:

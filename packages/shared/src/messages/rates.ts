@@ -363,6 +363,10 @@ export const rateMessages = {
     contractAvailabilityNotChecked: "Availability not checked.",
     taxAmountNotInStayCurrency: (taxCurrency: string, stayCurrency: string) =>
       `Tax amount was returned in ${taxCurrency}, not the stay currency ${stayCurrency}. Stay total stays in ${stayCurrency}. A missing tax amount does not mean there is no tax. Do not convert.`,
+    feeAmountNotInStayCurrency: (feeCurrency: string, stayCurrency: string) =>
+      `Fee amount was returned in ${feeCurrency}, not the stay currency ${stayCurrency}. Stay total stays in ${stayCurrency}. A missing fee amount does not mean there are no fees. Do not convert.`,
+    taxFeeSplitUnconfirmed:
+      "Stay total is the after-tax amount. Do not add tax on top of it. Tax and fees on this row do not add up to that stay total, so the tax and fee split was not confirmed.",
     freeNightOnRate:
       "This rate includes a free night. Nightly rates show 0.00 for that night when Sabre returned it.",
     contractedOccupancyUnknown:

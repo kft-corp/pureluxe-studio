@@ -363,6 +363,10 @@ export function applyConfirmedRate(
     raw.tax_amount = confirmed.tax_amount;
     if (confirmed.tax_currency) raw.tax_currency = confirmed.tax_currency;
   }
+  if (confirmed.fee_amount != null) {
+    raw.fee_amount = confirmed.fee_amount;
+    if (confirmed.fee_currency) raw.fee_currency = confirmed.fee_currency;
+  }
   // Tax included vs extra follows the flag / notes, not a present tax amount.
   if (confirmed.tax_inclusive != null) raw.tax_inclusive = confirmed.tax_inclusive;
   if (confirmed.fees_inclusive != null) raw.fees_inclusive = confirmed.fees_inclusive;
@@ -414,11 +418,13 @@ export function keepRequestedRoomStayTotal(
   }
   const raw = { ...rawOf(confirmed) };
   const taxAmount = scaleConfirmedNumber(raw.tax_amount, shopRooms);
+  const feeAmount = scaleConfirmedNumber(raw.fee_amount, shopRooms);
   const amountAfterTax = scaleConfirmedNumber(raw.amount_after_tax, shopRooms);
   const amountBeforeTax = scaleConfirmedNumber(raw.amount_before_tax, shopRooms);
   const averageNightly = scaleConfirmedNumber(raw.average_nightly_rate, shopRooms);
   const penaltyAmount = scaleConfirmedNumber(raw.cancel_penalty_amount, shopRooms);
   if (taxAmount != null) raw.tax_amount = taxAmount;
+  if (feeAmount != null) raw.fee_amount = feeAmount;
   if (amountAfterTax != null) raw.amount_after_tax = amountAfterTax;
   if (amountBeforeTax != null) raw.amount_before_tax = amountBeforeTax;
   if (averageNightly != null) raw.average_nightly_rate = averageNightly;

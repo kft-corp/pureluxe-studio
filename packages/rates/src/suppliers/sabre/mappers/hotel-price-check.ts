@@ -9,6 +9,7 @@ import {
   pickCommissionFacts,
   pickMealsIncluded,
   pickNightlyRates,
+  pickFeeAmount,
   pickRefundable,
   pickTaxAmount,
   taxInclusiveFromRateNotes,
@@ -64,6 +65,8 @@ export type SabrePriceCheckConfirmed = {
   nightly_rates: Array<{ start: string; end: string; amount: number; currency: string }>;
   tax_amount: number | null;
   tax_currency: string | null;
+  fee_amount: number | null;
+  fee_currency: string | null;
   tax_inclusive: boolean | null;
   fees_inclusive: boolean | null;
   commission: {
@@ -255,17 +258,17 @@ function flattenPriceCheckRate(
     plan;
   const convertedInfo = firstConvertedRateInfo(hotelRateInfo);
   const localInfo = firstLocalRateInfo(hotelRateInfo);
+  const roomDesc =
+    asRecord(room?.RoomDescription) ?? asRecord(room?.roomDescription);
   return {
     ...money,
     RatePlanName: asString(plan.RatePlanName) ?? asString(plan.ratePlanName),
+    RoomDescription: roomDesc,
     RatePlanDescriptionTexts: textList(
       asRecord(plan.RatePlanDescription)?.Text ??
         asRecord(plan.ratePlanDescription)?.text,
     ),
-    RoomDescriptionTexts: textList(
-      asRecord(room?.RoomDescription)?.Text ??
-        asRecord(room?.roomDescription)?.text,
-    ),
+    RoomDescriptionTexts: textList(roomDesc?.Text ?? roomDesc?.text),
     RatePlanInclusions: plan.RatePlanInclusions ?? plan.ratePlanInclusions,
     MealsIncluded: plan.MealsIncluded ?? plan.mealsIncluded ?? money.MealsIncluded,
     CancelPenalties: money.CancelPenalties ?? plan.CancelPenalties,
@@ -303,6 +306,7 @@ function confirmedMealHay(
 ): string {
   return [
     asString(rate.RatePlanName),
+    asString(asRecord(rate.RoomDescription)?.Name),
     planDescription,
     roomDescription,
     asString(asRecord(rate.MealsIncluded)?.MealPlanDescription) ??
@@ -370,6 +374,7 @@ function confirmedFromPriceCheck(
   }
   const meals = pickMealsIncluded(rate);
   const tax = pickTaxAmount(rate);
+  const fee = pickFeeAmount(rate);
   const taxInclusive =
     asSabreBool(rate.TaxInclusive) ?? taxInclusiveFromRateNotes(notes);
   const roomDescription =
@@ -400,6 +405,8 @@ function confirmedFromPriceCheck(
     nightly_rates: pickNightlyRates(rate),
     tax_amount: tax.amount,
     tax_currency: tax.currency,
+    fee_amount: fee.amount,
+    fee_currency: fee.currency,
     tax_inclusive: taxInclusive,
     fees_inclusive: asSabreBool(rate.AdditionalFeesInclusive),
     commission: pickCommissionFacts(rate),

@@ -351,6 +351,7 @@ export async function searchRatesWithClientFit(
       childAges: input.childAges,
       roomOccupancies: input.roomOccupancies,
       hotelCodes: input.hotelCodes,
+      propertyIds: input.propertyIds,
       currency: input.currency,
       ratePrograms: input.ratePrograms,
       includeNegotiated: input.includeNegotiated,

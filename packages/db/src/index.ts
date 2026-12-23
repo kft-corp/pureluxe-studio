@@ -22,6 +22,7 @@ export {
   findActivePropertyWithSupplierCodes,
   saveAutoDiscoveredSabreHotel,
   logSabreHotelIdentity,
+  findActivePropertyIdBySabreCode,
   listPropertySabreStatuses,
   findContractByExternalKey,
   findContractedRateByRoomCategory,

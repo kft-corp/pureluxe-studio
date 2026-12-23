@@ -59,6 +59,7 @@ export type RatesSearchInput = {
   childAges?: number[];
   roomOccupancies?: RatesRoomOccupancy[];
   hotelCodes?: Record<string, string>;
+  propertyIds?: Record<string, string>;
   currency?: string;
   ratePrograms?: string[];
   includeNegotiated?: boolean;

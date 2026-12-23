@@ -94,6 +94,7 @@ export {
   type UpdatePropertyInput,
 } from "./properties";
 export {
+  findActivePropertyIdBySabreCode,
   logSabreHotelIdentity,
   type LogSabreHotelIdentityInput,
   type LogSabreHotelIdentityResult,

@@ -94,7 +94,7 @@ export type TeamRateOption = {
   average_nightly_rate: number | null;
   highest_nightly_rate: number | null;
   tax_amount: number | null;
-  /** Set when a tax amount exists but is not in the stay currency. */
+  /** Set when tax/fee amounts are missing from the stay currency, or the split does not add up. */
   tax_amount_note: string | null;
   fee_amount: number | null;
   tax_inclusive: boolean | null;
@@ -168,6 +168,8 @@ export type TeamRateRoomGroup = {
     tax_inclusive: boolean | null;
     tax_amount: number | null;
     tax_amount_note: string | null;
+    fee_amount: number | null;
+    fee_lines: string[];
     fees_inclusive: boolean | null;
     amount_before_tax: number | null;
     amount_after_tax: number | null;
@@ -391,6 +393,68 @@ function taxAmountForShownRow(
   return { amount, note: null };
 }
 
+/** Fee amount only when stored in the stay currency. */
+function feeAmountForShownRow(
+  raw: Record<string, unknown>,
+  stayCurrency: string,
+): { amount: number | null; note: string | null } {
+  const amount = asRawNumber(raw.fee_amount);
+  if (amount == null || amount === 0) return { amount: null, note: null };
+  const feeCurrency = asRawString(raw.fee_currency);
+  const stay = stayCurrency.trim().toUpperCase();
+  if (feeCurrency && feeCurrency.trim().toUpperCase() !== stay) {
+    return {
+      amount: null,
+      note: rateMessages.warn.feeAmountNotInStayCurrency(
+        feeCurrency.trim().toUpperCase(),
+        stay,
+      ),
+    };
+  }
+  return { amount, note: null };
+}
+
+function moneyNear(left: number, right: number): boolean {
+  return Math.abs(left - right) <= 0.05;
+}
+
+/**
+ * Stay total stays Sabre after-tax. If before + tax + fees does not reach
+ * that total, keep the stay total and mark the split unconfirmed.
+ */
+function stayMoneySplitNote(input: {
+  stayTotal: number;
+  amountBeforeTax: number | null;
+  amountAfterTax: number | null;
+  taxAmount: number | null;
+  feeAmount: number | null;
+}): string | null {
+  const after = input.amountAfterTax ?? input.stayTotal;
+  if (!Number.isFinite(after) || input.amountBeforeTax == null) return null;
+  const tax = input.taxAmount ?? 0;
+  const fees = input.feeAmount ?? 0;
+  const before = input.amountBeforeTax;
+  if (
+    moneyNear(before + tax, after) ||
+    moneyNear(before + tax + fees, after)
+  ) {
+    return null;
+  }
+  return rateMessages.warn.taxFeeSplitUnconfirmed;
+}
+
+function joinMoneyNotes(
+  ...notes: Array<string | null | undefined>
+): string | null {
+  const unique: string[] = [];
+  for (const note of notes) {
+    const text = note?.trim() ?? "";
+    if (!text || unique.includes(text)) continue;
+    unique.push(text);
+  }
+  return unique.length > 0 ? unique.join(" ") : null;
+}
+
 function notesWithTaxNote(
   notes: string[],
   taxNote: string | null,
@@ -483,12 +547,29 @@ export function hotelRoomCategoryName(
 }
 
 /**
+ * Sabre often glues a floor label onto the size:
+ * "FLR 3-9.269 SQFT" is floors 3-9 and 269 sq ft, not 9.269.
+ * Split lists use the same glue: "FLR 3-4 AND 6-8.603 SQFT" is 603 sq ft.
+ * Strip that prefix before reading size.
+ */
+const FLOOR_TOKEN = String.raw`\d+(?:\s*[-–]\s*\d+)?`;
+const FLOOR_LIST = String.raw`${FLOOR_TOKEN}(?:\s*(?:AND|&|,)\s*${FLOOR_TOKEN})*`;
+const FLOOR_SIZE_PREFIX_RE = new RegExp(
+  String.raw`\b(?:floors?|flrs?|fl)\.?\s*${FLOOR_LIST}\.(?=\d)`,
+  "gi",
+);
+
+/**
  * Room size from Sabre room text. Uses only figures Sabre wrote.
  */
 export function hotelRoomSize(
   roomDescription: string | null | undefined,
 ): string | null {
-  const text = roomDescription?.replace(/\s+/g, " ").trim();
+  const text = roomDescription
+    ?.replace(/\s+/g, " ")
+    .replace(FLOOR_SIZE_PREFIX_RE, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!text) return null;
   const both = text.match(
     /(\d+(?:\.\d+)?)\s*(?:M2|SQM|SQ\.?\s*M)\s*[-/]?\s*(\d+(?:\.\d+)?)\s*(?:FT2|SQFT|SQ\.?\s*FT)/i,
@@ -559,6 +640,18 @@ export function teamRateOptionFromNormalized(
     rate_plan_description: ratePlanDescription,
   });
   const taxShown = taxAmountForShownRow(raw, option.currency);
+  const feeShown = feeAmountForShownRow(raw, option.currency);
+  const moneyNote = joinMoneyNotes(
+    taxShown.note,
+    feeShown.note,
+    stayMoneySplitNote({
+      stayTotal: option.cost_internal,
+      amountBeforeTax: asRawNumber(raw.amount_before_tax),
+      amountAfterTax: asRawNumber(raw.amount_after_tax),
+      taxAmount: taxShown.amount,
+      feeAmount: feeShown.amount,
+    }),
+  );
   return {
     property_id: option.property_id,
     property_name: option.property_name,
@@ -633,8 +726,8 @@ export function teamRateOptionFromNormalized(
     ),
     highest_nightly_rate: asRawNumber(raw.highest_nightly_rate),
     tax_amount: taxShown.amount,
-    tax_amount_note: taxShown.note,
-    fee_amount: asRawNumber(raw.fee_amount),
+    tax_amount_note: moneyNote,
+    fee_amount: feeShown.amount,
     tax_inclusive:
       asRawBool(raw.tax_inclusive) ?? asRawBool(raw.taxes_included),
     fees_inclusive: asRawBool(raw.fees_inclusive),
@@ -654,7 +747,7 @@ export function teamRateOptionFromNormalized(
     fee_lines: asRawStringList(raw.fee_lines),
     nightly_rates: nightlyFromRaw(raw.nightly_rates),
     rate_terms: asRawString(raw.rate_terms),
-    rate_notes: notesWithTaxNote(asRawStringList(raw.rate_notes), taxShown.note),
+    rate_notes: notesWithTaxNote(asRawStringList(raw.rate_notes), moneyNote),
     limited_availability: asRawBool(raw.limited_availability),
     advance_purchase: asRawBool(raw.advance_purchase),
     occupancy_adults: asRawNumber(raw.occupancy_adults),
@@ -742,6 +835,8 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         tax_inclusive: row.tax_inclusive,
         tax_amount: row.tax_amount,
         tax_amount_note: row.tax_amount_note,
+        fee_amount: row.fee_amount,
+        fee_lines: row.fee_lines,
         fees_inclusive: row.fees_inclusive,
         amount_before_tax: row.amount_before_tax,
         amount_after_tax: row.amount_after_tax,
@@ -1147,8 +1242,16 @@ function shownMealFromRate(rate: Record<string, unknown>): string | null {
     typeof rate.meal_plan_description === "string"
       ? rate.meal_plan_description.trim()
       : "";
+  const roomName =
+    typeof rate.room_name === "string" ? rate.room_name.trim() : "";
+  const roomDesc =
+    typeof rate.room_description === "string"
+      ? rate.room_description.trim()
+      : "";
   const breakfast =
     textIndicatesBreakfastIncluded(planName) ||
+    textIndicatesBreakfastIncluded(roomName) ||
+    textIndicatesBreakfastIncluded(roomDesc) ||
     textIndicatesBreakfastIncluded(mealDesc) ||
     textIndicatesBreakfastIncluded(planDesc);
   if (breakfast && isRoomOnlyMeal(meal)) return "Breakfast";
@@ -1252,6 +1355,8 @@ function shownMcpRoomRate(
     amount_after_tax: rate.amount_after_tax,
     tax_amount: rate.tax_amount,
     tax_amount_note: rate.tax_amount_note,
+    fee_amount: rate.fee_amount,
+    fee_lines: asBenefitLines(rate.fee_lines),
     tax_inclusive: rate.tax_inclusive,
     fees_inclusive: rate.fees_inclusive,
     guarantee_type: rate.guarantee_type,
@@ -1374,6 +1479,9 @@ export function overlayConfirmedShownRow(
     shownMealFromRate({
       meal: asShownString(shown.meal) ?? option.meal,
       board: asShownString(shown.board) ?? option.board,
+      room_name: roomName,
+      room_description:
+        asShownString(shown.room_description) ?? option.room_description,
       rate_plan_name: planName,
       rate_plan_description:
         asShownString(shown.rate_plan_description) ?? option.rate_plan_description,
@@ -1437,6 +1545,8 @@ export function overlayConfirmedShownRow(
       asShownNumber(shown.amount_after_tax) ?? option.amount_after_tax,
     tax_amount: asShownNumber(shown.tax_amount) ?? option.tax_amount,
     tax_amount_note: asShownString(shown.tax_amount_note) ?? option.tax_amount_note,
+    fee_amount: asShownNumber(shown.fee_amount) ?? option.fee_amount,
+    fee_lines: asShownStringList(shown.fee_lines) ?? option.fee_lines,
     tax_inclusive: asShownBool(shown.tax_inclusive) ?? option.tax_inclusive,
     fees_inclusive: asShownBool(shown.fees_inclusive) ?? option.fees_inclusive,
     guarantee_type: asShownString(shown.guarantee_type) ?? option.guarantee_type,
@@ -1675,6 +1785,9 @@ function slimMcpPriceCheckConfirmed(
     nightly_rates: Array.isArray(row.nightly_rates) ? row.nightly_rates : [],
     tax_amount: taxAmount,
     tax_currency: taxAmount != null ? (row.tax_currency ?? null) : null,
+    fee_amount: typeof row.fee_amount === "number" ? row.fee_amount : null,
+    fee_currency:
+      typeof row.fee_amount === "number" ? (row.fee_currency ?? null) : null,
     tax_inclusive: row.tax_inclusive ?? null,
     fees_inclusive: row.fees_inclusive ?? null,
     commission: slimMcpPriceCheckCommission(row.commission),

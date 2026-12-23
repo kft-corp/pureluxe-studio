@@ -264,6 +264,14 @@ async function searchActivePropertiesByName(
   return (data ?? []) as Property[];
 }
 
+/** Active property mapped to this Sabre hotel code, if one exists. */
+export async function findActivePropertyIdBySabreCode(
+  hotelCode: string,
+): Promise<string | null> {
+  const found = await findActiveSabreCodeByValue(hotelCode);
+  return found?.propertyId ?? null;
+}
+
 async function findActiveSabreCodeByValue(
   hotelCode: string,
 ): Promise<{ propertyId: string; row: PropertySupplierCode } | null> {

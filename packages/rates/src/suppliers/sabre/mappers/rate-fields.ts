@@ -96,11 +96,19 @@ function looksLikeRoomNamePolicy(text: string): boolean {
   );
 }
 
-/** "No breakfast" / "breakfast not included" — never treat as included. */
+/** Same meal word Sabre writes as breakfast, bkfst, or bkfast. */
+const BREAKFAST_WORD = String.raw`(?:breakfast|b(?:rea)?kfa?st)`;
+const DENIES_BREAKFAST_RE = new RegExp(
+  String.raw`\b(?:no|not|without|w\/o|exclud(?:e|es|ed)|exclusive\s+of|does\s+not\s+include)\b[\s\w/-]{0,28}\b${BREAKFAST_WORD}\b|\b${BREAKFAST_WORD}\b[\s\w/-]{0,20}\b(?:not\s+included|excluded|not\s+available)`,
+  "i",
+);
+const SHORT_BREAKFAST_WORD_RE = new RegExp(String.raw`\b${BREAKFAST_WORD}\b`, "i");
+/** Sabre shorthand: "W BKFST", "W/ BKFAST", "WITH BREAKFAST". */
+const WITH_BREAKFAST_RE = /\b(?:w|w\/|with)\s*b(?:rea)?kfa?st\b/i;
+
+/** "No breakfast" / "bkfst not included" — never treat as included. */
 function deniesBreakfast(text: string): boolean {
-  return /\b(?:no|not|without|exclud(?:e|es|ed)|exclusive\s+of|does\s+not\s+include)\b[\s\w/-]{0,28}\bbreakfast\b|\bbreakfast\b[\s\w/-]{0,20}\b(?:not\s+included|excluded|not\s+available)/i.test(
-    text,
-  );
+  return DENIES_BREAKFAST_RE.test(text);
 }
 
 /**
@@ -124,6 +132,7 @@ export function textIndicatesBreakfastIncluded(
   if (/\bbreakfast\s+included\b/i.test(raw)) return true;
   if (/\bincludes?\s+breakfast\b/i.test(raw)) return true;
   if (/\bwith\s+breakfast\b/i.test(raw)) return true;
+  if (WITH_BREAKFAST_RE.test(raw)) return true;
   if (/\bap\b[\s\w-]{0,24}\bbreakfast\b/i.test(raw)) return true;
   // Sabre partner blurbs often use INCL BKFST instead of "breakfast included".
   if (/\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(raw)) {
@@ -139,7 +148,7 @@ export function textIndicatesBreakfastIncluded(
   }
 
   // Short meal labels only (≤40 chars) — not marketing paragraphs.
-  if (raw.length <= 40 && /\bbreakfast\b/i.test(raw)) return true;
+  if (raw.length <= 40 && SHORT_BREAKFAST_WORD_RE.test(raw)) return true;
 
   return false;
 }
@@ -211,7 +220,15 @@ function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
   }
 
   // 2) Rate plan name (common when MealPlan stays RO).
+  // Some hotels put the same plan wording on RoomDescription.Name.
   if (textIndicatesBreakfastIncluded(asString(rate.RatePlanName))) return true;
+  if (
+    textIndicatesBreakfastIncluded(
+      asString(asRecord(rate.RoomDescription)?.Name),
+    )
+  ) {
+    return true;
+  }
 
   // 3) Inclusions — strong positive only.
   const inclusions = asRecord(rate.RatePlanInclusions);
@@ -236,8 +253,9 @@ function rateMentionsBreakfast(rate: Record<string, unknown>): boolean {
     if (textIndicatesBreakfastIncluded(text) && text.trim().length > 40) {
       return true;
     }
+    if (WITH_BREAKFAST_RE.test(text)) return true;
     if (
-      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\bwith\s+breakfast\b|\b(?:daily\s+)?(?:full|buffet|english|continental)\s+breakfast\b|\bbreakfast\s+for\s+(?:two|2)\b|\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(
+      /\bbreakfast\s+included\b|\bincludes?\s+breakfast\b|\b(?:daily\s+)?(?:full|buffet|english|continental)\s+breakfast\b|\bbreakfast\s+for\s+(?:two|2)\b|\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(
         text,
       )
     ) {
@@ -1006,6 +1024,18 @@ export function pickTaxAmount(rate: Record<string, unknown>): {
   return {
     amount: asNumber(taxes?.Amount),
     currency: asString(taxes?.CurrencyCode) ?? asString(rate.CurrencyCode),
+  };
+}
+
+/** Fee total from ConvertedRateInfo.Fees when present. */
+export function pickFeeAmount(rate: Record<string, unknown>): {
+  amount: number | null;
+  currency: string | null;
+} {
+  const fees = asRecord(rate.Fees);
+  return {
+    amount: asNumber(fees?.Amount),
+    currency: asString(fees?.CurrencyCode) ?? asString(rate.CurrencyCode),
   };
 }
 
@@ -1822,6 +1852,7 @@ export function mapRateInfosToQuotes(
       rateTerms ?? shortAdvisorBlurb(planDesc[0] ?? roomDesc[0] ?? null);
     const facts = input.hotelFacts;
     const tax = pickTaxAmount(rate);
+    const fee = pickFeeAmount(rate);
     const feeLines = pickFeeLines(rate);
     const extraLines = pickRoomExtraLines(rate);
     const roomAmenityFlags = pickRoomAmenityFlags(rate);
@@ -1834,7 +1865,10 @@ export function mapRateInfosToQuotes(
     const acceptedCards = pickAcceptedPaymentCards(rate);
     const limitedAvailability = pickLimitedAvailability(rate);
     const nightlyRates = pickNightlyRates(rate);
-    const taxInclusive = asSabreBool(rate.TaxInclusive);
+    const rateNotes = pickRateNotes(rate);
+    // Same tax-basis fallback as price check: Sabre flag, then rate notes.
+    const taxInclusive =
+      asSabreBool(rate.TaxInclusive) ?? taxInclusiveFromRateNotes(rateNotes);
     const feesInclusive = asSabreBool(rate.AdditionalFeesInclusive);
     // Supplier (hotel) currency when Sabre also converted (e.g. JPY → USD).
     const supplierCurrency =
@@ -1901,14 +1935,15 @@ export function mapRateInfosToQuotes(
         amount_before_tax: asNumber(rate.AmountBeforeTax),
         tax_amount: tax.amount,
         tax_currency: tax.currency,
-        fee_amount: asNumber(asRecord(rate.Fees)?.Amount),
+        fee_amount: fee.amount,
+        fee_currency: fee.currency,
         refundable: pickRefundable(rate),
         prepaid: asSabreBool(rate.PrepaidIndicator),
         guarantee_type:
           asString(asRecord(rate.Guarantee)?.GuaranteeType) ??
           asString(rate.GuaranteeType),
         guarantee_rule: pickGuaranteeRule(rate),
-        rate_notes: pickRateNotes(rate),
+        rate_notes: rateNotes,
         programme: null,
         tax_inclusive: taxInclusive,
         fees_inclusive: feesInclusive,

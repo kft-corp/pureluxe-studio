@@ -305,11 +305,17 @@ function cancelFamilyLabel(
   return null;
 }
 
+const BREAKFAST_WORD = String.raw`(?:breakfast|b(?:rea)?kfa?st)`;
+const DENIES_BREAKFAST_RE = new RegExp(
+  String.raw`\b(?:no|not|without|w\/o|exclud(?:e|es|ed)|exclusive\s+of|does\s+not\s+include)\b[\s\w/-]{0,28}\b${BREAKFAST_WORD}\b|\b${BREAKFAST_WORD}\b[\s\w/-]{0,20}\b(?:not\s+included|excluded|not\s+available)`,
+  "i",
+);
+const SHORT_BREAKFAST_WORD_RE = new RegExp(String.raw`\b${BREAKFAST_WORD}\b`, "i");
+const WITH_BREAKFAST_RE = /\b(?:w|w\/|with)\s*b(?:rea)?kfa?st\b/i;
+
 /** Negation — never treat as included breakfast. */
 function deniesBreakfast(text: string): boolean {
-  return /\b(?:no|not|without|exclud(?:e|es|ed)|does\s+not\s+include)\b[\s\w/-]{0,28}\bbreakfast\b|\bbreakfast\b[\s\w/-]{0,20}\b(?:not\s+included|excluded|not\s+available)/i.test(
-    text,
-  );
+  return DENIES_BREAKFAST_RE.test(text);
 }
 
 /**
@@ -328,6 +334,7 @@ function textIndicatesBreakfastIncluded(text: string | null | undefined): boolea
   if (/\bbreakfast\s+included\b/i.test(raw)) return true;
   if (/\bincludes?\s+breakfast\b/i.test(raw)) return true;
   if (/\bwith\s+breakfast\b/i.test(raw)) return true;
+  if (WITH_BREAKFAST_RE.test(raw)) return true;
   if (/\bap\b[\s\w-]{0,24}\bbreakfast\b/i.test(raw)) return true;
   if (/\bincl(?:udes?|\.)?\s*b(?:rea)?kfast\b|\bincl\.?\s*bkfst\b|\bbkfst\s+incl/i.test(raw)) {
     return true;
@@ -339,7 +346,7 @@ function textIndicatesBreakfastIncluded(text: string | null | undefined): boolea
   ) {
     return true;
   }
-  if (raw.length <= 40 && /\bbreakfast\b/i.test(raw)) return true;
+  if (raw.length <= 40 && SHORT_BREAKFAST_WORD_RE.test(raw)) return true;
   return false;
 }
 
@@ -357,10 +364,12 @@ function resolveMealPlanBoard(
     return "Room with breakfast";
   }
   const plan = asStringRaw(option.raw?.rate_plan_name);
+  const roomDescription = asStringRaw(option.raw?.room_description);
   const hasBreakfast =
     textIndicatesBreakfastIncluded(board) ||
     textIndicatesBreakfastIncluded(offerLabel) ||
     textIndicatesBreakfastIncluded(plan) ||
+    textIndicatesBreakfastIncluded(roomDescription) ||
     (option.inclusions ?? []).some((line) => textIndicatesBreakfastIncluded(line));
   const isRoomOnly =
     !board || /^(ro|room\s*only)$/i.test(board.replace(/\s+/g, " "));

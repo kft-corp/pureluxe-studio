@@ -90,6 +90,8 @@ function matchLiveQuote(
 async function resolveHotelCode(input: {
   destination?: string | null;
   hotel: string;
+  checkIn?: string | null;
+  checkOut?: string | null;
 }): Promise<{
   hotelCode: string;
   hotelName: string;
@@ -99,6 +101,8 @@ async function resolveHotelCode(input: {
 }> {
   const match = await matchPropertyByName(input.hotel, {
     destination: input.destination,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
   });
   if (match.status === "several") {
     throw new AppError({
@@ -185,6 +189,8 @@ export async function priceCheckLivePlan(
   const resolved = await resolveHotelCode({
     destination: input.destination,
     hotel,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
   });
   if (resolved.waldorf || resolved.contracted) {
     const header = `**Price check · ${room}** · ${resolved.hotelName}`;

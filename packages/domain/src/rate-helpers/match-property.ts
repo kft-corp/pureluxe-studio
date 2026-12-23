@@ -1,9 +1,15 @@
 import {
   CACHE_TTL_HOTEL_MS,
+  findActiveKbCitiesByName,
+  findActiveKbCountryByCode,
+  findActiveKbCountryById,
   findActivePropertyById,
+  listActiveContractedRatesOverlappingStay,
+  listActiveKbCountries,
   readHotelCatalogStamp,
   readStampedCache,
   searchActivePropertiesByName,
+  searchKbHotelsByName,
   searchPropertiesRanked,
   type Property,
 } from "@pureluxe/db";
@@ -12,6 +18,13 @@ export type PropertyNameMatch = {
   status: "linked" | "none" | "several";
   names: string[];
   property: Property | null;
+};
+
+export type PropertyNameMatchOptions = {
+  destination?: string | null;
+  /** Stay dates, used only when a destination miss retries the hotel name. */
+  checkIn?: string | null;
+  checkOut?: string | null;
 };
 
 const LINKED_SCORE = 0.7;
@@ -113,6 +126,111 @@ function matchesDestination(
   return destParts.some((part) => haystack.includes(part));
 }
 
+function exactNameOrAlias(query: string, property: Property): boolean {
+  const needle = normalizeName(query);
+  if (!needle) return false;
+  if (normalizeName(property.name) === needle) return true;
+  const aliases = Array.isArray(property.aliases) ? property.aliases : [];
+  return aliases.some((alias) => normalizeName(alias) === needle);
+}
+
+function placeParts(value: string): string[] {
+  const trimmed = value.trim();
+  if (!trimmed) return [];
+  return [
+    ...new Set(
+      [trimmed, ...trimmed.split(",").map((part) => part.trim())].filter(
+        (part) => part.length >= 2,
+      ),
+    ),
+  ];
+}
+
+function countryKey(value: string | null | undefined): string {
+  return normalizeName(value ?? "");
+}
+
+function propertyCountryKeys(property: Property): string[] {
+  return [property.country, property.destination]
+    .map((value) => countryKey(value))
+    .filter(Boolean);
+}
+
+/**
+ * Country names for a stay place: city (Baa Atoll), country name, or ISO code.
+ * Empty when Atlas has no row — retry then needs an exact name or a covering contract.
+ */
+async function countriesForPlace(place: string): Promise<Set<string>> {
+  const found = new Set<string>();
+  const countries = await listActiveKbCountries();
+
+  for (const part of placeParts(place)) {
+    if (/^[A-Za-z]{2}$/.test(part)) {
+      const byCode = await findActiveKbCountryByCode(part);
+      const key = countryKey(byCode?.name);
+      if (key) found.add(key);
+    }
+
+    const nameKey = countryKey(part);
+    for (const country of countries) {
+      if (countryKey(country.name) === nameKey) found.add(nameKey);
+    }
+
+    const cities = await findActiveKbCitiesByName(part);
+    for (const city of cities) {
+      const country = await findActiveKbCountryById(city.country_id);
+      const key = countryKey(country?.name);
+      if (key) found.add(key);
+    }
+  }
+
+  return found;
+}
+
+async function sameCountryAsDestination(
+  property: Property,
+  destination: string,
+): Promise<boolean> {
+  try {
+    const destCountries = await countriesForPlace(destination);
+    if (destCountries.size === 0) return false;
+    return propertyCountryKeys(property).some((key) => destCountries.has(key));
+  } catch {
+    return false;
+  }
+}
+
+async function contractCoversStay(
+  propertyId: string,
+  checkIn: string | null,
+  checkOut: string | null,
+): Promise<boolean> {
+  if (!checkIn || !checkOut || checkOut <= checkIn) return false;
+  try {
+    const rates = await listActiveContractedRatesOverlappingStay({
+      property_id: propertyId,
+      check_in: checkIn,
+      check_out: checkOut,
+    });
+    return rates.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Retry without destination only when the hotel is clearly the same stay. */
+async function retryLinkIsSafe(
+  query: string,
+  property: Property,
+  destination: string,
+  checkIn: string | null,
+  checkOut: string | null,
+): Promise<boolean> {
+  if (exactNameOrAlias(query, property)) return true;
+  if (await sameCountryAsDestination(property, destination)) return true;
+  return contractCoversStay(property.id, checkIn, checkOut);
+}
+
 function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
   if (rows.length === 0) return { status: "none", names: [], property: null };
 
@@ -152,12 +270,11 @@ function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
   };
 }
 
-async function matchPropertyByNameLive(
+async function matchPropertyByNameOnce(
   name: string,
-  options?: { destination?: string | null },
+  destination: string | null,
 ): Promise<PropertyNameMatch> {
   const trimmed = name.trim();
-  const destination = options?.destination?.trim() || null;
   if (trimmed.length < 2) {
     return { status: "none", names: [], property: null };
   }
@@ -224,23 +341,116 @@ async function matchPropertyByNameLive(
   return pickMatch(trimmed, tokenRows);
 }
 
+async function matchAtlasLinkedProperty(
+  name: string,
+  destination: string | null,
+  checkIn: string | null,
+  checkOut: string | null,
+): Promise<PropertyNameMatch> {
+  const none: PropertyNameMatch = { status: "none", names: [], property: null };
+
+  const pickAtlas = async (place: string | null) => {
+    try {
+      return await searchKbHotelsByName({
+        query: name,
+        place,
+        limit: 5,
+      });
+    } catch {
+      return [];
+    }
+  };
+
+  let hits = await pickAtlas(destination);
+  let usedPlace = Boolean(destination);
+  if (hits.length === 0 && destination) {
+    hits = await pickAtlas(null);
+    usedPlace = false;
+  }
+  if (hits.length === 0) return none;
+
+  const top = hits[0]!;
+  const second = hits[1];
+  const clear =
+    top.score >= LINKED_SCORE &&
+    (!second || top.score - second.score >= SCORE_GAP || top.score >= 0.95);
+
+  if (!clear) {
+    const names = hits
+      .filter((hit) => hit.score >= UNSURE_SCORE)
+      .slice(0, 5)
+      .map((hit) => hit.name);
+    return names.length > 1
+      ? { status: "several", names, property: null }
+      : none;
+  }
+
+  const propertyId = top.property_id?.trim();
+  if (!propertyId) return none;
+
+  const property = await findActivePropertyById(propertyId);
+  if (!property) return none;
+
+  if (
+    destination &&
+    !usedPlace &&
+    !(await retryLinkIsSafe(name, property, destination, checkIn, checkOut))
+  ) {
+    return none;
+  }
+
+  return { status: "linked", names: [property.name], property };
+}
+
+async function matchPropertyByNameLive(
+  name: string,
+  options?: PropertyNameMatchOptions,
+): Promise<PropertyNameMatch> {
+  const destination = options?.destination?.trim() || null;
+  const checkIn = options?.checkIn?.trim() || null;
+  const checkOut = options?.checkOut?.trim() || null;
+  const first = await matchPropertyByNameOnce(name, destination);
+  if (first.status === "linked" || first.status === "several") return first;
+
+  // Destination text can be an atoll or area that is not stored on the hotel.
+  // Retry the name alone, then keep the link only with a safeguard.
+  if (destination) {
+    const retry = await matchPropertyByNameOnce(name, null);
+    if (retry.status === "several") return retry;
+    if (
+      retry.status === "linked" &&
+      retry.property &&
+      (await retryLinkIsSafe(name, retry.property, destination, checkIn, checkOut))
+    ) {
+      return retry;
+    }
+  }
+
+  // Rate Layer miss: Atlas can still point at a linked properties row.
+  return matchAtlasLinkedProperty(name, destination, checkIn, checkOut);
+}
+
 /**
  * Match a typed hotel to one active property (aliases + fuzzy score).
  * One clear name links. Several close matches stay unlinked so the advisor can choose.
+ * If a destination filter finds nothing, retry the name and keep a safe unique link.
  */
 export async function matchPropertyByName(
   name: string,
-  options?: { destination?: string | null },
+  options?: PropertyNameMatchOptions,
 ): Promise<PropertyNameMatch> {
   const trimmed = name.trim();
   const destination = options?.destination?.trim() || null;
+  const checkIn = options?.checkIn?.trim() || null;
+  const checkOut = options?.checkOut?.trim() || null;
   if (trimmed.length < 2) {
     return { status: "none", names: [], property: null };
   }
   return readStampedCache({
-    key: `hotel-match:${trimmed.toLowerCase()}|${destination?.toLowerCase() ?? ""}`,
+    key: `hotel-match:${trimmed.toLowerCase()}|${destination?.toLowerCase() ?? ""}|${checkIn ?? ""}|${checkOut ?? ""}`,
     stamp: readHotelCatalogStamp,
     maxAgeMs: CACHE_TTL_HOTEL_MS,
-    load: () => matchPropertyByNameLive(trimmed, { destination }),
+    load: () =>
+      matchPropertyByNameLive(trimmed, { destination, checkIn, checkOut }),
   });
 }

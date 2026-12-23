@@ -27,11 +27,15 @@ async function propertyIdForHotel(input: {
   propertyId?: string | null;
   hotelName: string;
   destination?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
 }): Promise<string | null> {
   const known = input.propertyId?.trim();
   if (known) return known;
   const match = await matchPropertyByName(input.hotelName, {
     destination: input.destination,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
   });
   return match.status === "linked" ? (match.property?.id ?? null) : null;
 }
@@ -62,6 +66,8 @@ export async function checkContractedStayAvailability(input: {
     propertyId: input.propertyId,
     hotelName: input.hotelName,
     destination: input.destination,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
   });
   return checkOfflineAvailability({
     property_id: propertyId,
