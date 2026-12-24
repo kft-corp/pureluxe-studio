@@ -158,6 +158,7 @@ export {
 
 export {
   ASSUMED_CHILD_AGE,
+  addCalendarDays,
   applyQualifyingOffers,
   applyServiceChargeAndTax,
   applyTransferDiscount,
@@ -168,6 +169,7 @@ export {
   listPricableRoomCategories,
   mandatoryExtraCharges,
   occupancyExtraCharges,
+  offersNotAppliedLines,
   overlapsStay,
   partyFitsRate,
   priceContractedRoom,

@@ -6,6 +6,7 @@ export {
   type PriceScope,
 } from "./all-in";
 export {
+  addCalendarDays,
   coversNight,
   overlapsStay,
   previousCalendarDay,
@@ -22,6 +23,7 @@ export { contractAllowedForMarket } from "./market";
 export {
   applyQualifyingOffers,
   applyTransferDiscount,
+  offersNotAppliedLines,
   type AppliedOffer,
 } from "./offers";
 export {

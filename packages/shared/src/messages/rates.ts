@@ -102,6 +102,21 @@ export const rateMessages = {
       return `${head}${when}${list}.`;
     },
   },
+  /** Contract commercial offers that did not apply to this stay. */
+  offer: {
+    notApplied: (name: string, reason: string) =>
+      `${name} does not apply to this stay: ${reason}.`,
+    blackout: "the stay includes a blackout date",
+    bookAhead: (days: number) =>
+      `booking must be at least ${days} day${days === 1 ? "" : "s"} before arrival`,
+    bookAheadHotel: (days: number) =>
+      `book at least ${days} day${days === 1 ? "" : "s"} before arrival`,
+    bookBy: (date: string) => `booking must be by ${date}`,
+    minNights: (nights: number) =>
+      `the stay needs at least ${nights} night${nights === 1 ? "" : "s"}`,
+    roomExcluded: "this room is excluded",
+    dates: "the stay is not fully inside the offer dates",
+  },
   /** Advisor Rate-column copy. Source lives in this cell, so the table needs no Source column. */
   mcpRateTable: {
     public: "Public",

@@ -370,6 +370,14 @@ function parseExtrasRow(
     }
     const bookBy = date("book_by");
     if (bookBy) offer.book_by = bookBy;
+    const bookAheadDays = num("book_ahead_days");
+    if (
+      bookAheadDays != null &&
+      Number.isInteger(bookAheadDays) &&
+      bookAheadDays > 0
+    ) {
+      offer.book_ahead_days = bookAheadDays;
+    }
     const minNights = num("min_nights");
     if (minNights != null) offer.min_nights = minNights;
     const blackouts = cellStringList(values.blackout_dates);

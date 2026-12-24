@@ -674,6 +674,7 @@ export type InsertContractOfferInput = {
   valid_from?: string | null;
   valid_to?: string | null;
   book_by?: string | null;
+  book_ahead_days?: number | null;
   min_nights?: number | null;
   blackout_dates?: unknown[];
   excluded_room_categories?: unknown[];
@@ -701,6 +702,7 @@ export async function insertContractOffer(
         valid_from: input.valid_from ?? null,
         valid_to: input.valid_to ?? null,
         book_by: input.book_by ?? null,
+        book_ahead_days: input.book_ahead_days ?? null,
         min_nights: input.min_nights ?? null,
         blackout_dates: input.blackout_dates ?? [],
         excluded_room_categories: input.excluded_room_categories ?? [],
@@ -729,6 +731,7 @@ export type UpdateContractOfferInput = {
   valid_from?: string | null;
   valid_to?: string | null;
   book_by?: string | null;
+  book_ahead_days?: number | null;
   min_nights?: number | null;
   blackout_dates?: unknown[];
   excluded_room_categories?: unknown[];

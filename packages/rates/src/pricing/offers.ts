@@ -1,6 +1,12 @@
 import type { PropertyContractOffer } from "@pureluxe/db";
+import { rateMessages } from "@pureluxe/shared";
 
-import { previousCalendarDay, stayNights, roundMoney } from "./dates";
+import {
+  addCalendarDays,
+  previousCalendarDay,
+  stayNights,
+  roundMoney,
+} from "./dates";
 
 export type AppliedOffer = {
   name: string;
@@ -8,6 +14,14 @@ export type AppliedOffer = {
   villa_discount: number;
   transfer_discount_percent: number;
   free_board: string | null;
+};
+
+export type OfferStayInput = {
+  check_in: string;
+  check_out: string;
+  room_category: string | null;
+  nights: number;
+  book_as_of: string;
 };
 
 function excludedRoom(
@@ -45,16 +59,21 @@ function coversWholeStay(
   return fromOk && toOk;
 }
 
-function offerQualifies(
+function bookAheadDays(offer: PropertyContractOffer): number | null {
+  const raw: unknown = offer.book_ahead_days;
+  const days =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && raw.trim()
+        ? Number(raw)
+        : NaN;
+  return Number.isFinite(days) && days > 0 ? days : null;
+}
+
+function offerSkipReason(
   offer: PropertyContractOffer,
-  input: {
-    check_in: string;
-    check_out: string;
-    room_category: string | null;
-    nights: number;
-    book_as_of: string;
-  },
-): boolean {
+  input: OfferStayInput,
+): string | null {
   const nights = stayNights(input.check_in, input.check_out);
   if (
     !coversWholeStay(
@@ -64,15 +83,74 @@ function offerQualifies(
       input.check_out,
     )
   ) {
-    return false;
+    return rateMessages.offer.dates;
   }
-  if (offer.min_nights != null && input.nights < offer.min_nights) return false;
-  if (offer.book_by != null && input.book_as_of > offer.book_by) return false;
+  if (offer.min_nights != null && input.nights < offer.min_nights) {
+    return rateMessages.offer.minNights(offer.min_nights);
+  }
+  if (offer.book_by != null && input.book_as_of > offer.book_by) {
+    return rateMessages.offer.bookBy(offer.book_by);
+  }
+  const ahead = bookAheadDays(offer);
+  if (ahead != null) {
+    const lastBook = addCalendarDays(input.check_in, -ahead);
+    if (input.book_as_of > lastBook) return rateMessages.offer.bookAhead(ahead);
+  }
   if (excludedRoom(offer.excluded_room_categories, input.room_category)) {
-    return false;
+    return rateMessages.offer.roomExcluded;
   }
-  if (blackoutHits(offer.blackout_dates, nights)) return false;
-  return true;
+  if (blackoutHits(offer.blackout_dates, nights)) {
+    return rateMessages.offer.blackout;
+  }
+  return null;
+}
+
+function offerQualifies(
+  offer: PropertyContractOffer,
+  input: OfferStayInput,
+): boolean {
+  return offerSkipReason(offer, input) == null;
+}
+
+function stayOfferInput(input: {
+  check_in: string;
+  check_out: string;
+  room_category: string | null;
+  book_as_of?: string;
+}): OfferStayInput {
+  return {
+    check_in: input.check_in,
+    check_out: input.check_out,
+    room_category: input.room_category,
+    nights: stayNights(input.check_in, input.check_out).length,
+    book_as_of: input.book_as_of ?? new Date().toISOString().slice(0, 10),
+  };
+}
+
+/** Offers that cover these dates but fail a stored eligibility rule. */
+export function offersNotAppliedLines(input: {
+  offers: PropertyContractOffer[];
+  room_category: string | null;
+  check_in: string;
+  check_out: string;
+  contract_id: string | null;
+  book_as_of?: string;
+}): string[] {
+  const stay = stayOfferInput(input);
+  const lines: string[] = [];
+  for (const offer of input.offers) {
+    if (
+      input.contract_id != null &&
+      offer.contract_id != null &&
+      offer.contract_id !== input.contract_id
+    ) {
+      continue;
+    }
+    const reason = offerSkipReason(offer, stay);
+    if (!reason) continue;
+    lines.push(rateMessages.offer.notApplied(offer.name, reason));
+  }
+  return lines;
 }
 
 /**
@@ -90,22 +168,14 @@ export function applyQualifyingOffers(input: {
   /** YYYY-MM-DD; defaults to today UTC when omitted. */
   book_as_of?: string;
 }): { room_after_offers: number; applied: AppliedOffer[] } {
-  const nights = stayNights(input.check_in, input.check_out).length;
-  const bookAsOf =
-    input.book_as_of ?? new Date().toISOString().slice(0, 10);
+  const stay = stayOfferInput(input);
 
   const candidates = input.offers.filter(
     (offer) =>
       (input.contract_id == null ||
         offer.contract_id == null ||
         offer.contract_id === input.contract_id) &&
-      offerQualifies(offer, {
-        check_in: input.check_in,
-        check_out: input.check_out,
-        room_category: input.room_category,
-        nights,
-        book_as_of: bookAsOf,
-      }),
+      offerQualifies(offer, stay),
   );
 
   if (candidates.length === 0) {

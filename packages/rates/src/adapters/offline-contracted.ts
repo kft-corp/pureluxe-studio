@@ -21,6 +21,7 @@ import {
 import {
   contractAllowedForMarket,
   listPricableRoomCategories,
+  offersNotAppliedLines,
   priceContractedRoom,
   stayNights,
 } from "../pricing";
@@ -242,6 +243,13 @@ export async function searchOfflineContracted(
       contract,
       stayNightCount,
     );
+    const offersNotApplied = offersNotAppliedLines({
+      offers,
+      room_category: roomCategory,
+      check_in: request.check_in,
+      check_out: request.check_out,
+      contract_id: rate.contract_id,
+    });
 
     const planName = contractedPlanName(contract, rate.notes);
     const paymentSummary = paymentSummaryFromPolicies(contract?.policies);
@@ -266,6 +274,7 @@ export async function searchOfflineContracted(
         rate_plan_name: planName,
         benefits: inclusions,
         conditional_offers: conditionalOffers,
+        offers_not_applied: offersNotApplied,
         tax_amount: price.tax,
         tax_currency: rate.currency,
         taxes_included: contract?.taxes_included ?? null,

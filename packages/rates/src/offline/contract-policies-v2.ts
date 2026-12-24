@@ -81,26 +81,17 @@ export function isPoliciesV2(policies: unknown): boolean {
   return typeof version === "number" && version >= 2;
 }
 
-/**
- * Read policies as v2 rules. Legacy v1 (stay_rules / payment_rules / …) is mapped
- * with audience "client" so existing contracts keep working until clean-up.
- */
-export function readContractPolicies(policies: unknown): ContractPoliciesV2 {
-  if (!isRecord(policies)) {
-    return { schema_version: 2 };
-  }
-  if (isPoliciesV2(policies)) {
-    return {
-      schema_version: 2,
-      stay: asRules(policies.stay),
-      payment: asRules(policies.payment),
-      cancellation: asRules(policies.cancellation),
-      transfer: asRules(policies.transfer),
-      legal: asRules(policies.legal),
-    };
-  }
+function filledRules(
+  primary: PolicyRuleV2[],
+  fallback: PolicyRuleV2[] | undefined,
+): PolicyRuleV2[] {
+  return primary.length > 0 ? primary : (fallback ?? []);
+}
 
-  // Legacy: free-text / loosely typed arrays + top-level check-in times.
+/** Map leftover v1 keys. Used for pure legacy blobs and mixed v2 rows. */
+function readLegacyPolicySections(
+  policies: Record<string, unknown>,
+): Omit<ContractPoliciesV2, "schema_version"> {
   const stay = asRules(policies.stay_rules);
   const checkIn =
     typeof policies.check_in_time === "string" ? policies.check_in_time.trim() : "";
@@ -129,15 +120,35 @@ export function readContractPolicies(policies: unknown): ContractPoliciesV2 {
         const rule = asRule(typeof row === "string" ? row : null);
         return rule ? [rule] : [];
       })
-    : [];
+    : asRules(policies.legal);
+
+  return { stay, payment, cancellation, transfer, legal };
+}
+
+/**
+ * Read policies as v2 rules. Legacy v1 (stay_rules / payment_rules / …) is mapped
+ * with audience "client" so existing contracts keep working until clean-up.
+ * A v2 blob that still has empty sections also reads those leftover keys.
+ */
+export function readContractPolicies(policies: unknown): ContractPoliciesV2 {
+  if (!isRecord(policies)) {
+    return { schema_version: 2 };
+  }
+  const legacy = readLegacyPolicySections(policies);
+  if (isPoliciesV2(policies)) {
+    return {
+      schema_version: 2,
+      stay: filledRules(asRules(policies.stay), legacy.stay),
+      payment: filledRules(asRules(policies.payment), legacy.payment),
+      cancellation: filledRules(asRules(policies.cancellation), legacy.cancellation),
+      transfer: filledRules(asRules(policies.transfer), legacy.transfer),
+      legal: filledRules(asRules(policies.legal), legacy.legal),
+    };
+  }
 
   return {
     schema_version: 2,
-    stay,
-    payment,
-    cancellation,
-    transfer,
-    legal,
+    ...legacy,
   };
 }
 

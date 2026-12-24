@@ -83,6 +83,7 @@ function offer(
     valid_from: "2027-01-07",
     valid_to: "2027-04-11",
     book_by: null,
+    book_ahead_days: null,
     min_nights: 3,
     blackout_dates: [],
     excluded_room_categories: [],

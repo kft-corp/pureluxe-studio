@@ -114,6 +114,8 @@ export type TeamRateOption = {
   benefits: string[];
   /** Contract extras that need a condition. Not room inclusions. */
   conditional_offers: string[];
+  /** Contract offers that cover these dates but failed a stored eligibility rule. */
+  offers_not_applied: string[];
   fee_lines: string[];
   nightly_rates: TeamRateNightly[];
   rate_terms: string | null;
@@ -180,6 +182,7 @@ export type TeamRateRoomGroup = {
     inclusions: string[];
     benefits: string[];
     conditional_offers: string[];
+    offers_not_applied: string[];
     room_description: string | null;
     rate_plan_name: string | null;
     rate_plan_description: string | null;
@@ -748,6 +751,7 @@ export function teamRateOptionFromNormalized(
     extras: asRawStringList(raw.room_extra_lines),
     benefits: shownBenefitLines(option, raw),
     conditional_offers: asRawStringList(raw.conditional_offers),
+    offers_not_applied: asRawStringList(raw.offers_not_applied),
     fee_lines: asRawStringList(raw.fee_lines),
     nightly_rates: nightlyFromRaw(raw.nightly_rates),
     rate_terms: asRawString(raw.rate_terms),
@@ -851,6 +855,7 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         inclusions: row.inclusions,
         benefits: row.benefits,
         conditional_offers: row.conditional_offers,
+        offers_not_applied: row.offers_not_applied,
         room_description: row.room_description,
         rate_plan_name: row.rate_plan_name,
         rate_plan_description: row.rate_plan_description,
@@ -1370,6 +1375,7 @@ function shownMcpRoomRate(
     cancel_penalty_amount: rate.cancel_penalty_amount,
     benefits,
     conditional_offers: asBenefitLines(rate.conditional_offers),
+    offers_not_applied: asBenefitLines(rate.offers_not_applied),
     benefits_confirmed: rate.benefits_confirmed,
     price_checked: rate.price_checked,
     room_description: rate.room_description,
@@ -1561,6 +1567,10 @@ export function overlayConfirmedShownRow(
     conditional_offers:
       asShownStringList(shown.conditional_offers) ??
       option.conditional_offers ??
+      [],
+    offers_not_applied:
+      asShownStringList(shown.offers_not_applied) ??
+      option.offers_not_applied ??
       [],
     benefits_confirmed:
       asShownBool(shown.benefits_confirmed) ?? option.benefits_confirmed,

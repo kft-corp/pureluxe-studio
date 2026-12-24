@@ -37,9 +37,13 @@ export function overlapsStay(
 }
 
 export function previousCalendarDay(isoDate: string): string {
+  return addCalendarDays(isoDate, -1);
+}
+
+export function addCalendarDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   const dt = new Date(Date.UTC(y!, m! - 1, d!));
-  dt.setUTCDate(dt.getUTCDate() - 1);
+  dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
 }
 

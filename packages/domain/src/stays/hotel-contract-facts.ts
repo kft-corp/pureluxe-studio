@@ -21,6 +21,7 @@ import {
   type NormalizedRateOption,
   type PolicyRuleV2,
 } from "@pureluxe/rates";
+import { rateMessages } from "@pureluxe/shared";
 
 export type HotelStayFacts = {
   property: Property | null;
@@ -245,6 +246,9 @@ function offerLine(offer: PropertyContractOffer): string {
   }
   if (offer.min_nights != null) bits.push(`minimum ${offer.min_nights} nights`);
   if (offer.book_by) bits.push(`book by ${offer.book_by}`);
+  if (offer.book_ahead_days != null && offer.book_ahead_days > 0) {
+    bits.push(rateMessages.offer.bookAheadHotel(offer.book_ahead_days));
+  }
   const blackouts = stringList(offer.blackout_dates);
   if (blackouts.length > 0) bits.push(`not valid on ${blackouts.join(", ")}`);
   if (offer.notes?.trim()) bits.push(offer.notes.trim());
@@ -570,6 +574,11 @@ export function applyStayFactsToRateOptions(
           (line): line is string => typeof line === "string" && Boolean(line.trim()),
         )
       : [];
+    const offersNotApplied = Array.isArray(raw.offers_not_applied)
+      ? raw.offers_not_applied.filter(
+          (line): line is string => typeof line === "string" && Boolean(line.trim()),
+        )
+      : [];
     return {
       ...option,
       payment_summary: offline
@@ -594,6 +603,9 @@ export function applyStayFactsToRateOptions(
               benefits,
               ...(conditionalOffers.length > 0
                 ? { conditional_offers: conditionalOffers }
+                : {}),
+              ...(offersNotApplied.length > 0
+                ? { offers_not_applied: offersNotApplied }
                 : {}),
               rate_terms: rawText(raw.rate_terms) ?? terms,
               tax_inclusive:

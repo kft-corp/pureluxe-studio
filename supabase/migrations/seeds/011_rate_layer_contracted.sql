@@ -1430,10 +1430,11 @@ WHERE lower(prop.name) = 'waldorf astoria maldives ithaafushi'
 
 INSERT INTO public.property_contract_offers (
   property_id, contract_id, name, offer_type, percent_off_villa,
-  valid_from, valid_to, min_nights, notes, active
+  valid_from, valid_to, min_nights, book_ahead_days, blackout_dates, notes, active
 )
 SELECT c.property_id, c.id, 'Early Bird 10%', 'percent_off_villa', 10,
-  '2027-01-10', '2027-05-07', NULL,
+  '2027-01-10', '2027-05-07', NULL, 90,
+  '["2027-03-10","2027-03-11","2027-03-12","2027-03-13","2027-03-14","2027-03-15","2027-03-16","2027-03-17"]'::jsonb,
   'Book 90 days before arrival. Excludes 10–17 Mar. Not on extra person.', true
 FROM public.property_contracts c
 JOIN public.properties prop ON prop.id = c.property_id

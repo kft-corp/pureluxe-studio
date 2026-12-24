@@ -427,6 +427,8 @@ export type PropertyContractOffer = {
   valid_from: string | null;
   valid_to: string | null;
   book_by: string | null;
+  /** Book at least this many days before check-in. Null when unused. */
+  book_ahead_days: number | null;
   min_nights: number | null;
   blackout_dates: unknown[];
   excluded_room_categories: unknown[];
