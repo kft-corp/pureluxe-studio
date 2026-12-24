@@ -513,7 +513,7 @@ COMMENT ON COLUMN public.property_contracts.market IS
 COMMENT ON COLUMN public.property_contracts.policies IS
   'Dynamic policies JSON: stay_rules, payment_rules, transfer_policies, legal.';
 COMMENT ON COLUMN public.property_contracts.benefits IS
-  'Dynamic benefits JSON array: honeymoon, anniversary, package value-adds.';
+  'Dynamic benefits JSON array. Each group: type (display), included, requires, min_nights, items.';
 COMMENT ON COLUMN public.property_contracts.payout IS
   'Hotel/supplier payout bank details JSON (not guest-facing).';
 

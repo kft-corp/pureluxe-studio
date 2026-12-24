@@ -89,6 +89,19 @@ export const rateMessages = {
     offline_manual: "Pasted quote",
     unknown: "Rate",
   },
+  /** Contract benefit lines on a contracted shop / hotel brief. */
+  benefit: {
+    unnamed: "Benefit",
+    confirmEligibility: "confirm eligibility with the hotel",
+    nightsOrMore: (nights: number) =>
+      `${nights} night${nights === 1 ? "" : "s"} or more`,
+    offerLine: (type: string, needs: string[], items: string[]) => {
+      const head = type.trim() || rateMessages.benefit.unnamed;
+      const when = needs.length > 0 ? ` (${needs.join("; ")})` : "";
+      const list = items.length > 0 ? `: ${items.join(", ")}` : "";
+      return `${head}${when}${list}.`;
+    },
+  },
   /** Advisor Rate-column copy. Source lives in this cell, so the table needs no Source column. */
   mcpRateTable: {
     public: "Public",

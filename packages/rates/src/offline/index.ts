@@ -5,6 +5,12 @@ export {
   paymentSummaryFromPolicies,
 } from "./contract-cancellation";
 export {
+  conditionalContractBenefitLines,
+  formatContractBenefitLine,
+  includedContractBenefitItems,
+  isIncludedContractBenefit,
+} from "./contract-benefits";
+export {
   cancellationLinesFromPoliciesV2,
   isPoliciesV2,
   readContractPolicies,

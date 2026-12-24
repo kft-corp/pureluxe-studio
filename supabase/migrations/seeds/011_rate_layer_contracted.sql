@@ -324,7 +324,7 @@ SELECT
     )
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'honeymoon', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'honeymoon', 'included', false, 'items', jsonb_build_array(
       'Champagne and chef amenities', 'Flower bed decoration', 'Floral bath ritual', 'One-hour photoshoot'
     ))
   ),
@@ -378,7 +378,7 @@ SELECT
     )
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'circuit', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'circuit', 'included', false, 'items', jsonb_build_array(
       '5% off when 2 SUJÁN locations on same itinerary',
       '7.5% off when 3 locations'
     ))
@@ -433,7 +433,7 @@ SELECT
     )
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'circuit', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'circuit', 'included', false, 'items', jsonb_build_array(
       '5% off when 2 SUJÁN locations on same itinerary',
       '7.5% off when 3 locations'
     ))
@@ -488,7 +488,7 @@ SELECT
     )
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'circuit', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'circuit', 'included', false, 'items', jsonb_build_array(
       '5% off when 2 SUJÁN locations on same itinerary',
       '7.5% off when 3 locations'
     ))
@@ -540,7 +540,7 @@ SELECT
     )
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'package_value_adds', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'package_value_adds', 'included', true, 'items', jsonb_build_array(
       'Daily breakfast and three-course dinner',
       'Shared return speedboat',
       '60-minute COMO Shambhala massage (18+)',
@@ -632,7 +632,7 @@ SELECT
     'legal', jsonb_build_array()
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'package_value_adds', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'package_value_adds', 'included', true, 'items', jsonb_build_array(
       'Daily breakfast and dinner', 'Shared return seaplane', 'Green tax included'
     ))
   ),
@@ -724,7 +724,7 @@ SELECT
     )
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'package_value_adds', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'package_value_adds', 'included', true, 'items', jsonb_build_array(
       'Welcome amenities + champagne', 'Butler (Jadugar)', 'Half board',
       'Non-motorised watersports', 'Yoga/fitness classes'
     ))
@@ -772,7 +772,7 @@ SELECT
     'legal', jsonb_build_array()
   ),
   jsonb_build_array(
-    jsonb_build_object('type', 'package_value_adds', 'items', jsonb_build_array(
+    jsonb_build_object('type', 'package_value_adds', 'included', true, 'items', jsonb_build_array(
       'Welcome amenities', '30-min wellbeing consultation', 'Jadugar butler',
       'Half board', 'Mind & movement classes'
     ))

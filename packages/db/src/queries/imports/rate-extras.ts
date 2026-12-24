@@ -125,6 +125,10 @@ export type ExtrasParsedRow = ExtrasParsedBase &
         benefit_key: string;
         text: string;
         audience: string;
+        /** True only when the sheet sets included. Missing fails closed. */
+        included: boolean;
+        min_nights: number | null;
+        requires: string | null;
         active: boolean;
       }
   );
@@ -406,12 +410,29 @@ function parseExtrasRow(
 
   const text = cellText(values.benefit_text) ?? cellText(values.text);
   if (!text) return missing();
+  const included = bool("included");
+  if (included == null && cellText(values.included) == null) {
+    issues.push(
+      issue(
+        sheetRow,
+        "benefit_included_blank",
+        messages.warn.benefitIncludedBlank,
+        "warn",
+        key,
+      ),
+    );
+  }
+  const minNights = num("min_nights");
+  const requires = cellText(values.requires);
   return finish<ExtrasParsedRow>({
     ...base,
     kind: "benefit",
     benefit_key: cellText(values.benefit_key)?.toLowerCase() ?? "other",
     text,
     audience,
+    included: included === true,
+    min_nights: minNights != null && minNights > 0 ? minNights : null,
+    requires,
     active: active ?? true,
   });
 }
@@ -944,11 +965,15 @@ export async function applyExtrasImport(
         group.hasBenefits = true;
         group.benefitTypes.add(parsed.benefit_key.trim().toLowerCase());
         if (parsed.active) {
-          group.benefits.push({
+          const benefit: PropertyContractBenefit = {
             type: parsed.benefit_key,
             items: [parsed.text],
             audience: parsed.audience,
-          });
+            included: parsed.included,
+          };
+          if (parsed.min_nights != null) benefit.min_nights = parsed.min_nights;
+          if (parsed.requires) benefit.requires = parsed.requires;
+          group.benefits.push(benefit);
         }
       }
       continue;

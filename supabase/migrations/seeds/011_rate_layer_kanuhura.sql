@@ -102,6 +102,7 @@ SELECT
   jsonb_build_array(
     jsonb_build_object(
       'type', 'honeymoon',
+      'included', false,
       'min_nights', 4,
       'requires', 'marriage_certificate_within_6_months',
       'items', jsonb_build_array(
@@ -113,6 +114,7 @@ SELECT
     ),
     jsonb_build_object(
       'type', 'anniversary',
+      'included', false,
       'min_nights', 4,
       'requires', 'marriage_certificate; anniversary during stay or within 30 days',
       'items', jsonb_build_array(
@@ -186,6 +188,7 @@ SELECT
   jsonb_build_array(
     jsonb_build_object(
       'type', 'package_value_adds',
+      'included', true,
       'min_nights', 4,
       'items', jsonb_build_array(
         '60-min couple massage (before 14:00) for 4N+',

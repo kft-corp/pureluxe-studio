@@ -283,9 +283,15 @@ export type PropertyContractPolicies = {
   [key: string]: unknown;
 };
 
-/** One honeymoon / anniversary / value-add entitlement in property_contracts.benefits. */
+/**
+ * One entitlement in property_contracts.benefits.
+ * `type` is a display label only. Runtime inclusion uses `included`, `requires`,
+ * and `min_nights`. Missing `included` fails closed (not a room inclusion).
+ */
 export type PropertyContractBenefit = {
   type?: string;
+  /** True only when this group comes with the room when stay rules are met. */
+  included?: boolean;
   min_nights?: number;
   requires?: string;
   items?: string[];

@@ -112,6 +112,8 @@ export type TeamRateOption = {
   commission: TeamRateCommission | null;
   extras: string[];
   benefits: string[];
+  /** Contract extras that need a condition. Not room inclusions. */
+  conditional_offers: string[];
   fee_lines: string[];
   nightly_rates: TeamRateNightly[];
   rate_terms: string | null;
@@ -177,6 +179,7 @@ export type TeamRateRoomGroup = {
     guarantee_rule: string | null;
     inclusions: string[];
     benefits: string[];
+    conditional_offers: string[];
     room_description: string | null;
     rate_plan_name: string | null;
     rate_plan_description: string | null;
@@ -744,6 +747,7 @@ export function teamRateOptionFromNormalized(
     commission: commissionFromRaw(raw.commission),
     extras: asRawStringList(raw.room_extra_lines),
     benefits: shownBenefitLines(option, raw),
+    conditional_offers: asRawStringList(raw.conditional_offers),
     fee_lines: asRawStringList(raw.fee_lines),
     nightly_rates: nightlyFromRaw(raw.nightly_rates),
     rate_terms: asRawString(raw.rate_terms),
@@ -846,6 +850,7 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
         guarantee_rule: row.guarantee_rule,
         inclusions: row.inclusions,
         benefits: row.benefits,
+        conditional_offers: row.conditional_offers,
         room_description: row.room_description,
         rate_plan_name: row.rate_plan_name,
         rate_plan_description: row.rate_plan_description,
@@ -1364,6 +1369,7 @@ function shownMcpRoomRate(
     cancel_penalty_nights: rate.cancel_penalty_nights,
     cancel_penalty_amount: rate.cancel_penalty_amount,
     benefits,
+    conditional_offers: asBenefitLines(rate.conditional_offers),
     benefits_confirmed: rate.benefits_confirmed,
     price_checked: rate.price_checked,
     room_description: rate.room_description,
@@ -1552,6 +1558,10 @@ export function overlayConfirmedShownRow(
     guarantee_type: asShownString(shown.guarantee_type) ?? option.guarantee_type,
     guarantee_rule: asShownString(shown.guarantee_rule) ?? option.guarantee_rule,
     benefits: benefits ? shortUniqueBenefitLines(benefits) : option.benefits,
+    conditional_offers:
+      asShownStringList(shown.conditional_offers) ??
+      option.conditional_offers ??
+      [],
     benefits_confirmed:
       asShownBool(shown.benefits_confirmed) ?? option.benefits_confirmed,
     price_checked: asShownBool(shown.price_checked) ?? option.price_checked,

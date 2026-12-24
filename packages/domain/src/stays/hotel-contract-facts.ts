@@ -14,7 +14,10 @@ import {
   type PropertyRateAddon,
 } from "@pureluxe/db";
 import {
+  formatContractBenefitLine,
+  isIncludedContractBenefit,
   readContractPolicies,
+  stayNights,
   type NormalizedRateOption,
   type PolicyRuleV2,
 } from "@pureluxe/rates";
@@ -215,21 +218,7 @@ function legalLines(legal: Record<string, unknown> | unknown[] | undefined): str
 }
 
 function benefitLine(benefit: PropertyContractBenefit): string | null {
-  const type = textValue(benefit.type)?.replaceAll("_", " ");
-  const items = Array.isArray(benefit.items)
-    ? benefit.items.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-    : [];
-  if (!type && items.length === 0) return null;
-  const needs: string[] = [];
-  if (typeof benefit.min_nights === "number") {
-    needs.push(`${benefit.min_nights} nights or more`);
-  }
-  const requires = textValue(benefit.requires)?.replaceAll("_", " ");
-  if (requires) needs.push(requires);
-  const head = type ? type.charAt(0).toUpperCase() + type.slice(1) : "Benefit";
-  const when = needs.length > 0 ? ` (${needs.join("; ")})` : "";
-  const list = items.length > 0 ? `: ${items.join(", ")}` : "";
-  return `${head}${when}${list}.`;
+  return formatContractBenefitLine(benefit);
 }
 
 function addonLine(addon: PropertyRateAddon): string {
@@ -575,9 +564,12 @@ export function applyStayFactsToRateOptions(
         ? raw.benefits
         : option.inclusions.length > 0
           ? option.inclusions
-          : option.rate_source_code === "offline_contracted"
-            ? facts.benefitLines
-            : [];
+          : [];
+    const conditionalOffers = Array.isArray(raw.conditional_offers)
+      ? raw.conditional_offers.filter(
+          (line): line is string => typeof line === "string" && Boolean(line.trim()),
+        )
+      : [];
     return {
       ...option,
       payment_summary: offline
@@ -586,12 +578,7 @@ export function applyStayFactsToRateOptions(
       cancellation_summary: offline
         ? option.cancellation_summary ?? cancellation
         : option.cancellation_summary,
-      inclusions:
-        option.inclusions.length > 0
-          ? option.inclusions
-          : option.rate_source_code === "offline_contracted"
-            ? facts.benefitLines
-            : option.inclusions,
+      inclusions: option.inclusions,
       raw: {
         ...raw,
         hotel_address: rawText(raw.hotel_address) ?? facts.address,
@@ -605,6 +592,9 @@ export function applyStayFactsToRateOptions(
         ...(offline
           ? {
               benefits,
+              ...(conditionalOffers.length > 0
+                ? { conditional_offers: conditionalOffers }
+                : {}),
               rate_terms: rawText(raw.rate_terms) ?? terms,
               tax_inclusive:
                 raw.tax_inclusive ?? raw.taxes_included ?? null,
@@ -681,6 +671,7 @@ export async function clientQuotePolicies(input: {
   });
   const contract = facts?.contract;
   if (!facts || !contract) return empty;
+  const stayNightCount = stayNights(input.checkIn, input.checkOut).length;
   const policies = contract.policies ?? {};
   const arrival: string[] = [];
   const transfers: string[] = [];
@@ -712,6 +703,7 @@ export async function clientQuotePolicies(input: {
     keepSeasonLine(rule.text, transfers);
   }
   for (const benefit of contract.benefits ?? []) {
+    if (!isIncludedContractBenefit(benefit, stayNightCount)) continue;
     const line = benefitLine(benefit);
     const guest = line ? clientClauses(line) : null;
     if (guest && forStaySeason(guest, input.seasons)) benefits.push(guest);

@@ -15,9 +15,14 @@ import {
   paymentSummaryFromPolicies,
 } from "../offline/contract-cancellation";
 import {
+  conditionalContractBenefitLines,
+  includedContractBenefitItems,
+} from "../offline/contract-benefits";
+import {
   contractAllowedForMarket,
   listPricableRoomCategories,
   priceContractedRoom,
+  stayNights,
 } from "../pricing";
 import type { RawRateInput } from "../results";
 import type { AdapterContext, AdapterResult } from "./types";
@@ -58,25 +63,14 @@ function contractedPlanName(
   return note || null;
 }
 
-function contractBenefitLines(contract: PropertyContract | null): string[] {
-  if (!contract?.benefits?.length) return [];
-  const lines: string[] = [];
-  for (const benefit of contract.benefits) {
-    if (!Array.isArray(benefit.items)) continue;
-    for (const item of benefit.items) {
-      if (typeof item === "string" && item.trim()) lines.push(item.trim());
-    }
-  }
-  return lines;
-}
-
 function benefitLines(
   rate: PropertyContractedRate,
   contract: PropertyContract | null,
+  stayNightCount: number,
 ): string[] {
   const listed = [
     ...stringInclusions(rate.inclusions),
-    ...contractBenefitLines(contract),
+    ...includedContractBenefitItems(contract, stayNightCount),
   ];
   const flags = [
     rate.includes_breakfast ? "Breakfast" : null,
@@ -184,6 +178,7 @@ export async function searchOfflineContracted(
   const infants = Math.max(0, request.infants ?? 0);
   const rooms = request.rooms && request.rooms > 0 ? request.rooms : 1;
   const clientMarkets = request.client_market_codes ?? [];
+  const stayNightCount = stayNights(request.check_in, request.check_out).length;
 
   const quotes: RawRateInput[] = [];
   let hiddenOccupancy = 0;
@@ -233,7 +228,7 @@ export async function searchOfflineContracted(
     const price = priced.price;
     if (price.occupancy_limits_unknown) occupancyUnknown += 1;
     const offerNames = price.applied_offers.map((offer) => offer.name);
-    const rateBenefits = benefitLines(rate, contract);
+    const rateBenefits = benefitLines(rate, contract, stayNightCount);
     const inclusions = [
       ...rateBenefits,
       ...offerNames.filter(
@@ -243,6 +238,10 @@ export async function searchOfflineContracted(
           ),
       ),
     ];
+    const conditionalOffers = conditionalContractBenefitLines(
+      contract,
+      stayNightCount,
+    );
 
     const planName = contractedPlanName(contract, rate.notes);
     const paymentSummary = paymentSummaryFromPolicies(contract?.policies);
@@ -266,6 +265,7 @@ export async function searchOfflineContracted(
         contract_id: price.contract_id,
         rate_plan_name: planName,
         benefits: inclusions,
+        conditional_offers: conditionalOffers,
         tax_amount: price.tax,
         tax_currency: rate.currency,
         taxes_included: contract?.taxes_included ?? null,

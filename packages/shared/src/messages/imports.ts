@@ -181,6 +181,8 @@ export const importMessages = {
       "club_key did not match Consortia for this hotel. Perk still imports hotel-wide — fix club_key if needed.",
     extrasTermsReplace:
       "Replace warning: Apply merges Extras rule rows by category (only categories in this sheet are replaced; other policy categories stay). Benefit types listed in the sheet replace matching types; other benefit types stay. Addon and offer rows upsert normally.",
+    benefitIncludedBlank:
+      "included is blank, so this benefit is stored as not included with the room. Set included to true only when the extra comes with the stay.",
     rateAddonRenameOrphan:
       "Optional note only: same addon_type already exists with a different name. This creates a new addon and leaves the old one. To update, keep the same name; to retire the old row, set its active=false (or archive in Studio).",
     rateOfferRenameOrphan:
