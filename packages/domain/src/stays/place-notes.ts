@@ -25,6 +25,7 @@ import {
   type KbEntity,
   type KbItinerary,
   type KbTripStyle,
+  shopCityFromStay,
 } from "@pureluxe/db";
 import {
   countryCodeFrom,
@@ -924,8 +925,9 @@ async function resolvePlace(input: StructuredPlaceNotesInput): Promise<{
     })),
   );
   const allCities = cityLists.flatMap((row) => row.cities);
-  const destination = input.destination?.trim() || "";
-  const hint = input.cityHint?.trim() || "";
+  const destination =
+    shopCityFromStay(input.destination) || input.destination?.trim() || "";
+  const hint = shopCityFromStay(input.cityHint) || input.cityHint?.trim() || "";
 
   let country: KbCountry | null = null;
   let city: KbCity | null = null;

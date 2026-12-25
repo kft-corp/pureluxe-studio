@@ -254,7 +254,9 @@ export const hotelGetTool = defineDeskTool({
         .min(2)
         .max(80)
         .optional()
-        .describe("City or country when known, so Tokyo and Kyoto stays stay separate."),
+        .describe(
+          "City or country when known, so Tokyo and Kyoto stays stay separate. A stay label such as Tokyo (arrival) is display only.",
+        ),
       check_in: isoDate.optional().describe("Stay check-in, YYYY-MM-DD."),
       check_out: isoDate.optional().describe("Stay check-out, YYYY-MM-DD. Needs check_in."),
       client_id: z
@@ -323,7 +325,7 @@ export const hotelFindTool = defineDeskTool({
         .max(80)
         .optional()
         .describe(
-          "Country, city or destination to search in. London, UK searches London. A one-city trip can fill this.",
+          "Country, city or destination to search in. London, UK searches London. A one-city trip can fill this. Pass stays[].shop_city when the trip has more than one city. A stay label such as Tokyo (arrival) is display only.",
         ),
       tier: priceTier.optional().describe("Hotels-sheet tier to filter or suggest."),
       similar_to: z

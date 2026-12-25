@@ -1,3 +1,4 @@
+import { shopCityFromStay } from "@pureluxe/db";
 import type { SabreDiscoverHotel } from "@pureluxe/rates";
 
 import { knownSabreHotelsForName } from "./known-sabre-hotel";
@@ -181,7 +182,8 @@ export async function resolveOpenHotelForRates(input: {
   hotelName: string;
 }): Promise<OpenHotelRateResolve> {
   const hotelName = input.hotelName.trim();
-  const destination = input.destination.trim();
+  const destination =
+    shopCityFromStay(input.destination) || input.destination.trim();
   if (hotelName.length < 2 || !destination) {
     return { status: "none", searched: false };
   }

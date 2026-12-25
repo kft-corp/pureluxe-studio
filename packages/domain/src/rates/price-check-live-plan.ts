@@ -1,6 +1,7 @@
 import {
   findSupplierCode,
   listActivePropertyContractsForProperty,
+  shopCityFromStay,
 } from "@pureluxe/db";
 import {
   isWaldorfAstoriaMaldives,
@@ -186,8 +187,10 @@ export async function priceCheckLivePlan(
     });
   }
 
+  const destination =
+    shopCityFromStay(input.destination) || input.destination;
   const resolved = await resolveHotelCode({
-    destination: input.destination,
+    destination,
     hotel,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
@@ -199,7 +202,7 @@ export async function priceCheckLivePlan(
         hotel: resolved.hotelName,
         room,
         propertyId: resolved.propertyId,
-        destination: input.destination,
+        destination,
         checkIn: input.checkIn,
         checkOut: input.checkOut,
         adults: input.adults,

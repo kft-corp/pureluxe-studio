@@ -1,6 +1,7 @@
 import {
   findTripLineItemById,
   patchTripLineItemExtractedRaw,
+  shopCityFromStay,
   updateStayOption,
   type TripLineItem,
 } from "@pureluxe/db";
@@ -890,7 +891,7 @@ async function recheckOne(
       hotel,
       room,
       propertyId: row.property_id,
-      destination: stay?.city ?? null,
+      destination: shopCityFromStay(stay?.city) || stay?.city || null,
       checkIn: stay?.check_in ?? "",
       checkOut: stay?.check_out ?? "",
       adults: stay?.adults,
@@ -1258,7 +1259,8 @@ export async function recheckChosenRate(
   }
   if (!tripId) {
     const live = await priceCheckLivePlan({
-      destination: input.destination,
+      destination:
+        shopCityFromStay(input.destination) || input.destination,
       hotel: input.hotel ?? "",
       room: input.room ?? "",
       ratePlanName: input.ratePlanName,
@@ -1321,7 +1323,7 @@ export async function recheckChosenRate(
       const hotelNeedle = input.hotel.trim().toLowerCase();
       const stay =
         detail.stays.find((row) => {
-          const city = row.city?.trim().toLowerCase() ?? "";
+          const city = shopCityFromStay(row.city).toLowerCase();
           const property = row.property_name?.trim().toLowerCase() ?? "";
           return (
             (city && (hotelNeedle.includes(city) || city.includes(hotelNeedle))) ||
@@ -1332,7 +1334,11 @@ export async function recheckChosenRate(
         detail.stays[0] ??
         detail.stay;
       const live = await priceCheckLivePlan({
-        destination: input.destination ?? stay?.city,
+        destination:
+          shopCityFromStay(input.destination) ||
+          input.destination ||
+          shopCityFromStay(stay?.city) ||
+          stay?.city,
         hotel: input.hotel,
         room: input.room,
         ratePlanName: input.ratePlanName,

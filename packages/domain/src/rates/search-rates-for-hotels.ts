@@ -3,6 +3,7 @@ import {
   findActivePropertyById,
   findActivePropertyIdBySabreCode,
   findCurrencyForDestination,
+  shopCityFromStay,
   listActiveHotelsInDestination,
   listClientPreferences,
   listTripTravellers,
@@ -316,10 +317,10 @@ async function stayDatesForHotelShop(input: {
   if (stays.length === 0) {
     return { checkIn: input.checkIn, checkOut: input.checkOut };
   }
-  const needle = input.destination.trim().toLowerCase();
+  const needle = shopCityFromStay(input.destination).toLowerCase();
   const matched = needle
     ? stays.filter((stay) => {
-        const city = stay.city.trim().toLowerCase();
+        const city = shopCityFromStay(stay.city).toLowerCase();
         return (
           Boolean(city) &&
           (city === needle || city.includes(needle) || needle.includes(city))
@@ -1399,6 +1400,10 @@ export async function searchRatesForHotels(
     await requireEditableTrip(tripId, actor.memberId);
   }
   const hotels = [...new Set(input.hotels.map((name) => name.trim()).filter(Boolean))].slice(0, 5);
+  input = {
+    ...input,
+    destination: shopCityFromStay(input.destination) || input.destination.trim(),
+  };
 
   const stayDates = tripId
     ? await stayDatesForHotelShop({

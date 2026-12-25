@@ -20,6 +20,7 @@ import {
   deleteTripLineItemsByIds,
   findOpenHotelBookingForTrip,
   pointStayShellAtHotel,
+  shopCityFromStay,
   updateStayOption,
   updateTrip,
 } from "@pureluxe/db";
@@ -357,7 +358,7 @@ function stayForQuoteAdd(
   if (stays.length === 1) return stays[0] ?? null;
   const hotel = option.hotel.trim().toLowerCase();
   const hits = stays.filter((stay) => {
-    const city = stay.city?.trim().toLowerCase() ?? "";
+    const city = shopCityFromStay(stay.city).toLowerCase();
     const property = stay.property_name?.trim().toLowerCase() ?? "";
     return (
       (city && (hotel.includes(city) || city.includes(hotel))) ||
@@ -616,7 +617,7 @@ async function resolveOffer(
     hotel: option.hotel,
     room: option.room,
     ratePlanName: option.ratePlanName,
-    destination: namedStay?.city,
+    destination: shopCityFromStay(namedStay?.city) || namedStay?.city,
     checkIn: namedStay?.check_in,
     checkOut: namedStay?.check_out,
     adults: namedStay?.adults,

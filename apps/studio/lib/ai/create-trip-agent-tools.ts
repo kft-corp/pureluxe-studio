@@ -1,9 +1,10 @@
 import type { ToolCallRef, TripAgentHandlers, TripChange } from "@pureluxe/ai";
-import { AppError, hotelMessages } from "@pureluxe/shared";
+import { AppError, hotelMessages, rateMessages } from "@pureluxe/shared";
 
 import {
   hotelPlaceKey,
   hotelPlaceMatches,
+  shopCityFromStay,
   acceptAndSelectQuoteFinal,
   addQuoteLines,
   addQuoteOptions,
@@ -69,7 +70,13 @@ async function recentPlaceEarlier(tripId: string): Promise<string | null> {
 function tripCityHint(detail: TripDetail | null): string | null {
   if (!detail) return null;
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
-  const cities = [...new Set(stays.map((stay) => stay.city?.trim()).filter(Boolean))];
+  const cities = [
+    ...new Set(
+      stays
+        .map((stay) => shopCityFromStay(stay.city) || stay.city?.trim())
+        .filter(Boolean),
+    ),
+  ];
   return cities[0] ?? null;
 }
 
@@ -85,7 +92,10 @@ function tripStayCity(detail: TripDetail | null): string | null {
     ),
   ];
   if (cities.length !== 1) return null;
-  return stays.find((stay) => hotelPlaceKey(stay.city) === cities[0])?.city?.trim() || cities[0]!;
+  const labelled =
+    stays.find((stay) => hotelPlaceKey(stay.city) === cities[0])?.city?.trim() ||
+    cities[0]!;
+  return shopCityFromStay(labelled) || labelled;
 }
 
 function tripStayCount(detail: TripDetail | null): number {
@@ -286,8 +296,13 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
     async findHotels(input) {
       const detail = await loadTripDetailForTools();
       const party = partyFromDetail(detail);
+      const statedDestination = input.destination?.trim() ?? "";
       const destination =
-        input.destination?.trim() || tripStayCity(detail) || null;
+        (statedDestination
+          ? shopCityFromStay(statedDestination) || statedDestination
+          : "") ||
+        tripStayCity(detail) ||
+        null;
       if (!destination && !input.name?.trim() && tripStayCount(detail) > 1) {
         return {
           hotels: [],
@@ -327,8 +342,13 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
 
     async getHotel(input) {
       const detail = await loadTripDetailForTools();
+      const statedDestination = input.destination?.trim() ?? "";
       const destination =
-        input.destination?.trim() || tripStayCity(detail) || undefined;
+        (statedDestination
+          ? shopCityFromStay(statedDestination) || statedDestination
+          : "") ||
+        tripStayCity(detail) ||
+        undefined;
       const stayDates = stayDatesForPlace(detail, destination ?? null);
       return getHotelWithClientFit(
         {
@@ -395,10 +415,27 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
 
     async searchRates(input) {
       const detail = await loadTripDetailForTools();
+      const statedDestination = input.destination?.trim() ?? "";
+      const destination =
+        (statedDestination
+          ? shopCityFromStay(statedDestination) || statedDestination
+          : "") ||
+        tripStayCity(detail) ||
+        "";
+      if (destination.length < 2) {
+        return {
+          error:
+            tripStayCount(detail) > 1
+              ? rateMessages.error.rateSearchNeedStayCity
+              : rateMessages.error.rateSearchNeedTripDestination,
+          missing: [tripStayCount(detail) > 1 ? "stay city" : "destination"],
+          code: "mcp.trip_rate_search_input",
+        };
+      }
       return searchRatesWithClientFit(
         {
           tripId: options.tripId,
-          destination: input.destination,
+          destination,
           hotels: input.hotels,
           checkIn: input.checkIn,
           checkOut: input.checkOut,

@@ -86,6 +86,7 @@ export {
   hotelPlaceKey,
   hotelPlaceMatches,
   normalizeHotelPlace,
+  shopCityFromStay,
 } from "@pureluxe/db";
 export * from "./rate-helpers/find-hotels";
 export * from "./rate-helpers/hotel-find-dedupe";

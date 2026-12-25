@@ -9,6 +9,7 @@ import { CACHE_TTL_CURRENCY_MS } from "../../cache/ttl";
 import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
 import { readCurrencyStamp } from "../core/table-stamp";
+import { shopCityFromStay } from "../../utils/hotel-place";
 import type {
   KbAirport,
   KbCity,
@@ -550,7 +551,7 @@ export async function findActiveKbCitiesByName(
   name: string,
   limit = 8,
 ): Promise<KbCity[]> {
-  const trimmed = name.trim();
+  const trimmed = shopCityFromStay(name) || name.trim();
   if (trimmed.length < 2) return [];
 
   const supabase = getServiceClient();
@@ -1176,7 +1177,7 @@ function normalizeIsoCurrency(value: unknown): string | null {
 async function loadCurrencyForDestination(
   destination: string,
 ): Promise<string | null> {
-  const raw = destination.trim();
+  const raw = shopCityFromStay(destination) || destination.trim();
   if (!raw) return null;
 
   const parts = Array.from(
@@ -1260,7 +1261,7 @@ async function loadCurrencyForDestination(
 export async function findCurrencyForDestination(
   destination: string,
 ): Promise<string | null> {
-  const raw = destination.trim();
+  const raw = shopCityFromStay(destination) || destination.trim();
   if (!raw) return null;
   return readStampedCache({
     key: `currency:${raw.toLowerCase()}`,

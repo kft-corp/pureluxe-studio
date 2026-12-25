@@ -1,8 +1,9 @@
-import type {
-  ChildAgeFact,
-  TripDetail,
-  TripPlanningStatus,
-  TripRateSnapshot,
+import {
+  shopCityFromStay,
+  type ChildAgeFact,
+  type TripDetail,
+  type TripPlanningStatus,
+  type TripRateSnapshot,
 } from "@pureluxe/domain";
 import type { OpenRateOffer } from "@pureluxe/domain/brain";
 
@@ -40,6 +41,7 @@ function stayFact(
   return {
     leg_id: stay.leg_id,
     city: stay.city,
+    shop_city: shopCityFromStay(stay.city) || stay.city,
     check_in: stay.check_in,
     check_out: stay.check_out,
     property_name: stay.property_name,
@@ -157,6 +159,7 @@ export function toTeamTripFacts(
     stay: open
       ? {
           city: open.city,
+          shop_city: open.shop_city,
           check_in: open.check_in,
           check_out: open.check_out,
           property_name: open.property_name,

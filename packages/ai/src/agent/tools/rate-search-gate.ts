@@ -1,3 +1,4 @@
+import { hotelPlaceKey, shopCityFromStay } from "@pureluxe/domain";
 import { rateMessages, rateSearchLimitFailure, roomCountAskForParty } from "@pureluxe/shared";
 
 import type { TripFacts } from "../../types";
@@ -66,7 +67,61 @@ function hasStayDates(
 }
 
 function normPlace(value: string): string {
-  return value.trim().toLowerCase();
+  return (shopCityFromStay(value) || value.trim()).toLowerCase();
+}
+
+function stayShopCity(stay: { city?: string | null; shop_city?: string | null }): string {
+  const labelled = stay.city?.trim() ?? "";
+  return stay.shop_city?.trim() || shopCityFromStay(labelled) || labelled;
+}
+
+/** Unique shop cities on the trip. Stay labels such as Tokyo (arrival) count as Tokyo. */
+function uniqueTripShopCities(trip: TripFacts | null): string[] {
+  if (!trip) return [];
+  const stays = [...(trip.stays ?? []), ...(trip.stay ? [trip.stay] : [])];
+  const seen = new Set<string>();
+  const cities: string[] = [];
+  for (const stay of stays) {
+    const shop = stayShopCity(stay);
+    const key = hotelPlaceKey(shop);
+    if (!shop || !key || seen.has(key)) continue;
+    seen.add(key);
+    cities.push(shopCityFromStay(shop) || shop);
+  }
+  return cities;
+}
+
+/**
+ * Destination for a rates search.
+ * A passed city is cleaned of stay labels. A one-city trip can fill the shop city.
+ * Multi-city trips and research with no trip still need the city on the call.
+ */
+export function resolveRateSearchDestination(
+  destination: string | null | undefined,
+  trip: TripFacts | null,
+): { destination: string } | { error: string; missing: string[]; code: string } {
+  const stated = destination?.trim() ?? "";
+  if (stated.length >= 2) {
+    return { destination: shopCityFromStay(stated) || stated };
+  }
+  const cities = uniqueTripShopCities(trip);
+  if (cities.length === 1) {
+    return { destination: cities[0]! };
+  }
+  if (cities.length > 1) {
+    return {
+      error: rateMessages.error.rateSearchNeedStayCity,
+      missing: ["stay city"],
+      code: "mcp.trip_rate_search_input",
+    };
+  }
+  return {
+    error: trip
+      ? rateMessages.error.rateSearchNeedTripDestination
+      : rateMessages.error.rateSearchNeedDestination,
+    missing: ["destination"],
+    code: trip ? "mcp.trip_rate_search_input" : "mcp.rate_search_input",
+  };
 }
 
 /** Stay whose city matches the rates destination (e.g. Maldives on a Tokyo+Maldives trip). */

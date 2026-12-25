@@ -11,6 +11,7 @@ import {
   searchActivePropertiesByName,
   searchKbHotelsByName,
   searchPropertiesRanked,
+  shopCityFromStay,
   type Property,
 } from "@pureluxe/db";
 
@@ -440,7 +441,8 @@ export async function matchPropertyByName(
   options?: PropertyNameMatchOptions,
 ): Promise<PropertyNameMatch> {
   const trimmed = name.trim();
-  const destination = options?.destination?.trim() || null;
+  const destination =
+    shopCityFromStay(options?.destination) || options?.destination?.trim() || null;
   const checkIn = options?.checkIn?.trim() || null;
   const checkOut = options?.checkOut?.trim() || null;
   if (trimmed.length < 2) {

@@ -3,9 +3,27 @@
 const SMOKE_HOTEL_NAME = /\b(?:demo|cert)\b/i;
 const SMOKE_EXTERNAL_KEY = /^(?:pldemo-|sabre-cert-)/i;
 
-/** First place token: "London, UK" → "London". */
-export function normalizeHotelPlace(value: string | null | undefined): string {
+/**
+ * Trailing stay-role labels only. "Tokyo (arrival)" is still Tokyo.
+ * Place text such as "Tokyo (Shinjuku)" stays unchanged.
+ */
+const TRAILING_STAY_LABEL =
+  /\s*(?:[\(\[]\s*(?:arrival|arriving|return|returning|departure|departing|depart|first(?:\s+stay)?|second(?:\s+stay)?|third(?:\s+stay)?|last(?:\s+stay)?|outbound|inbound|start|end|stay\s*\d+)\s*[\)\]]|[-–—]\s*(?:arrival|return|departure|first(?:\s+stay)?|second(?:\s+stay)?|last(?:\s+stay)?))\s*$/i;
+
+/**
+ * City used to shop hotels and rates.
+ * Stay labels stay on the trip for display; search uses this shop city.
+ */
+export function shopCityFromStay(value: string | null | undefined): string {
   const trimmed = value?.trim() ?? "";
+  if (!trimmed) return "";
+  const stripped = trimmed.replace(TRAILING_STAY_LABEL, "").trim();
+  return stripped || trimmed;
+}
+
+/** First place token: "London, UK" → "London". Stay labels are dropped first. */
+export function normalizeHotelPlace(value: string | null | undefined): string {
+  const trimmed = shopCityFromStay(value);
   if (!trimmed) return "";
   return (trimmed.split(",")[0] ?? trimmed).trim();
 }

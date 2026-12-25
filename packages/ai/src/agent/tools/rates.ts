@@ -5,7 +5,7 @@ import type { TripFacts } from "../../types";
 
 import { defineAgentTool } from "./define-tool";
 import { TEAM_AUDIENCE } from "./tool-policy";
-import { resolveRateSearchInput } from "./rate-search-gate";
+import { resolveRateSearchDestination, resolveRateSearchInput } from "./rate-search-gate";
 import { uniqueLabels } from "./unique-labels";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
@@ -131,7 +131,9 @@ export const ratesPriceCheckTool = defineAgentTool({
         .min(2)
         .max(80)
         .optional()
-        .describe("Stay city. Required for a research price check with no trip."),
+        .describe(
+          "Stay city. Required for a research price check with no trip. A stay label such as Tokyo (arrival) is display only.",
+        ),
       check_in: z.string().trim().optional().describe("YYYY-MM-DD. Required for a research price check."),
       check_out: z.string().trim().optional().describe("YYYY-MM-DD. Required for a research price check."),
       rooms: z.number().int().min(1).max(10).optional(),
@@ -172,7 +174,7 @@ export const ratesSearchTool = defineAgentTool({
   name: "rates_search",
   description: [
     "Search rates for one or more hotels in a destination for given dates and party. A saved stay hotel is NOT required — never ask the advisor to save a stay or confirm before searching.",
-    "HARD GATE: only call when check-in, check-out, rooms, and adult count are known from the trip facts or this message. Prefer the stay that matches destination (multi-city: Maldives hotels → Maldives stay dates, not the full trip window); else pass check_in/check_out from that stay or the advisor message; party from travellers. If any of those are missing, do NOT call this tool and do NOT invent dates, party, or rooms — ask once in plain text. Child count may be 0. If children are travelling, ask each child's age once when missing, then pass child_ages. Do not invent ages. Do not shop a family as adults. Stay total is for the requested rooms. If the call returns reversed dates, a stay past the 365-day shop window, a stay of 365 nights or more, or 7 or more rooms, say that real date or limit reason. Do not call it sold out.",
+    "HARD GATE: only call when check-in, check-out, rooms, and adult count are known from the trip facts or this message. Pass destination when known. If a trip is open with one stay city, destination may be omitted. If the trip has more than one stay city, pass the stay shop city. A stay label such as Tokyo (arrival) is display only. Prefer the stay that matches destination (multi-city: Maldives hotels → Maldives stay dates, not the full trip window); else pass check_in/check_out from that stay or the advisor message; party from travellers. If any of those are missing, do NOT call this tool and do NOT invent dates, party, or rooms — ask once in plain text. Child count may be 0. If children are travelling, ask each child's age once when missing, then pass child_ages. Do not invent ages. Do not shop a family as adults. Stay total is for the requested rooms. If the call returns reversed dates, a stay past the 365-day shop window, a stay of 365 nights or more, or 7 or more rooms, say that real date or limit reason. Do not call it sold out.",
     "ROOMS: required before every rates_search when stay.rooms is unset — ask once and suggest (e.g. family of four: \"1 or 2 for Tokyo? Families often need 2 for live rates\"). If a trip is open, then trip_set_stays with rooms and pass rooms here. If no trip is open, pass rooms on this call only — do not create a trip or call trip_set_stays just to shop. Never invent or default a room count. Prefer stay.rooms from trip facts when set. Rooms are optional at trip create.",
     "MULTI-ROOM SPLITS: when rooms > 1 and the party divides evenly, call this tool — Studio applies a matching split. When it does not (e.g. 3A+1C in 2 rooms), ask who sleeps in each room, then pass room_occupancies (matching or mixed both OK) — Studio prices mixed layouts as separate rooms and combines totals. Never invent a split. Each room ≥1 adult.",
     "Use when the advisor names hotels for prices, asks for rates / cheapest / compare costs, or says \"need rates\" / \"suggest and get rates\". Pass hotels in one call (max 5); they run in parallel. Never ask \"Search rates?\". Pass sticky primary client_id when a client is selected and no trip is open. If research is for some of the household, pass those travellers[].client_id values as traveller_ids. Never pass names. rooms, adults, children, and child_ages stay the shop occupancy. When a trip is open, fit follows trip travellers; omit traveller_ids.",
@@ -190,7 +192,15 @@ export const ratesSearchTool = defineAgentTool({
   ].join(" "),
   schema: z
     .object({
-      destination: z.string().trim().min(2).max(80),
+      destination: z
+        .preprocess(
+          (value) =>
+            typeof value === "string" && value.trim() === "" ? undefined : value,
+          z.string().trim().min(2).max(80).optional(),
+        )
+        .describe(
+          "City to shop. London, UK searches London. A one-city trip can fill this. Pass stays[].shop_city when the trip has more than one city. A stay label such as Tokyo (arrival) is display only.",
+        ),
       hotels: z
         .array(z.string().trim().min(2).max(120))
         .min(1)
@@ -349,6 +359,13 @@ export const ratesSearchTool = defineAgentTool({
     return buttons.slice(0, 8);
   },
   run: async (input, handlers, _call, trip) => {
+    const place = resolveRateSearchDestination(
+      typeof input.destination === "string" ? input.destination : undefined,
+      trip ?? null,
+    );
+    if ("error" in place) {
+      return { error: place.error, missing: place.missing, code: place.code };
+    }
     const resolved = resolveRateSearchInput(
       {
         check_in: input.check_in ?? "",
@@ -356,7 +373,7 @@ export const ratesSearchTool = defineAgentTool({
         rooms: input.rooms,
         adults: input.adults ?? 0,
         children: input.children,
-        destination: input.destination,
+        destination: place.destination,
         room_occupancies: input.room_occupancies?.map((row) => ({
           adults: row.adults,
           children: row.children,
@@ -392,7 +409,7 @@ export const ratesSearchTool = defineAgentTool({
       })) ?? resolved.roomOccupancies;
 
     return handlers.searchRates({
-      destination: input.destination,
+      destination: place.destination,
       hotels: input.hotels,
       checkIn: resolved.checkIn,
       checkOut: resolved.checkOut,

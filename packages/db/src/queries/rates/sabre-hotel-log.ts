@@ -10,6 +10,7 @@ import { getServiceClient, runSupabaseQuery } from "../../client";
 import { dbQueryError } from "../../errors";
 import type { KbEntity, Property, PropertySupplierCode } from "../../schema";
 import { escapeIlike } from "../../utils/ilike";
+import { shopCityFromStay } from "../../utils/hotel-place";
 
 import {
   findActiveKbCitiesByName,
@@ -115,9 +116,10 @@ function namesLooselyMatch(left: string, right: string): boolean {
 }
 
 function cityNeedle(destination: string, city?: string | null): string {
-  const named = city?.trim() || "";
+  const named = shopCityFromStay(city) || city?.trim() || "";
   if (named.length >= 2) return named;
-  return destination.split(",")[0]?.trim() || destination.trim();
+  const shop = shopCityFromStay(destination) || destination.trim();
+  return shop.split(",")[0]?.trim() || shop;
 }
 
 function destinationMatches(
@@ -190,7 +192,7 @@ async function resolvePlaceFacts(input: {
   country?: string | null;
   currency?: string | null;
 }): Promise<PlaceFacts> {
-  const destination = input.destination.trim();
+  const destination = shopCityFromStay(input.destination) || input.destination.trim();
   const cityCandidate = cityNeedle(destination, input.city);
   let kbCityId: string | null = null;
   let kbCountryId: string | null = null;
@@ -735,7 +737,8 @@ async function logMappedHotel(
 ): Promise<LogSabreHotelIdentityResult | null> {
   const hotelCode = input.hotelCode.trim();
   const hotelName = input.hotelName.trim();
-  const destination = input.destination.trim();
+  const destination =
+    shopCityFromStay(input.destination) || input.destination.trim();
   if (!hotelCode || hotelName.length < 2) return null;
 
   const place = await resolvePlaceFacts({
@@ -905,7 +908,8 @@ async function logNotOnSabreHotel(
   input: LogSabreHotelMissInput,
 ): Promise<LogSabreHotelIdentityResult | null> {
   const hotelName = input.hotelName.trim();
-  const destination = input.destination.trim();
+  const destination =
+    shopCityFromStay(input.destination) || input.destination.trim();
   if (hotelName.length < 4 || destination.length < 2) return null;
 
   const place = await resolvePlaceFacts({

@@ -1,13 +1,14 @@
 import {
   findStayShellLineItem,
   listTripLegs,
+  shopCityFromStay,
   upsertStayShellLineItem,
 } from "@pureluxe/db";
 
 import { loadTripStays } from "../trip/trip-detail";
 
 function normPlace(value: string): string {
-  return value.trim().toLowerCase();
+  return (shopCityFromStay(value) || value.trim()).toLowerCase();
 }
 
 /**

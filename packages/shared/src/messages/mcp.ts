@@ -132,9 +132,9 @@ export const mcpMessages = {
     budgetStayDates: "Ask for check-in and check-out so the stay budget can be used.",
     budgetAmount: "Ask for a budget amount greater than zero.",
     rateSearchInput:
-      "Ask once for the missing dates, party, rooms, or room split. Do not invent them. If no trip is open, pass rooms on rates_search. Do not call trip_set_stays.",
+      "Ask once for the missing destination, dates, party, rooms, or room split. Do not invent them. If no trip is open, pass rooms on rates_search. Do not call trip_set_stays.",
     tripRateSearchInput:
-      "Ask once for the missing dates, party, rooms, or room split. Do not invent them. After rooms are known, pass rooms on rates_search and trip_set_stays.",
+      "Ask once for the missing stay city, dates, party, rooms, or room split. Do not invent them. After rooms are known, pass rooms on rates_search and trip_set_stays.",
     roomSplit: "Ask who sleeps in each room. Do not invent a split.",
     markup: "Ask once for markup percent or sell. Do not add rooms yet.",
     quoteRoom: "Name the quote room, or pass option_id or rate_ref from the current trip.",

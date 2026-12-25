@@ -89,6 +89,8 @@ export type TripFacts = {
   legs_confirmed?: boolean;
   stay: {
     city: string;
+    /** City to pass on rates_search / hotel_find. Stay labels stay on city. */
+    shop_city?: string;
     check_in: string | null;
     check_out: string | null;
     property_name: string | null;
@@ -104,6 +106,8 @@ export type TripFacts = {
     /** 1-based stay order. Fallback when leg_id is not used. */
     stay_index?: number;
     city: string;
+    /** City to pass on rates_search / hotel_find. Stay labels stay on city. */
+    shop_city?: string;
     check_in: string | null;
     check_out: string | null;
     property_name: string | null;

@@ -4,6 +4,7 @@ import {
   type NormalizedRateOption,
   type SabrePriceCheckMapped,
 } from "@pureluxe/rates";
+import { shopCityFromStay } from "@pureluxe/db";
 import { AppError, rateMessages } from "@pureluxe/shared";
 
 import {
@@ -352,7 +353,10 @@ export async function resolveSelectedQuoteRate(
         ? params.rooms
         : 1;
   const destination =
-    input.destination?.trim() || params?.destination || hotel;
+    shopCityFromStay(input.destination) ||
+    input.destination?.trim() ||
+    params?.destination ||
+    hotel;
   const party = await loadPartyPricingContext({
     tripId: input.tripId,
     checkIn,

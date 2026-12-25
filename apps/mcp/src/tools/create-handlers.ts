@@ -76,8 +76,9 @@ import {
   type TripDetail,
   hotelPlaceKey,
   hotelPlaceMatches,
+  shopCityFromStay,
 } from "@pureluxe/domain";
-import { AppError, hotelMessages, mcpMessages, mcpRateSourceLabel, placeMessages, type PlaceNoteTopic } from "@pureluxe/shared";
+import { AppError, hotelMessages, mcpMessages, mcpRateSourceLabel, placeMessages, rateMessages, type PlaceNoteTopic } from "@pureluxe/shared";
 
 export type TeamMcpHandlers = TripAgentHandlers &
   HomeAgentHandlers & {
@@ -123,7 +124,13 @@ async function tripChildAges(detail: TripDetail | null): Promise<number[] | unde
 function tripCityHint(detail: TripDetail | null): string | null {
   if (!detail) return null;
   const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
-  const cities = [...new Set(stays.map((stay) => stay.city?.trim()).filter(Boolean))];
+  const cities = [
+    ...new Set(
+      stays
+        .map((stay) => shopCityFromStay(stay.city) || stay.city?.trim())
+        .filter(Boolean),
+    ),
+  ];
   return cities[0] ?? null;
 }
 
@@ -175,7 +182,10 @@ function tripStayCity(detail: TripDetail | null): string | null {
     ),
   ];
   if (cities.length !== 1) return null;
-  return stays.find((stay) => hotelPlaceKey(stay.city) === cities[0])?.city?.trim() || cities[0]!;
+  const labelled =
+    stays.find((stay) => hotelPlaceKey(stay.city) === cities[0])?.city?.trim() ||
+    cities[0]!;
+  return shopCityFromStay(labelled) || labelled;
 }
 
 function tripStayCount(detail: TripDetail | null): number {
@@ -339,8 +349,13 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     getBooking: ({ bookingId }) => getTeamBookingBrief(bookingId),
     async getHotel(input) {
       const detail = await loadDetail();
+      const statedDestination = input.destination?.trim() ?? "";
       const destination =
-        input.destination?.trim() || tripStayCity(detail) || null;
+        (statedDestination
+          ? shopCityFromStay(statedDestination) || statedDestination
+          : "") ||
+        tripStayCity(detail) ||
+        null;
       const stayDates = stayDatesForPlace(detail, destination);
       const checkIn = input.checkIn ?? stayDates?.checkIn;
       const checkOut = input.checkOut ?? stayDates?.checkOut;
@@ -411,8 +426,13 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     async findHotels(input) {
       const detail = await loadDetail();
       const namedHotel = Boolean(input.name);
+      const statedDestination = input.destination?.trim() ?? "";
       const destination =
-        input.destination?.trim() || tripStayCity(detail) || null;
+        (statedDestination
+          ? shopCityFromStay(statedDestination) || statedDestination
+          : "") ||
+        tripStayCity(detail) ||
+        null;
       const stayDates = stayDatesForPlace(detail, destination);
       const pack = await leadBrief(detail, input.clientId, {
         checkIn: input.checkIn ?? stayDates?.checkIn,
@@ -687,6 +707,25 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     searchRates: async (input) => {
       const tripId = options.tripId?.trim() || null;
       const detail = tripId ? await loadDetail() : null;
+      const statedDestination = input.destination?.trim() ?? "";
+      const destination =
+        (statedDestination
+          ? shopCityFromStay(statedDestination) || statedDestination
+          : "") ||
+        tripStayCity(detail) ||
+        "";
+      if (destination.length < 2) {
+        return {
+          error:
+            tripStayCount(detail) > 1
+              ? rateMessages.error.rateSearchNeedStayCity
+              : tripId
+                ? rateMessages.error.rateSearchNeedTripDestination
+                : rateMessages.error.rateSearchNeedDestination,
+          missing: [tripStayCount(detail) > 1 ? "stay city" : "destination"],
+          code: tripId ? "mcp.trip_rate_search_input" : "mcp.rate_search_input",
+        };
+      }
       const pack = await leadBrief(detail, input.clientId, {
         checkIn: input.checkIn,
         checkOut: input.checkOut,
@@ -728,7 +767,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const result = await searchRatesForHotels(
         {
           tripId,
-          destination: input.destination,
+          destination,
           hotels: input.hotels,
           checkIn: input.checkIn,
           checkOut: input.checkOut,
@@ -861,7 +900,8 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
           room: input.room,
           rateRef: input.rateRef,
           ratePlanName: input.ratePlanName,
-          destination: input.destination,
+          destination:
+            shopCityFromStay(input.destination) || input.destination,
           checkIn: input.checkIn,
           checkOut: input.checkOut,
           rooms: input.rooms,

@@ -212,6 +212,15 @@ export const rateMessages = {
       "This hotel isn't offering live rates for that stay (restricted or closed). Try different dates, another hotel, or paste a supplier quote.",
     roomCountRequired:
       "How many rooms for this stay (e.g. 1 or 2)? Set rooms before searching rates — same as dates and party. Do not assume or invent a room count.",
+    /** rates_search when destination is missing and no trip city can fill it. */
+    rateSearchNeedDestination:
+      "Cannot search rates yet — need the destination city. Ask the advisor once in plain text for the city. Do not invent a city. Do not call rates_search again until they answer.",
+    /** rates_search on a multi-city trip when destination is omitted. */
+    rateSearchNeedStayCity:
+      "Cannot search rates yet — this trip has more than one city. Ask which stay city to shop. Pass that stay city on rates_search. Do not invent a city. Do not call rates_search again until they answer.",
+    /** rates_search on a trip with no stay city yet. */
+    rateSearchNeedTripDestination:
+      "Cannot search rates yet — this trip has no stay city. Ask for the destination city, or set the stays first. Do not invent a city.",
     roomCountThenStay:
       "After they answer, pass rooms on rates_search and trip_set_stays with that rooms value so the summary sidebar shows it.",
     roomCountThenSearch:

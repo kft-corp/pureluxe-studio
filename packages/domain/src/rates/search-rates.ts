@@ -1,4 +1,8 @@
-import { findCurrencyForDestination, linkStayShellProperty } from "@pureluxe/db";
+import {
+  findCurrencyForDestination,
+  linkStayShellProperty,
+  shopCityFromStay,
+} from "@pureluxe/db";
 import { searchRatesForLeg, type SearchRatesResult } from "@pureluxe/rates";
 import { AppError, rateMessages, type SearchRatesBody } from "@pureluxe/shared";
 
@@ -42,6 +46,12 @@ export async function searchTripRates(
   if (input.trip_id) {
     await requireEditableTrip(input.trip_id, actor.memberId);
   }
+
+  input = {
+    ...input,
+    destination_text:
+      shopCityFromStay(input.destination_text) || input.destination_text,
+  };
 
   let propertyId = input.property_id;
   if (!propertyId && input.trip_id) {

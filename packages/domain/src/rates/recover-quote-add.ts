@@ -1,3 +1,5 @@
+import { shopCityFromStay } from "@pureluxe/db";
+
 import {
   hasAgedOutRateShop,
   listOpenRateOffers,
@@ -33,7 +35,7 @@ export async function resolveShopParamsForAdd(
   const stays = listedStays(detail);
   const needle = hotels.map((name) => name.toLowerCase());
   const byHotel = stays.find((stay) => {
-    const city = stay.city?.toLowerCase() ?? "";
+    const city = shopCityFromStay(stay.city).toLowerCase();
     const property = stay.property_name?.toLowerCase() ?? "";
     return needle.some(
       (hotel) =>
@@ -51,7 +53,8 @@ export async function resolveShopParamsForAdd(
   const rooms =
     stay.rooms != null && stay.rooms > 0 ? stay.rooms : defaultRoomCount(adults);
   return {
-    destination: stay.city?.trim() || stayDestination(detail, hotels),
+    destination:
+      shopCityFromStay(stay.city) || stay.city?.trim() || stayDestination(detail, hotels),
     checkIn: stay.check_in,
     checkOut: stay.check_out,
     adults,
@@ -62,7 +65,7 @@ export async function resolveShopParamsForAdd(
 
 function stayDestination(detail: TripDetail, hotels: string[]): string {
   const stays = listedStays(detail);
-  const city = stays.find((stay) => stay.city?.trim())?.city?.trim();
+  const city = shopCityFromStay(stays.find((stay) => stay.city?.trim())?.city);
   if (city) return city;
   return hotels[0]?.trim() || "Stay";
 }

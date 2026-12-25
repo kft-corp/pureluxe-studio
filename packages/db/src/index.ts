@@ -776,4 +776,5 @@ export {
   hotelPlaceMatches,
   isAdvisorSmokeHotel,
   normalizeHotelPlace,
+  shopCityFromStay,
 } from "./utils/hotel-place";

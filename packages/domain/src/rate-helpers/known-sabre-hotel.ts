@@ -3,6 +3,7 @@ import {
   listActiveKbEntities,
   listActiveSabreCodesForPropertyIds,
   searchPropertiesRanked,
+  shopCityFromStay,
 } from "@pureluxe/db";
 
 import { namesLooselyMatch } from "./match-property";
@@ -72,7 +73,8 @@ export async function knownSabreHotelsForName(input: {
   destination: string;
 }): Promise<KnownSabreHotel[]> {
   const hotelName = input.hotelName.trim();
-  const destination = input.destination.trim();
+  const destination =
+    shopCityFromStay(input.destination) || input.destination.trim();
   if (hotelName.length < 2 || !destination) return [];
 
   const out: KnownSabreHotel[] = [];

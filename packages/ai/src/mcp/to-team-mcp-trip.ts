@@ -1,5 +1,6 @@
 import {
   ageOnArrivalFromDob,
+  shopCityFromStay,
   type TeamClientBrief,
   type TripDetail,
   type TripPlanningStatus,
@@ -237,6 +238,7 @@ export function toTeamMcpTripRead(input: {
       stay_index: index + 1,
       leg_id: stay.leg_id,
       city: stay.city,
+      shop_city: shopCityFromStay(stay.city) || stay.city,
       check_in: stay.check_in,
       check_out: stay.check_out,
       nights: stayNights(stay.check_in, stay.check_out),

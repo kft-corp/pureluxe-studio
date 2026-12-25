@@ -12,6 +12,7 @@ import {
   listActiveSabreCodesForPropertyIds,
   readDiscoverPlaceStamp,
   readStampedCache,
+  shopCityFromStay,
   type KbAirport,
   type KbCity,
 } from "@pureluxe/db";
@@ -79,7 +80,7 @@ function placeHasGeo(city: KbCity): boolean {
 }
 
 function placeCandidates(place: string): string[] {
-  const trimmed = place.trim();
+  const trimmed = shopCityFromStay(place) || place.trim();
   if (!trimmed) return [];
   const out = [trimmed];
   const beforeComma = trimmed.split(",")[0]?.trim();
@@ -99,7 +100,7 @@ const placeResolveCache = new Map<
 export async function resolveDiscoverPlace(
   place: string,
 ): Promise<DiscoverPlace | null> {
-  const cacheKey = place.trim().toLowerCase();
+  const cacheKey = (shopCityFromStay(place) || place.trim()).toLowerCase();
   const cached = placeResolveCache.get(cacheKey);
   if (cached && Date.now() - cached.at < PLACE_RESOLVE_TTL_MS) {
     return cached.value;
