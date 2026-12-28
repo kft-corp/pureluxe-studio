@@ -125,19 +125,32 @@ export const hotelMessages = {
       `No ${tier} hotels matched ${clientName}'s default tier. Showing the destination shortlist.`,
     askShortlist: "Shortlisted for the stay needs in this ask.",
     shortlistWhyLead: (need: string) => `Shortlisted mainly for ${need} fit.`,
-    shortlistWhyLeadIn: (need: string, place: string) =>
-      `Shortlisted mainly for ${need} fit in ${place}.`,
     shortlistWhyAlsoStrong: (need: string) => `${need} fit is also strong.`,
     shortlistWhyAlsoPartial: (need: string) => `${need} fit is partial.`,
     shortlistWhyAlsoWeak: (need: string) => `${need} fit is weaker.`,
-    shortlistWhyWithStored: (stored: string, lead: string) => `${stored} ${lead}`,
-    chooseIfPriority: (need: string) =>
-      `Choose if ${need} is the priority for this stay.`,
-    chooseIfPriorityIn: (need: string, place: string) =>
-      `Choose if ${need} is the priority for a stay in ${place}.`,
-    chooseIfAlso: (need: string) => `Choose if ${need} also matters.`,
-    chooseIfPartial: (need: string) =>
-      `Choose if a partial ${need} fit is acceptable.`,
+    shortlistWhyWithStored: (stored: string, lead: string) => `${lead} ${stored}`,
+    hotelAudience: (audience: string) => `Suits ${audience}.`,
+    hotelAudienceLess: (audience: string) => `Less suited to ${audience}.`,
+    audienceJoin: (head: string, tail: string) => `${head} and ${tail}`,
+    audience: {
+      family: "families",
+      wellness: "wellness-focused travellers",
+      views_and_privacy: "travellers who want views and privacy",
+      food_and_beverage: "food-focused travellers",
+      character: "travellers looking for a hotel with character",
+      rooms: "travellers who want generous rooms",
+      service: "travellers who value attentive service",
+      access: "travellers who want easy access",
+      value: "value-minded travellers",
+      couples: "couples",
+      business: "business travellers",
+      design: "design-minded travellers",
+      heritage: "travellers who enjoy heritage stays",
+      beach: "beach-holiday travellers",
+      quiet: "travellers who want a quiet stay",
+    },
+    outsideAskedPlace: (city: string, place: string) =>
+      `It is in ${city}, outside ${place}.`,
     familyStayNeed: "family stay",
     alsoMatched: (names: string) =>
       `${names} also match this stay, but I could not find a live rate path for them. A pasted supplier quote would be needed to price those.`,

@@ -53,7 +53,7 @@ function foundFromDiscover(
     area: hit.city ?? destination,
     partner: hit.chainName,
     why: hit.city ? `Hotel in ${hit.city}.` : `Hotel in ${destination}.`,
-    choose_if: `Choose if a stay in ${hit.city ?? destination} fits this party.`,
+    choose_if: null,
     guide_rating: null,
     guide_score_factors: {},
   };

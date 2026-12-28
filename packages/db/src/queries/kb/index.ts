@@ -171,7 +171,6 @@ export {
   listKbHotelsForPlaceSuggest,
   matrixFitScore,
   searchKbHotelsByName,
-  softChooseIfForParty,
   type HotelSuggestParty,
   type HotelSuggestRankContext,
   type KbHotelSuggestHit,

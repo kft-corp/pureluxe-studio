@@ -77,9 +77,9 @@ export type HotelFindHit = {
   area: string | null;
   /** Partner / consortia label when known. */
   partner: string | null;
-  /** One-line why from Atlas. */
+  /** Client or stay-need fit when known, else the stored hotel note. */
   why: string | null;
-  /** Short "choose if" fit line. */
+  /** Who the hotel generally suits, from hotel data. Null when unknown. */
   choose_if: string | null;
   /**
    * Destination-guide internal score (typically ~1–5) when known.

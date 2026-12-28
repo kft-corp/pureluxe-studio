@@ -2,6 +2,8 @@ import type { HotelPriceTier, KbHotelGuideScoreFactors } from "@pureluxe/db";
 
 import { hotelMessages, mcpMessages } from "@pureluxe/shared";
 
+import { hotelFitEvidence } from "../rate-helpers/hotel-find-notes";
+import type { StayMatchResult } from "../rate-helpers/hotel-stay-match";
 import {
   isHotelFitPreference,
   meaningfulMobilityNotes,
@@ -448,6 +450,7 @@ export function clientFitForHotel(
     best_for?: string[] | null;
     not_ideal_for?: string[] | null;
     guide_score_factors?: KbHotelGuideScoreFactors | null;
+    stay_match?: StayMatchResult | null;
     /** hotel_get stay brief / facts block. */
     facts?: string | null;
     markets?: string[] | null;
@@ -459,6 +462,7 @@ export function clientFitForHotel(
 ): ClientFitResult | null {
   const context = clientPlanningContext(brief);
   if (!context.selected) return null;
+  const evidence = hotelFitEvidence(hotel);
   const text = [
     hotel.name,
     hotel.city,
@@ -466,8 +470,8 @@ export function clientFitForHotel(
     hotel.partner,
     hotel.dining_notes,
     hotel.wellness_notes,
-    hotel.why,
-    hotel.choose_if,
+    evidence.why,
+    evidence.choose_if,
     hotel.facts,
     ...(hotel.style_tags ?? []),
     ...(hotel.amenities ?? []),

@@ -89,9 +89,9 @@ export type FoundHotel = {
   area: string | null;
   /** Partner / consortia label when known. */
   partner: string | null;
-  /** One-line why from Atlas advisor take / description. */
+  /** Client or stay-need fit when known, else the Atlas advisor take / description. */
   why: string | null;
-  /** Short "choose if" fit line. */
+  /** Who the hotel generally suits, from hotel data. Null when unknown. */
   choose_if: string | null;
   /** Destination-guide internal score when known (ranking only — never show in chat). */
   guide_rating: number | null;

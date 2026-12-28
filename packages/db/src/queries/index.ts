@@ -402,7 +402,6 @@ export {
   listKbHotelSuggestByPropertyIds,
   listKbHotelsForPlaceSuggest,
   matrixFitScore,
-  softChooseIfForParty,
   listKbHotelConsortia,
   listKbInternalNotesForEntity,
   listKbItineraries,

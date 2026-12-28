@@ -406,28 +406,6 @@ export function guideQualityScore(
   return 0;
 }
 
-/** Drop honeymoon/couples-only choose-if when ranking for a family party/ask. */
-export function softChooseIfForParty(
-  chooseIf: string | null | undefined,
-  party?: HotelSuggestParty | null,
-): string | null {
-  const text = chooseIf?.trim() || null;
-  if (!text) return null;
-  const kids = typeof party?.children === "number" ? party.children : 0;
-  const askFamily =
-    party?.ask &&
-    /\bfamil\w*|\bkids?\b|\bchildren\b/i.test(party.ask) &&
-    !/\bhoneymoon\b/i.test(party.ask);
-  if (
-    (kids > 0 || askFamily) &&
-    /\bhoneymoon\b|\bcouples?\b/i.test(text) &&
-    !/\bfamil\w*|\bkids?\b|\bchildren\b/i.test(text)
-  ) {
-    return null;
-  }
-  return text;
-}
-
 /** Rank: linked/shoppable → higher luxury band → guide quality (avg + matrix) → place → name. */
 export function compareKbHotelSuggestHits(
   a: KbHotelSuggestHit,
@@ -596,20 +574,7 @@ async function hotelsForCityIds(
     hits.push(...(await enrichEntities(pending)));
   }
 
-  return softHits(hits, party).slice(0, limit);
-}
-
-/** Soften choose_if + rank with matrix context. */
-function softHits(
-  hits: KbHotelSuggestHit[],
-  party?: HotelSuggestParty | null,
-): KbHotelSuggestHit[] {
-  return hits
-    .map((hit) => ({
-      ...hit,
-      choose_if: softChooseIfForParty(hit.choose_if, party),
-    }))
-    .sort((a, b) => compareKbHotelSuggestHits(a, b, party));
+  return hits.sort((a, b) => compareKbHotelSuggestHits(a, b, party)).slice(0, limit);
 }
 
 /**

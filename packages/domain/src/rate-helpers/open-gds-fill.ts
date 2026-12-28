@@ -25,6 +25,7 @@ import {
   searchHotelsByGeo,
   type SabreDiscoverHotel,
 } from "@pureluxe/rates";
+import { hotelMessages } from "@pureluxe/shared";
 
 import type { FoundHotel } from "./find-hotels-types";
 
@@ -246,26 +247,21 @@ function openGdsDecisionFields(
     const tail = amenities[amenities.length - 1]!.toLowerCase();
     whyBits.push(`with ${head} and ${tail}`);
   }
-  const why =
+  const summary =
     whyBits.length > 0
       ? `${whyBits.join(" ")}.`.replace(/\s+\./g, ".")
       : null;
-
-  let choose_if: string | null = null;
-  if (city && askedPlace.trim() && !samePlace(city, askedPlace)) {
-    choose_if = `Choose if a stay in ${city} works — it sits outside ${askedPlace.trim()}.`;
-  } else if (quality && city) {
-    choose_if = `Choose if a ${quality.toLowerCase()} base in ${city} fits this party.`;
-  } else if (city) {
-    choose_if = `Choose if a stay in ${city} fits this party.`;
-  } else if (quality) {
-    choose_if = `Choose if a ${quality.toLowerCase()} option fits this party.`;
-  }
+  const outside =
+    city && askedPlace.trim() && !samePlace(city, askedPlace)
+      ? hotelMessages.note.outsideAskedPlace(city, askedPlace.trim())
+      : null;
+  const why = [summary, outside].filter(Boolean).join(" ") || null;
 
   return {
     area,
     why,
-    choose_if,
+    // Live discover facts do not say who the hotel suits.
+    choose_if: null,
     style_tags: quality ? [quality] : [],
   };
 }
@@ -330,7 +326,7 @@ export function foundHotelFromDetailsIdentity(
     area: hit.city ?? destination,
     partner: hit.chainName,
     why: hit.city ? `Hotel in ${hit.city}.` : `Hotel in ${destination}.`,
-    choose_if: `Choose if a stay in ${hit.city ?? destination} fits this party.`,
+    choose_if: null,
     guide_rating: null,
     guide_score_factors: {},
   };

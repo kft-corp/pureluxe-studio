@@ -16,7 +16,6 @@ import {
   normalizeHotelPlace,
   searchKbHotelsByName,
   searchPropertiesRanked,
-  softChooseIfForParty,
   typicalNightlyForProperty,
   type HotelPriceTier,
   type HotelSuggestParty,
@@ -113,10 +112,7 @@ function toFound(hit: PropertySearchHit): FoundHotel {
   };
 }
 
-function toFoundAtlas(
-  hit: KbHotelSuggestHit,
-  party?: HotelSuggestParty | null,
-): FoundHotel {
+function toFoundAtlas(hit: KbHotelSuggestHit): FoundHotel {
   const linked = Boolean(hit.property_id);
   return {
     name: hit.name,
@@ -135,7 +131,7 @@ function toFoundAtlas(
     area: hit.area,
     partner: hit.partner,
     why: hit.why,
-    choose_if: softChooseIfForParty(hit.choose_if, party),
+    choose_if: hit.choose_if,
     guide_rating: hit.guide_score,
     guide_score_factors: hit.guide_score_factors ?? {},
     amenities: hit.amenities ?? [],
@@ -146,20 +142,14 @@ function toFoundAtlas(
   };
 }
 
-function applyAtlasMeta(
-  hotel: FoundHotel,
-  hit: KbHotelSuggestHit,
-  party?: HotelSuggestParty | null,
-): FoundHotel {
+function applyAtlasMeta(hotel: FoundHotel, hit: KbHotelSuggestHit): FoundHotel {
   const factors = hit.guide_score_factors ?? {};
   return {
     ...hotel,
     area: hit.area ?? hotel.area,
     partner: hit.partner ?? hotel.partner,
     why: hit.why ?? hotel.why,
-    choose_if:
-      softChooseIfForParty(hit.choose_if ?? hotel.choose_if, party) ??
-      hotel.choose_if,
+    choose_if: hit.choose_if ?? hotel.choose_if,
     guide_rating: hit.guide_score ?? hotel.guide_rating,
     guide_score_factors:
       Object.keys(factors).length > 0 ? factors : hotel.guide_score_factors,
@@ -665,16 +655,13 @@ async function hotelsNearPrice(
 }
 
 /** Attach Atlas area / partner / why / choose_if onto Rate Layer hits. */
-async function enrichRateHotels(
-  rateHits: PropertySearchHit[],
-  party?: HotelSuggestParty | null,
-): Promise<FoundHotel[]> {
+async function enrichRateHotels(rateHits: PropertySearchHit[]): Promise<FoundHotel[]> {
   if (rateHits.length === 0) return [];
   const byProperty = await listKbHotelSuggestByPropertyIds(rateHits.map((h) => h.id));
   return rateHits.map((hit) => {
     const found = toFound(hit);
     const atlas = byProperty.get(hit.id);
-    return atlas ? applyAtlasMeta(found, atlas, party) : found;
+    return atlas ? applyAtlasMeta(found, atlas) : found;
   });
 }
 
@@ -709,7 +696,7 @@ async function mergeAtlasFill(
   for (const hit of atlas) {
     if (merged.length >= fillCap) break;
     if (tier && hit.luxury_band && hit.luxury_band !== tier) continue;
-    const atlasHotel = toFoundAtlas(hit, party);
+    const atlasHotel = toFoundAtlas(hit);
     if (merged.some((row) => sameFoundHotel(row, atlasHotel))) continue;
     merged.push(atlasHotel);
   }
@@ -740,7 +727,7 @@ function utcToday(): string {
 
 function hotelFindCacheKey(input: FindHotelsInput): string {
   return [
-    "hotel-find-v17",
+    "hotel-find-v18",
     input.name?.trim().toLowerCase() ?? "",
     input.destination?.trim().toLowerCase() ?? "",
     input.tier ?? "",
@@ -917,7 +904,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   if (name && !similarTo && !priceBandLike && !tier) {
     const { hit, didYouMean } = await resolveNamedHotel(name, destination);
     if (hit) {
-      const flagged = await applyShoppableFlags(await enrichRateHotels([hit], party));
+      const flagged = await applyShoppableFlags(await enrichRateHotels([hit]));
       const mapped = skipOpenGds
         ? flagged
         : await mapMissingSabreCodes(
@@ -951,7 +938,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
 
     const atlas = await resolveNamedAtlasHotel(name, destination);
     if (atlas.hit) {
-      const flagged = await applyShoppableFlags([toFoundAtlas(atlas.hit, party)]);
+      const flagged = await applyShoppableFlags([toFoundAtlas(atlas.hit)]);
       const mapped = skipOpenGds
         ? flagged
         : await mapMissingSabreCodes(
@@ -1122,7 +1109,7 @@ async function findHotelsLive(input: FindHotelsInput): Promise<FindHotelsResult>
   }
 
   const rateFound = await applyShoppableFlags(
-    await enrichRateHotels(rateHits, party),
+    await enrichRateHotels(rateHits),
   );
   // Price-band keeps proximity order (matrix is tie-break inside band); others full re-rank.
   const merged = await mergeAtlasFill(

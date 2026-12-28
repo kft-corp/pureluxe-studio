@@ -238,6 +238,23 @@ function ruleForText(text: string): NeedRule | null {
   return NEED_RULES.find((rule) => rule.test.test(text)) ?? null;
 }
 
+/** Main guide factor for a stay need label. Null when the label has no rule. */
+export function stayNeedPrimaryFactor(need: string): KbHotelGuideScoreFactorKey | null {
+  return ruleForText(need)?.factors[0] ?? null;
+}
+
+/** True when a hotel audience phrase speaks to this stay need. */
+export function stayNeedRelatesTo(need: string, text: string): boolean {
+  const label = need.trim();
+  const phrase = text.trim();
+  if (!label || !phrase) return false;
+  const rule = ruleForText(label);
+  if (rule) return rule.test.test(phrase);
+  const haystack = phrase.toLowerCase();
+  const needle = label.toLowerCase();
+  return haystack.includes(needle) || needle.includes(haystack);
+}
+
 function needFromLabel(
   kind: StayNeedKind,
   label: string,
