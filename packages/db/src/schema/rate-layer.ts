@@ -535,6 +535,8 @@ export type RatePriceCheck = {
   shop_id: string;
   requested_by_id: string | null;
   trip_id: string | null;
+  /** Trip stay this rate was shopped for. Null for research or unmatched stays. */
+  stay_leg_id: string | null;
   destination_text: string | null;
   sabre_hotel_code: string | null;
   hotel_name: string;
@@ -551,6 +553,7 @@ export type RatePriceCheck = {
   rooms: number;
   child_ages: number[];
   rate_source_code: string;
+  rate_type: "net" | "commissionable" | null;
   booking_key: string | null;
   cost_today: number | null;
   price_checked_at: string | null;

@@ -7,6 +7,7 @@ const TICKET_COLUMNS = [
   "shop_id",
   "requested_by_id",
   "trip_id",
+  "stay_leg_id",
   "destination_text",
   "sabre_hotel_code",
   "hotel_name",
@@ -23,6 +24,7 @@ const TICKET_COLUMNS = [
   "rooms",
   "child_ages",
   "rate_source_code",
+  "rate_type",
   "booking_key",
   "cost_today",
   "price_checked_at",
@@ -36,8 +38,16 @@ const INSERT_CHUNK = 100;
 
 export type InsertRatePriceCheckInput = Omit<
   RatePriceCheck,
-  "id" | "created_at" | "booking_key" | "cost_today" | "price_checked_at"
+  | "id"
+  | "created_at"
+  | "stay_leg_id"
+  | "rate_type"
+  | "booking_key"
+  | "cost_today"
+  | "price_checked_at"
 > & {
+  stay_leg_id?: string | null;
+  rate_type?: RatePriceCheck["rate_type"];
   booking_key?: string | null;
   cost_today?: number | null;
   price_checked_at?: string | null;
