@@ -278,6 +278,7 @@ async function rematchTicket(ticket: RatePriceCheck): Promise<PriceRecheckResult
         cost_today: live.result.cost_today,
         currency: live.result.currency_today ?? ticket.currency,
         price_checked_at: new Date().toISOString(),
+        price_check: { confirmed: live.result.confirmed },
       });
     } catch (cause) {
       console.error("[rate_price_checks] rematch save failed:", cause);
@@ -492,6 +493,7 @@ export async function recheckRatePriceCheckTicket(input: {
         cost_today: totalToday,
         currency: todayCurrency,
         price_checked_at: new Date().toISOString(),
+        price_check: { confirmed: confirmedForStay(checks), room_checks: checks },
       });
     } catch (cause) {
       console.error("[rate_price_checks] combo save failed:", cause);
@@ -564,6 +566,7 @@ export async function recheckRatePriceCheckTicket(input: {
       cost_today: checked.cost,
       currency: checked.currency,
       price_checked_at: new Date().toISOString(),
+      price_check: { confirmed: checked.confirmed },
     });
   } catch (cause) {
     console.error("[rate_price_checks] save failed:", cause);

@@ -22,8 +22,6 @@ export const TEAM_MCP_TOOL_PERMISSIONS: Record<string, string> = {
   rates_shop_status: "rates.search",
   rates_explain_ref: "rates.search",
   rates_price_check: "rates.search",
-  quote_list_lines: "trip_builder.read",
-  quote_preview: "trip_builder.read",
   trip_create: "trip_builder.write",
   trip_set_client: "trip_builder.write",
   trip_set_travellers: "trip_builder.write",
@@ -31,17 +29,10 @@ export const TEAM_MCP_TOOL_PERMISSIONS: Record<string, string> = {
   trip_set_stays: "trip_builder.write",
   trip_shift_dates: "trip_builder.write",
   trip_undo: "trip_builder.write",
-  quote_add_options: "trip_builder.write",
-  quote_set_client_price: "trip_builder.write",
-  quote_set_wording: "trip_builder.write",
-  quote_edit_lines: "trip_builder.write",
-  quote_add_lines: "trip_builder.write",
-  quote_rewrite_section: "trip_builder.write",
-  rates_use_pasted_quote: "trip_builder.write",
+  quote_save: "trip_builder.write",
+  quote_get: "trip_builder.read",
   quote_send: "trip_builder.write",
   trip_remove_stay: "trip_builder.write",
-  quote_remove_option: "trip_builder.write",
-  quote_clear_section: "trip_builder.write",
 };
 
 export function teamMcpToolPermission(toolName: string): string | null {

@@ -60,6 +60,7 @@ export {
   type RatesUsePastedQuoteInput,
   type StayRequest,
   type ToolCallRef,
+  type TeamQuoteHandlers,
   type TripAgentHandlers,
   type TripAgentTurnInput,
   type TripChange,

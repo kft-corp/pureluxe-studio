@@ -2,6 +2,7 @@ import {
   ageOnArrivalFromDob,
   savedCancelFacts,
   shopCityFromStay,
+  type SavedQuoteBrief,
   type TeamClientBrief,
   type TripDetail,
   type TripPlanningStatus,
@@ -16,6 +17,7 @@ export type TeamMcpTripNextAction =
   | "reshop_stale"
   | "reshop_missing"
   | "review_pdf"
+  | "review_quote"
   | "continue_planning";
 
 type QuoteLineEdits = Record<string, string>;
@@ -151,7 +153,11 @@ function nextAction(input: {
   roomsOnAllStays: boolean;
   pdfReady: boolean;
   status: string;
+  quoteSaved: boolean;
 }): TeamMcpTripNextAction {
+  if (input.quoteSaved) {
+    return input.status === "building" ? "review_quote" : "continue_planning";
+  }
   if (input.pdfStale) return "stale_pdf";
   if (input.anyShopStale && !input.roomsOnAllStays) return "reshop_stale";
   const quoteOpen =
@@ -209,6 +215,8 @@ export type TeamMcpTripRead = {
     sell_currency: string | null;
     document: TripDetail["quote"]["document"];
   };
+  /** The newest quote saved from the connector, in brief. quote_get returns all of it. */
+  saved_quote: SavedQuoteBrief | null;
   quote_status: TripPlanningStatus["quote"];
   pdf_status: TripPlanningStatus["pdf"];
   flags: Record<string, boolean | null>;
@@ -225,6 +233,7 @@ export function toTeamMcpTripRead(input: {
   stage: string | null;
   readiness: string[];
   openRateOffers: OpenRateOffer[];
+  savedQuote?: SavedQuoteBrief | null;
 }): TeamMcpTripRead {
   const { detail, planningStatus, planningPack } = input;
   const onDate = detail.trip.starts_on ?? detail.stays[0]?.check_in ?? null;
@@ -320,6 +329,7 @@ export function toTeamMcpTripRead(input: {
       sell_currency: detail.quote.sell_currency,
       document: detail.options_quote.document ?? detail.quote.document,
     },
+    saved_quote: input.savedQuote ?? null,
     quote_status: planningStatus.quote,
     pdf_status: planningStatus.pdf,
     flags: {
@@ -333,6 +343,7 @@ export function toTeamMcpTripRead(input: {
       any_shop_stale: anyShopStale,
       any_shop_none: anyShopNone,
       party_matches_stays: stayRows.every((stay) => stay.party_matches_travellers !== false),
+      quote_saved: Boolean(input.savedQuote),
       pdf_ready: pdfReady,
       pdf_stale: planningStatus.pdf.stale,
       quote_has_file: planningStatus.pdf.has_file,
@@ -346,6 +357,7 @@ export function toTeamMcpTripRead(input: {
       roomsOnAllStays,
       pdfReady,
       status: detail.trip.status,
+      quoteSaved: Boolean(input.savedQuote),
     }),
     readiness: input.readiness,
     open_rate_offers: input.openRateOffers,

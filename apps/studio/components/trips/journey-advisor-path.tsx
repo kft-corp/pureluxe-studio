@@ -49,7 +49,7 @@ export function JourneyAdvisorPath({
         setPath(
           buildAdvisorPath({
             status: journey.status,
-            quoteFile: journey.quoteFile,
+            quoteFile: journey.quoteFile || journey.quoteSaved,
             quoteReady: journey.quoteReady,
             roomsChosen: journey.advisorPath.roomsChosen,
             staysConfirmed: journey.advisorPath.staysConfirmed,
@@ -68,6 +68,7 @@ export function JourneyAdvisorPath({
     journey.id,
     journey.status,
     journey.quoteFile,
+    journey.quoteSaved,
     journey.quoteReady,
     journey.paymentStatus,
     journey.advisorPath.roomsChosen,

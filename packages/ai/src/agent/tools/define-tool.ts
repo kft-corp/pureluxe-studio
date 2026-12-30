@@ -10,6 +10,7 @@ import type {
   AgentToolRisk,
   DeskAgentHandlers,
   HomeAgentHandlers,
+  TeamQuoteHandlers,
   ToolCallRef,
   TripAgentHandlers,
   TripChange,
@@ -74,6 +75,9 @@ export const defineAgentTool = toolDefiner<TripAgentHandlers>();
 export const defineDeskTool = toolDefiner<DeskAgentHandlers>();
 /** Home chat tools: create or open a trip. */
 export const defineHomeTool = toolDefiner<HomeAgentHandlers>();
+
+/** Connector-only tools. They are not bound in either Studio chat. */
+export const defineConnectorTool = toolDefiner<TeamQuoteHandlers>();
 
 export type BindAgentToolsContext<Handlers> = {
   handlers: Handlers;

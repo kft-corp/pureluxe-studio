@@ -483,6 +483,8 @@ export {
   type UpsertClientFamilyInput,
   type UpsertClientHealthBody,
   type UpsertClientHealthInput,
+  savedQuoteInputSchema,
+  type SavedQuoteInput,
 } from "./validation";
 export {
   columnForImportIssueCode,

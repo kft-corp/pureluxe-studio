@@ -125,9 +125,11 @@ export {
 export {
   expireRatePriceChecksForStay,
   findRatePriceCheckById,
+  findRatePriceChecksForQuote,
   insertRatePriceChecks,
   updateRatePriceCheck,
   type InsertRatePriceCheckInput,
+  type RatePriceCheckForQuote,
   type UpdateRatePriceCheckInput,
 } from "./rate-price-checks";
 export {

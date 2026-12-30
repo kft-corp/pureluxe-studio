@@ -1,3 +1,4 @@
+import type { SavedQuoteInput } from "@pureluxe/shared";
 import type { DeskToolHandlers } from "../tools";
 import type { TripFacts } from "../types";
 import type { TeamRateSnapshot } from "@pureluxe/domain";
@@ -233,3 +234,9 @@ export type AgentTurnRequest =
   | { kind: "message"; text: string }
   | { kind: "action"; action: AgentAction }
   | { kind: "resume"; decision: ApprovalDecision };
+
+/** Connector-only quote actions. The quote is saved as data; Claude makes the document. */
+export type TeamQuoteHandlers = {
+  saveQuote(input: SavedQuoteInput): Promise<unknown>;
+  getQuote(): Promise<unknown>;
+};

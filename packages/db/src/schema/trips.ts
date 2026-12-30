@@ -236,6 +236,87 @@ export type TripDocument = {
   updated_at: string;
 };
 
+/** One quoted room as the client reads it. */
+export type SavedQuoteRoom = {
+  rate_ref: string;
+  room: string;
+  guests: string | null;
+  check_in: string;
+  check_out: string;
+  rooms: number;
+  adults: number;
+  children: number;
+  meal: string | null;
+  inclusions: string[];
+  cancellation: string | null;
+  payment: string | null;
+  notes: string[];
+  /** Whole stay, all rooms on this rate. */
+  client_price: number;
+  currency: string;
+};
+
+/** trip_quotes.quote: everything the client may see, and nothing else. */
+export type SavedQuote = {
+  title: string;
+  intro: string | null;
+  hotels: Array<{
+    hotel: string;
+    city: string | null;
+    about: string | null;
+    notes: string[];
+    rooms: SavedQuoteRoom[];
+  }>;
+  extras: Array<{
+    title: string;
+    details: string | null;
+    client_price: number | null;
+    currency: string | null;
+  }>;
+  notes: string[];
+};
+
+/** trip_quotes.rates: the rate behind each quoted room, in quote order. Team only. */
+export type SavedQuoteRate = {
+  rate_ref: string;
+  origin: "search" | "supplier_quote";
+  hotel: string;
+  room: string;
+  rate_plan: string | null;
+  rate_source_code: string;
+  check_in: string;
+  check_out: string;
+  rooms: number;
+  adults: number;
+  children: number;
+  child_ages: number[];
+  cost: number;
+  currency: string;
+  /** Null when the advisor gave the client price. */
+  markup_percent: number | null;
+  client_price: number;
+  client_currency: string;
+  searched_at: string;
+  price_checked_at: string | null;
+  /** What the supplier confirmed at the last price check. */
+  price_check: unknown;
+  rate_option: Record<string, unknown> | null;
+  /** The supplier's rate as sent, or the pasted message. Never returned to a door. */
+  supplier_rate: unknown;
+};
+
+/** Row from public.trip_quotes. One per save, never edited. */
+export type TripQuote = {
+  id: string;
+  trip_id: string;
+  version: number;
+  quote: SavedQuote;
+  rates: SavedQuoteRate[];
+  saved_by_id: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+
 /** Row from public.trip_chat_messages. */
 export type TripChatMessage = {
   id: string;

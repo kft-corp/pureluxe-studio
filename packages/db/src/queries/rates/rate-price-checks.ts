@@ -35,6 +35,14 @@ const TICKET_COLUMNS = [
 /** One ticket read also loads the full rate. Bulk saves skip it to stay light. */
 const TICKET_DETAIL_COLUMNS = `${TICKET_COLUMNS}, rate_option`;
 
+/** Everything a saved quote keeps, since tickets are deleted after 14 days. */
+const TICKET_QUOTE_COLUMNS = `${TICKET_DETAIL_COLUMNS}, supplier_rate, price_check`;
+
+export type RatePriceCheckForQuote = RatePriceCheck & {
+  supplier_rate: unknown;
+  price_check: unknown;
+};
+
 const INSERT_CHUNK = 100;
 
 export type InsertRatePriceCheckInput = Omit<
@@ -57,6 +65,8 @@ export type UpdateRatePriceCheckInput = {
   combo_rate_keys?: RatePriceCheckComboKey[];
   rate_option?: Record<string, unknown>;
   supplier_rate?: unknown;
+  /** What the supplier confirmed: terms, and each room when guests differ. */
+  price_check?: unknown;
 };
 
 function asTicket(row: unknown): RatePriceCheck {
@@ -121,6 +131,22 @@ export async function findRatePriceCheckById(
   );
   if (error) throw dbQueryError(error);
   return data ? asTicket(data) : null;
+}
+
+/** The tickets behind a quote, with the full supplier rate. For saving only, not for replies. */
+export async function findRatePriceChecksForQuote(
+  ids: string[],
+): Promise<RatePriceCheckForQuote[]> {
+  if (ids.length === 0) return [];
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase.from("rate_price_checks").select(TICKET_QUOTE_COLUMNS).in("id", ids),
+  );
+  if (error) throw dbQueryError(error);
+  return ((data as unknown as RatePriceCheckForQuote[] | null) ?? []).map((row) => ({
+    ...row,
+    ...asTicket(row),
+  }));
 }
 
 export async function updateRatePriceCheck(

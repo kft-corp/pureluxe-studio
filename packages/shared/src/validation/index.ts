@@ -432,6 +432,7 @@ export {
   type McpPingInput,
   type McpPingResult,
 } from "./mcp";
+export { savedQuoteInputSchema, type SavedQuoteInput } from "./saved-quote";
 export {
   PLACE_NOTE_SCOPES,
   PLACE_NOTE_TOPICS,

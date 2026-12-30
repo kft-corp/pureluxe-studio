@@ -1,0 +1,322 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  tickets: [] as Array<Record<string, unknown>>,
+  quotes: [] as Array<Record<string, unknown>>,
+  trip: { status: "building" },
+  locked: false,
+  conflict: false,
+  done: new Map<string, Record<string, unknown>>(),
+}));
+const setTrip = vi.hoisted(() => vi.fn());
+
+vi.mock("@pureluxe/db", async (original) => ({
+  ...(await original<typeof import("@pureluxe/db")>()),
+  findRatePriceChecksForQuote: async (ids: string[]) =>
+    structuredClone(db.tickets.filter((row) => ids.includes(row.id as string))),
+  findLatestTripQuote: async () => structuredClone(db.quotes.at(-1) ?? null),
+  hasTripQuote: async () => db.quotes.length > 0,
+  insertTripQuote: async (row: Record<string, unknown>) => {
+    if (db.conflict) return null;
+    // jsonb drops undefined and does not keep key order.
+    const reversed = JSON.parse(JSON.stringify(row), (_key, value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).reverse())
+        : value,
+    ) as Record<string, unknown>;
+    const saved = { ...reversed, id: `q${db.quotes.length + 1}`, sent_at: null, created_at: "2026-12-30T08:00:00Z" };
+    db.quotes.push(saved);
+    return structuredClone(saved);
+  },
+  markTripQuoteSent: async (id: string, at: string) => {
+    db.quotes.find((row) => row.id === id)!.sent_at = at;
+  },
+  findTripById: async () => ({ ...db.trip, id: "trip", relationship_owner_id: "me", is_demo: false, archived_at: null }),
+  findTripDocument: async () => null,
+  updateTrip: async (_id: string, patch: { status: string }) => {
+    setTrip(patch);
+    Object.assign(db.trip, patch);
+  },
+  findTripChangeResult: async ({ idempotencyKey }: { idempotencyKey: string }) => db.done.get(idempotencyKey) ?? null,
+  recordTripChange: async (input: { idempotencyKey: string; summary: string }) => {
+    db.done.set(input.idempotencyKey, { summary: input.summary });
+    return 2;
+  },
+}));
+vi.mock("../../../../../../packages/domain/src/trip/get-trip-detail", () => ({
+  getTripDetail: async () => ({
+    trip: { id: "trip", version: 1, status: db.trip.status },
+    pricing_locked: db.locked,
+    client: { display_name: "Demo Client" },
+    stays: [], stay: null, travellers: [], rates: { candidates: [] },
+  }),
+}));
+vi.mock("../../../../../../packages/domain/src/actions/quote-undo", () => ({
+  tripUndoSnapshotOf: async () => ({}),
+}));
+
+import { findTeamMcpTool, listTeamMcpTools, findAgentTool, TRIP_AGENT_TOOLS } from "@pureluxe/ai";
+import { savedQuoteInputSchema, teamMcpToolPermission } from "@pureluxe/shared";
+import {
+  getSavedQuote,
+  markSavedQuoteSent,
+  saveQuote,
+} from "../../../../../../packages/domain/src/quotes/saved-quote";
+
+const KYOTO = "11111111-1111-4111-8111-111111111111";
+const TOKYO = "22222222-2222-4222-8222-222222222222";
+
+function ticket(id: string, patch: Record<string, unknown> = {}) {
+  return {
+    id,
+    requested_by_id: "me",
+    trip_id: "trip",
+    hotel_name: "Park Hyatt Kyoto",
+    room_title: "Deluxe King",
+    rate_plan_name: "Senior Citizen",
+    rate_source_code: "gds_public",
+    rate_key: "SECRET-KEY",
+    currency: "JPY",
+    cost_on_file: 1000000,
+    cost_today: null,
+    check_in: "2027-05-13",
+    check_out: "2027-05-16",
+    rooms: 1,
+    adults: 2,
+    children: 0,
+    child_ages: [],
+    price_checked_at: null,
+    price_check: null,
+    created_at: "2026-12-30T06:00:00Z",
+    rate_option: { raw: { rate_key: "SECRET-KEY" } },
+    supplier_rate: { RateKey: "SECRET-KEY" },
+    ...patch,
+  };
+}
+
+const room = (patch: Record<string, unknown> = {}) => ({
+  rate_ref: KYOTO,
+  room: "Deluxe King Room",
+  meal: "Room only",
+  cancellation: "Free cancellation until 10 May 2027.",
+  markup_percent: 12.5,
+  ...patch,
+});
+const quote = (rooms: Array<Record<string, unknown>>, patch: Record<string, unknown> = {}) =>
+  savedQuoteInputSchema.parse({
+    title: "Kyoto in May",
+    hotels: [{ hotel: "Park Hyatt Kyoto", rooms }],
+    ...patch,
+  });
+
+let request = 0;
+const save = (input: ReturnType<typeof quote>, memberId = "me") =>
+  saveQuote(
+    { tripId: "trip", actor: { memberId }, tool: "quote_save", args: {}, idempotencyKey: `r${++request}` },
+    input,
+  );
+
+beforeEach(() => {
+  db.tickets = [ticket(KYOTO)];
+  db.quotes = [];
+  db.trip = { status: "building" };
+  db.locked = false;
+  db.conflict = false;
+  db.done.clear();
+  setTrip.mockClear();
+});
+
+describe("saving a quote", () => {
+  it("copies cost, dates and party from the saved rate and adds the markup", async () => {
+    const result = await save(quote([room()]));
+    expect(result).toMatchObject({ ok: true, version: 1 });
+    expect(result.quote!.hotels[0]!.rooms[0]).toEqual({
+      rate_ref: KYOTO,
+      room: "Deluxe King Room",
+      guests: null,
+      check_in: "2027-05-13",
+      check_out: "2027-05-16",
+      rooms: 1,
+      adults: 2,
+      children: 0,
+      meal: "Room only",
+      inclusions: [],
+      cancellation: "Free cancellation until 10 May 2027.",
+      payment: null,
+      notes: [],
+      client_price: 1125000,
+      currency: "JPY",
+    });
+    expect(result.advisor_only!.rooms[0]).toMatchObject({
+      cost: 1000000, markup_percent: 12.5, client_price: 1125000, rate_plan: "Senior Citizen", price_check_needed: true,
+    });
+  });
+
+  it("uses the price confirmed by the last price check, and keeps the confirmed terms", async () => {
+    const terms = { confirmed: { refundable: true, cancellation_deadline: "2027-05-10" } };
+    db.tickets = [ticket(KYOTO, { cost_today: 1050000, price_checked_at: new Date().toISOString(), price_check: terms })];
+    const result = await save(quote([room({ markup_percent: 0 })]));
+    expect(result.advisor_only!.rooms[0]).toMatchObject({ cost: 1050000, client_price: 1050000, price_check_needed: false });
+    expect(db.quotes[0]!.rates).toMatchObject([{ price_check: terms, supplier_rate: { RateKey: "SECRET-KEY" } }]);
+  });
+
+  it("keeps cost out of the client's side, and keys out of every reply", async () => {
+    const result = await save(quote([room()]));
+    expect(JSON.stringify(db.quotes[0]!.quote)).not.toMatch(/1000000|markup|cost|SECRET/);
+    expect(JSON.stringify(result)).not.toMatch(/SECRET|supplier_rate|rate_option/);
+    expect(JSON.stringify(await getSavedQuote("trip", { memberId: "me" }))).not.toMatch(/SECRET|supplier_rate|rate_option/);
+  });
+
+  it("keeps the advisor's own price, in the currency they gave", async () => {
+    const result = await save(quote([room({ markup_percent: undefined, client_price: 8200, currency: "usd" })]));
+    expect(result.quote!.hotels[0]!.rooms[0]).toMatchObject({ client_price: 8200, currency: "USD" });
+    expect(result.advisor_only!.rooms[0]).toMatchObject({ cost_currency: "JPY", client_currency: "USD", markup_percent: null });
+  });
+
+  it("saves the advisor's wording as written, a passed cancellation date included", async () => {
+    const cancellation = "Free cancellation ended on 20 December 2026. Cancelling now costs one night.";
+    const inclusions = ["USD 100 hotel credit, inclusive of tax", "Guests may enjoy a complimentary upgrade"];
+    const result = await save(quote([room({ cancellation, inclusions })]));
+    expect(result.quote!.hotels[0]!.rooms[0]).toMatchObject({ cancellation, inclusions });
+  });
+
+  it("matches each room to its own rate across hotels", async () => {
+    db.tickets.push(ticket(TOKYO, { hotel_name: "Park Hyatt Tokyo", cost_on_file: 500, currency: "USD", trip_id: null }));
+    const result = await save(
+      quote([], {
+        hotels: [
+          { hotel: "Park Hyatt Tokyo", rooms: [room({ rate_ref: TOKYO, markup_percent: 10 })] },
+          { hotel: "Park Hyatt Kyoto", rooms: [room()] },
+        ],
+      }),
+    );
+    expect(result.advisor_only!.rooms.map((row) => [row.hotel, row.rate_hotel, row.client_price])).toEqual([
+      ["Park Hyatt Tokyo", "Park Hyatt Tokyo", 550],
+      ["Park Hyatt Kyoto", "Park Hyatt Kyoto", 1125000],
+    ]);
+  });
+
+  it.each([
+    ["is unknown", []],
+    ["belongs to a colleague", [ticket(KYOTO, { requested_by_id: "other" })]],
+    ["was searched for another trip", [ticket(KYOTO, { trip_id: "other-trip" })]],
+  ])("refuses a rate that %s, and saves nothing", async (_why, tickets) => {
+    db.tickets = tickets;
+    await expect(save(quote([room()]))).rejects.toMatchObject({ code: "trips.unknown_rate_ref" });
+    expect(db.quotes).toEqual([]);
+  });
+
+  it("saves a pasted supplier quote as a rate with its own id", async () => {
+    const pasted = {
+      text: "Garden villa, AED 9,000 for 3 nights, B&B",
+      cost: 9000, currency: "AED", check_in: "2027-01-03", check_out: "2027-01-06", rooms: 1, adults: 2,
+    };
+    const input = quote([room({ rate_ref: undefined, supplier_quote: pasted, markup_percent: 10 })]);
+    const first = await save(input);
+    const ref = first.quote!.hotels[0]!.rooms[0]!.rate_ref;
+    expect(first.advisor_only!.rooms[0]).toMatchObject({ client_price: 9900, price_check_needed: false });
+    // The same paste again is the same quote, not a second version.
+    expect(await save(input)).toMatchObject({ version: 1, unchanged: true });
+    const edited = await save(quote([room({ rate_ref: ref, markup_percent: 20 })]));
+    expect(edited).toMatchObject({ version: 2 });
+    expect(edited.quote!.hotels[0]!.rooms[0]).toMatchObject({ client_price: 10800, check_in: "2027-01-03" });
+  });
+});
+
+describe("saving it again", () => {
+  it("adds a version and leaves the earlier one as it was", async () => {
+    await save(quote([room()]));
+    const first = structuredClone(db.quotes[0]);
+    expect(await save(quote([room({ markup_percent: 20 })]))).toMatchObject({ version: 2 });
+    expect(db.quotes).toHaveLength(2);
+    expect(db.quotes[0]).toEqual(first);
+  });
+
+  it("does not add a version when nothing changed", async () => {
+    await save(quote([room()]));
+    expect(await save(quote([room()]))).toMatchObject({ version: 1, unchanged: true });
+    expect(db.quotes).toHaveLength(1);
+  });
+
+  it("can go back to an earlier quote", async () => {
+    await save(quote([room()]));
+    await save(quote([room({ markup_percent: 20 })]));
+    expect(await save(quote([room()]))).toMatchObject({ version: 3 });
+  });
+
+  it("still works after the search is deleted or a colleague takes the trip over", async () => {
+    await save(quote([room()]));
+    db.tickets = [];
+    const result = await save(quote([room({ meal: "Breakfast" })]), "other");
+    expect(result).toMatchObject({ version: 2 });
+    expect(result.advisor_only!.rooms[0]).toMatchObject({ cost: 1000000 });
+  });
+
+  it("moves a sent quote back to Building", async () => {
+    await save(quote([room()]));
+    db.trip.status = "quote_sent";
+    const result = await save(quote([room({ markup_percent: 20 })]));
+    expect(setTrip).toHaveBeenCalledWith({ status: "building" });
+    expect(result.summary).toContain("back in Building");
+  });
+
+  it("does not change a quote the client accepted, or a cancelled trip", async () => {
+    db.trip.status = "booking";
+    await expect(save(quote([room()]))).rejects.toMatchObject({ code: "trips.quote_accepted" });
+    db.trip.status = "cancelled";
+    await expect(save(quote([room()]))).rejects.toMatchObject({ code: "trips.cancelled" });
+  });
+
+  it("says so when another save took the same version", async () => {
+    db.conflict = true;
+    await expect(save(quote([room()]))).rejects.toMatchObject({ code: "quotes.save_conflict" });
+  });
+});
+
+describe("marking it sent", () => {
+  const send = () =>
+    markSavedQuoteSent({ tripId: "trip", actor: { memberId: "me" }, tool: "quote_send", args: {}, idempotencyKey: "send" });
+
+  it("needs no PDF, and works again for a later version", async () => {
+    await save(quote([room()]));
+    expect(await send()).toMatchObject({ summary: "Marked quote version 1 as sent to Demo Client." });
+    expect(db.trip.status).toBe("quote_sent");
+    await save(quote([room({ markup_percent: 20 })]));
+    expect(await send()).toMatchObject({ summary: "Marked quote version 2 as sent to Demo Client." });
+    expect(db.trip.status).toBe("quote_sent");
+    expect(db.quotes.every((row) => row.sent_at)).toBe(true);
+  });
+
+  it("leaves a Trip Builder quote to its own path", async () => {
+    expect(await send()).toBeNull();
+  });
+});
+
+describe("the connector's quote tools", () => {
+  it("are save, get and send, each with a permission", () => {
+    const names = listTeamMcpTools().map((tool) => tool.name);
+    expect(names.filter((name) => name.startsWith("quote_")).sort()).toEqual(["quote_get", "quote_save", "quote_send"]);
+    expect(names).not.toContain("rates_use_pasted_quote");
+    for (const name of names) expect(teamMcpToolPermission(name)).toBeTruthy();
+  });
+
+  it("leave Trip Builder's chat as it was", () => {
+    const names = TRIP_AGENT_TOOLS.map((tool) => tool.name);
+    expect(names).toContain("quote_add_options");
+    expect(names).not.toContain("quote_save");
+  });
+
+  it("check the whole quote before it reaches Studio", () => {
+    const schema = findTeamMcpTool("quote_save")!.inputSchema;
+    const trip_id = KYOTO;
+    const parse = (rooms: Array<Record<string, unknown>>, extra = {}) =>
+      schema.safeParse({ trip_id, title: "Kyoto", hotels: [{ hotel: "Park Hyatt", rooms }], ...extra }).success;
+    expect(parse([room()])).toBe(true);
+    expect(parse([room({ markup_percent: undefined })])).toBe(false);
+    expect(parse([room({ client_price: 10 })])).toBe(false);
+    expect(parse([room({ rate_ref: undefined })])).toBe(false);
+    expect(parse([room({ cost: 100 })])).toBe(false);
+    expect(parse([])).toBe(false);
+    expect(findAgentTool("quote_save")!.schema.safeParse(quote([room()])).success).toBe(true);
+  });
+});

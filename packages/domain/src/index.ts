@@ -75,6 +75,7 @@ export * from "./actions/place-names";
 export * from "./actions/trip-shape";
 export * from "./actions/quote-undo";
 export * from "./actions/with-trip-change";
+export * from "./quotes/saved-quote";
 export * from "./intents";
 export * from "./rate-helpers/match-property";
 export * from "./rate-helpers/property-shoppable";
