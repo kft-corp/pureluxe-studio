@@ -272,6 +272,8 @@ const ratesSearchOutputSchema = z
                   .passthrough(),
               )
               .optional(),
+            every_rate: z.record(z.string(), z.unknown()).optional(),
+            plans: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
             rooms: z
               .array(
                 z

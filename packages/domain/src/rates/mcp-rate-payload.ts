@@ -15,6 +15,7 @@ import {
   mcpRateTableLabel,
   rateMessages,
 } from "@pureluxe/shared";
+import { shareRateFacts } from "./share-rate-facts";
 import { nightsBetween } from "../bookings/booking-dates";
 import {
   filterLinesForConfirmedMeal,
@@ -1767,6 +1768,16 @@ function shownMcpHotelRooms(hotel: McpRateSearchHotel): unknown {
     });
 }
 
+/** Every room and rate, with repeated facts said once. */
+function sharedHotelRates(hotel: McpRateSearchHotel): {
+  rooms: unknown;
+  every_rate?: Record<string, unknown>;
+  plans?: Record<string, Record<string, unknown>>;
+} {
+  const rooms = shownMcpHotelRooms(hotel);
+  return Array.isArray(rooms) ? shareRateFacts(rooms) : { rooms };
+}
+
 /** Drop empty Studio leftovers from the MCP rates_search host JSON. */
 export function slimMcpRateSearchContext<T extends Record<string, unknown>>(
   result: T,
@@ -1832,6 +1843,8 @@ export function slimTeamMcpRateSearchHotels<T extends McpRateSearchHotel>(
     | "benefit_sets"
   > & {
     rooms: unknown;
+    every_rate?: Record<string, unknown>;
+    plans?: Record<string, Record<string, unknown>>;
     hotel_facts: Record<string, unknown> | null;
   }
 > {
@@ -1858,7 +1871,7 @@ export function slimTeamMcpRateSearchHotels<T extends McpRateSearchHotel>(
         const facts = slimMcpHotelFacts(hotel.hotel_facts);
         return facts ? omitEmptyFields(facts) : facts;
       })(),
-      rooms: shownMcpHotelRooms(hotel),
+      ...sharedHotelRates(hotel),
       ...(contractMiss ? { contract_miss: omitEmptyFields(contractMiss) } : {}),
       ...(Array.isArray(nearby)
         ? {
