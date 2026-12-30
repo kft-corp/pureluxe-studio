@@ -44,6 +44,7 @@ import {
   listOpenStayRateSearches,
   persistConfirmedShopRate,
 } from "../rate-helpers/rate-search-store";
+import { pickStay } from "../stays/pick-stay";
 import { getTripDetail } from "../trip/get-trip-detail";
 import type { TripDetail, TripRateSnapshot } from "../trip/trip-detail";
 
@@ -1203,6 +1204,8 @@ async function findOpenShopRateRef(input: {
   hotel?: string | null;
   room?: string | null;
   ratePlanName?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
 }): Promise<string | null> {
   const hotel = input.hotel?.trim() ?? "";
   const room = input.room?.trim() ?? "";
@@ -1210,6 +1213,9 @@ async function findOpenShopRateRef(input: {
   const shops = await listOpenStayRateSearches(input.tripId);
   const hits: string[] = [];
   for (const shop of shops) {
+    // A saved search for another stay is not this room's price.
+    if (input.checkIn && shop.event.check_in !== input.checkIn) continue;
+    if (input.checkOut && shop.event.check_out !== input.checkOut) continue;
     for (const row of shop.results) {
       if (!hotelNameMatch(row.property_name ?? "", hotel)) continue;
       const title = row.room_title?.trim() || "";
@@ -1318,21 +1324,24 @@ export async function recheckChosenRate(
         hotel: input.hotel,
         room: input.room,
         ratePlanName: input.ratePlanName,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
       });
       if (shopRef) return recheckShopRateRef(tripId, shopRef);
-      const hotelNeedle = input.hotel.trim().toLowerCase();
-      const stay =
-        detail.stays.find((row) => {
-          const city = shopCityFromStay(row.city).toLowerCase();
-          const property = row.property_name?.trim().toLowerCase() ?? "";
-          return (
-            (city && (hotelNeedle.includes(city) || city.includes(hotelNeedle))) ||
-            (property &&
-              (property.includes(hotelNeedle) || hotelNeedle.includes(property)))
-          );
-        }) ??
-        detail.stays[0] ??
-        detail.stay;
+      const stays = detail.stays.length > 0 ? detail.stays : detail.stay ? [detail.stay] : [];
+      const stay = pickStay(stays, {
+        destination: input.destination,
+        hotel: input.hotel,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+      });
+      if (!stay && stays.length > 1 && (!input.checkIn || !input.checkOut)) {
+        throw new AppError({
+          userMessage: rateMessages.error.quoteStayAmbiguous(input.hotel),
+          code: "trips.quote_stay_ambiguous",
+          status: 409,
+        });
+      }
       const live = await priceCheckLivePlan({
         destination:
           shopCityFromStay(input.destination) ||

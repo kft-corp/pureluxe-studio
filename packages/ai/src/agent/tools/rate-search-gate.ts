@@ -1,4 +1,4 @@
-import { hotelPlaceKey, shopCityFromStay } from "@pureluxe/domain";
+import { hotelPlaceKey, pickStay, shopCityFromStay, staysInCity } from "@pureluxe/domain";
 import { rateMessages, rateSearchLimitFailure, roomCountAskForParty } from "@pureluxe/shared";
 
 import type { TripFacts } from "../../types";
@@ -66,10 +66,6 @@ function hasStayDates(
   );
 }
 
-function normPlace(value: string): string {
-  return (shopCityFromStay(value) || value.trim()).toLowerCase();
-}
-
 function stayShopCity(stay: { city?: string | null; shop_city?: string | null }): string {
   const labelled = stay.city?.trim() ?? "";
   return stay.shop_city?.trim() || shopCityFromStay(labelled) || labelled;
@@ -128,21 +124,20 @@ export function resolveRateSearchDestination(
 export function stayMatchingDestination(
   trip: TripFacts | null,
   destination?: string | null,
+  dates?: { checkIn: string; checkOut: string } | null,
 ): TripStayDates | null {
-  const place = destination?.trim();
-  if (!place || !trip) return null;
-  const needle = normPlace(place);
-  const stays: TripStayDates[] = [
-    ...(trip.stays ?? []),
-    ...(trip.stay ? [trip.stay] : []),
-  ];
-  const match = stays.find((stay) => {
-    const city = stay.city?.trim();
-    if (!city) return false;
-    const hay = normPlace(city);
-    return hay === needle || hay.includes(needle) || needle.includes(hay);
+  if (!destination?.trim() || !trip) return null;
+  const matches = staysInCity(listedStays(trip), destination);
+  return pickStay(matches, {
+    destination,
+    checkIn: dates?.checkIn,
+    checkOut: dates?.checkOut,
   });
-  return match ?? null;
+}
+
+function listedStays(trip: TripFacts): TripStayDates[] {
+  if (trip.stays && trip.stays.length > 0) return trip.stays;
+  return trip.stay ? [trip.stay] : [];
 }
 
 /**
@@ -156,6 +151,10 @@ export function datesFromTrip(
   const matched = stayMatchingDestination(trip, destination);
   if (hasStayDates(matched)) {
     return { checkIn: matched.check_in, checkOut: matched.check_out };
+  }
+  // The city is on the trip more than once, so ask for dates instead of guessing.
+  if (trip && !matched && staysInCity(listedStays(trip), destination).length > 1) {
+    return null;
   }
 
   const open = trip?.stay;
@@ -222,7 +221,7 @@ export function resolveRateSearchInput(
       ? { checkIn: trip.starts_on, checkOut: trip.ends_on }
       : null;
 
-  const matchedStay = stayMatchingDestination(trip, input.destination);
+  const matchedStay = stayMatchingDestination(trip, input.destination, inputDatesOk);
   const matchedDates = hasStayDates(matchedStay)
     ? { checkIn: matchedStay.check_in, checkOut: matchedStay.check_out }
     : null;

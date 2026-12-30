@@ -1,23 +1,22 @@
 import {
   findStayShellLineItem,
   listTripLegs,
-  shopCityFromStay,
   upsertStayShellLineItem,
 } from "@pureluxe/db";
 
 import { loadTripStays } from "../trip/trip-detail";
-
-function normPlace(value: string): string {
-  return (shopCityFromStay(value) || value.trim()).toLowerCase();
-}
+import { pickStay } from "./pick-stay";
 
 /**
- * Save rooms + party on the stay shell for the matching city so the summary
- * sidebar and later rates/rechecks reuse the confirmed room count.
+ * Save rooms + party on the searched stay so the summary sidebar and later
+ * rates/rechecks reuse the confirmed room count.
+ * When the search does not point to one stay, no stay is changed.
  */
 export async function persistStayPartyFromRatesSearch(input: {
   tripId: string;
   destination: string;
+  checkIn?: string | null;
+  checkOut?: string | null;
   rooms: number;
   adults: number;
   children: number;
@@ -34,16 +33,11 @@ export async function persistStayPartyFromRatesSearch(input: {
   ]);
   if (stays.length === 0 || legs.length === 0) return;
 
-  const needle = normPlace(input.destination);
-  const matched =
-    stays.find((stay) => {
-      const city = stay.city?.trim();
-      if (!city) return false;
-      const hay = normPlace(city);
-      return hay === needle || hay.includes(needle) || needle.includes(hay);
-    }) ??
-    stays[0] ??
-    null;
+  const matched = pickStay(stays, {
+    destination: input.destination,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+  });
   if (!matched) return;
 
   const leg = legs.find((row) => row.id === matched.leg_id);

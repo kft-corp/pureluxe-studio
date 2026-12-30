@@ -6,6 +6,7 @@ import {
   listOpenStayRateSearches,
 } from "../rate-helpers/rate-search-store";
 
+import { pickStay } from "../stays/pick-stay";
 import type { TripDetail } from "../trip/trip-detail";
 import { defaultRoomCount } from "../trip/resolve-dates";
 import { searchRatesForHotels } from "./search-rates-for-hotels";
@@ -26,27 +27,25 @@ export type QuoteAddShopParams = {
 
 /**
  * Stay dates and party for a quote-add re-shop. Leftover shops are not used.
+ * Null when the hotels do not point to one stay. Another stay's dates are never used.
  */
 export async function resolveShopParamsForAdd(
   tripId: string,
   detail: TripDetail,
   hotels: string[],
+  named?: {
+    destination?: string | null;
+    checkIn?: string | null;
+    checkOut?: string | null;
+  },
 ): Promise<QuoteAddShopParams | null> {
   const stays = listedStays(detail);
-  const needle = hotels.map((name) => name.toLowerCase());
-  const byHotel = stays.find((stay) => {
-    const city = shopCityFromStay(stay.city).toLowerCase();
-    const property = stay.property_name?.toLowerCase() ?? "";
-    return needle.some(
-      (hotel) =>
-        (city && hotel.includes(city)) ||
-        (property && (property.includes(hotel) || hotel.includes(property))),
-    );
-  });
-  const stay =
-    byHotel ??
-    stays.find((row) => row.check_in && row.check_out) ??
-    null;
+  const picked = new Set(
+    (hotels.length > 0 ? hotels : [""]).map((hotel) =>
+      pickStay(stays, { ...named, hotel }),
+    ),
+  );
+  const stay = picked.size === 1 ? [...picked][0] : null;
   if (!stay?.check_in || !stay.check_out) return null;
   const adults = stay.adults != null && stay.adults > 0 ? stay.adults : 2;
   const children = stay.children != null && stay.children >= 0 ? stay.children : 0;

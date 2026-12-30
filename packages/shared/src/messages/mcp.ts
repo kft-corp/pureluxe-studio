@@ -99,6 +99,8 @@ export const mcpMessages = {
     needInput: "Ask the advisor for the missing fact. Do not invent it.",
     notFound: "Say what was missing, then search again or ask the advisor to name it.",
     ambiguous: "List the matches and ask which one.",
+    whichStay:
+      "Ask which stay this is for, giving each stay's dates. Then retry with that stay. Do not pick one.",
     stale: "Say the rates are no longer current and offer a fresh rate search.",
     locked: "Say Studio must reopen the quote before this change.",
     conflict: "Say what blocked the change and the next planning step from the error.",
@@ -236,6 +238,9 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
     code === "rates.dates_invalid"
   ) {
     return mcpMessages.negative.datesInvalid;
+  }
+  if (code === "rates.stay_ambiguous" || code === "trips.quote_stay_ambiguous") {
+    return mcpMessages.negative.whichStay;
   }
   if (code === "rates.dates_reversed") return mcpMessages.negative.datesReversed;
   if (code === "rates.stay_too_far" || code === "rates.stay_too_long") {

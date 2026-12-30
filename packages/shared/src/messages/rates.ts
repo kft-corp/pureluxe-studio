@@ -218,6 +218,9 @@ export const rateMessages = {
     /** rates_search on a multi-city trip when destination is omitted. */
     rateSearchNeedStayCity:
       "Cannot search rates yet — this trip has more than one city. Ask which stay city to shop. Pass that stay city on rates_search. Do not invent a city. Do not call rates_search again until they answer.",
+    /** rates_search for a city that is on the trip more than once, without one stay's dates. */
+    rateSearchWhichStay: (city: string, stays: string[]) =>
+      `${city} is on this trip more than once: ${stays.join(" and ")}. Ask which stay to price, then search with that stay's check-in and check-out.`,
     /** rates_search on a trip with no stay city yet. */
     rateSearchNeedTripDestination:
       "Cannot search rates yet — this trip has no stay city. Ask for the destination city, or set the stays first. Do not invent a city.",

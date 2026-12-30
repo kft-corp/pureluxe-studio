@@ -98,10 +98,12 @@ export async function knownSabreHotelsForName(input: {
 
   const cities = await findActiveKbCitiesByName(destination, 4);
   const cityId = cities[0]?.id;
+  // Without a known city this list covers every city, so a sister hotel could match.
+  if (!cityId) return out;
   const kbRows = await listActiveKbEntities({
     q: brand,
     entity_type: "hotel",
-    ...(cityId ? { city_id: cityId } : {}),
+    city_id: cityId,
     include_placeholders: false,
     include_not_yet_contracted: true,
     limit: 24,
