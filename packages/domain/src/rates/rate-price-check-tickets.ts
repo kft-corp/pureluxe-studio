@@ -8,7 +8,7 @@ import {
   type RatePriceCheckComboKey,
 } from "@pureluxe/db";
 import {
-  isWaldorfAstoriaMaldives,
+  liveRatesOff,
   occupancyRoomLabel,
   priceCheckSabreRate,
   supplierRateFromRaw,
@@ -405,10 +405,13 @@ export async function recheckRatePriceCheckTicket(input: {
   ) {
     return skippedTicket(ticket, "other");
   }
-  if (isWaldorfAstoriaMaldives(ticket.hotel_name)) {
+  if (await liveRatesOff({
+      propertyId: (ticket.rate_option as NormalizedRateOption | null)?.property_id,
+      name: ticket.hotel_name,
+    })) {
     return {
       ...skippedTicket(ticket, "contracted"),
-      note: `**Price check · ${ticket.room_title}** · ${ticket.hotel_name}\n\n${rateMessages.error.priceCheckWaldorf}`,
+      note: `**Price check · ${ticket.room_title}** · ${ticket.hotel_name}\n\n${rateMessages.error.priceCheckLiveRatesOff}`,
     };
   }
 

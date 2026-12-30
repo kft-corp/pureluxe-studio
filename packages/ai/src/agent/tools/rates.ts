@@ -275,7 +275,7 @@ export const ratesSearchTool = defineAgentTool({
         .boolean()
         .optional()
         .describe(
-          "Set true only when the advisor asks to compare live rates on a contracted hotel. Default false. Never set this for Waldorf Astoria Maldives.",
+          "Set true only when the advisor asks to compare live rates on a contracted hotel. Default false.",
         ),
       compact: z
         .boolean()

@@ -9,7 +9,7 @@ import {
 import { rateMessages } from "@pureluxe/shared";
 
 import { runAdapterPlan } from "../adapters";
-import { checkOfflineAvailability, isWaldorfAstoriaMaldives } from "../offline";
+import { checkOfflineAvailability } from "../offline";
 import { listPricableRoomCategories } from "../pricing";
 import type { AdapterPlan } from "../resolve";
 import { matchRatePrograms } from "./match-rate-programs";
@@ -159,10 +159,8 @@ export async function searchRatesForLeg(
     ? await listActivePropertyContractsForProperty(property.id)
     : [];
   const contractedHotel = contracts.length > 0 || resolved.contracted_rates.length > 0;
-  const waldorf = property
-    ? isWaldorfAstoriaMaldives(property.name, property.aliases)
-    : false;
-  const compareGds = request.compare_gds === true && !waldorf;
+  const contractOnly = property?.live_rates_enabled === false;
+  const compareGds = request.compare_gds === true && !contractOnly;
   const layer1Stay =
     resolved.layer === 1 && resolved.contracted_rates.length > 0;
 
@@ -177,9 +175,9 @@ export async function searchRatesForLeg(
   });
 
   // Covered contracted stay stays on the contract. A dates/nights miss uses
-  // Layer 2–4. Waldorf never shops GDS.
+  // Layer 2–4. A hotel with live rates switched off never shops GDS.
   const contractedOnlyPlan: AdapterPlan | null =
-    waldorf || (layer1Stay && !compareGds)
+    contractOnly || (layer1Stay && !compareGds)
       ? {
           ...basePlan,
           steps: [{ source: "offline_contracted", role: "primary" }],
@@ -242,7 +240,7 @@ export async function searchRatesForLeg(
 
   if (
     contractedHotel &&
-    !waldorf &&
+    !contractOnly &&
     layer1Stay &&
     !contractedQuoted &&
     nightsMiss
@@ -393,7 +391,7 @@ export async function searchRatesForLeg(
         pickOkAdapterMessages(results),
         compareProgrammeNote,
         availabilityNote,
-        waldorf ? rateMessages.warn.waldorfNoGds : null,
+        contractOnly ? rateMessages.warn.liveRatesOff : null,
       ),
       adapterResults: results,
     });
@@ -440,7 +438,7 @@ export async function searchRatesForLeg(
         ? rateMessages.warn.contractedSeasonGap
         : (pickAdapterTeamMessage(results) ?? rateMessages.error.noRatesFound),
       compareProgrammeNote,
-      waldorf ? rateMessages.warn.waldorfNoGds : availabilityNote,
+      contractOnly ? rateMessages.warn.liveRatesOff : availabilityNote,
     ),
     adapterResults: results,
   });

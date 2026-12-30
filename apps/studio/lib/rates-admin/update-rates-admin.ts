@@ -32,6 +32,7 @@ export async function updatePropertyAdmin(
     id: propertyId,
     active: patch.active,
     preferred_partner: patch.preferred_partner,
+    live_rates_enabled: patch.live_rates_enabled,
     booking_notes: patch.booking_notes,
   });
   return getPropertyCommercial(propertyId);

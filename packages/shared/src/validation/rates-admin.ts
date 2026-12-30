@@ -42,12 +42,14 @@ export const updatePropertyBodySchema = z
   .object({
     active: z.boolean().optional(),
     preferred_partner: z.boolean().optional(),
+    live_rates_enabled: z.boolean().optional(),
     booking_notes: z.string().trim().max(4000).nullable().optional(),
   })
   .refine(
     (body) =>
       body.active !== undefined ||
       body.preferred_partner !== undefined ||
+      body.live_rates_enabled !== undefined ||
       body.booking_notes !== undefined,
     { message: ratesAdminMessages.error.updateEmpty },
   );

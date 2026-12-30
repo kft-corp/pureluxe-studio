@@ -6,12 +6,13 @@
  * Hotel suggestions stay the priority: a slow from-price shop times out
  * and the shortlist still returns.
  */
-import { findCurrencyForDestination } from "@pureluxe/db";
+import { findCurrencyForDestination, listPropertiesWithoutLiveRates } from "@pureluxe/db";
 import { hotelMessages } from "@pureluxe/shared";
 import {
   defaultDiscoverStayDates,
   getSabreConfig,
   isSabreConfigured,
+  isListedHotel,
   mapHotelRatesToQuotes,
   searchHotelRatesByCode,
 } from "@pureluxe/rates";
@@ -311,8 +312,12 @@ export async function attachHotelFindFromPrices(
   if (live && !basis.child_ages_missing) {
     const codes: string[] = [];
     const seen = new Set<string>();
+    const withoutLiveRates = await listPropertiesWithoutLiveRates();
     for (const hotel of contracted) {
       if (hotel.contracted) continue;
+      if (isListedHotel({ propertyId: hotel.property_id, name: hotel.name }, withoutLiveRates)) {
+        continue;
+      }
       const code = hotelCode(hotel);
       if (!code) continue;
       const key = codeKey(code);

@@ -30,4 +30,4 @@ export {
   type ParseOfflineQuoteInput,
   type ParseOfflineQuoteResult,
 } from "./parse-offline-quote";
-export { isWaldorfAstoriaMaldives } from "./waldorf-gds-block";
+export { isListedHotel, liveRatesOff } from "./live-rates-off";

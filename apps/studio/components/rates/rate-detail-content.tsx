@@ -390,6 +390,18 @@ export function RateDetailContent({
                 />
               </SettingsRow>
 
+              <SettingsRow
+                label={ratesAdminMessages.ui.liveRatesLabel}
+                help={ratesAdminMessages.ui.liveRatesHelp}
+              >
+                <Switch
+                  checked={property.live_rates_enabled}
+                  disabled={!canWrite || pending}
+                  label={ratesAdminMessages.ui.liveRatesLabel}
+                  onCheckedChange={(live_rates_enabled) => patchProperty({ live_rates_enabled })}
+                />
+              </SettingsRow>
+
               <div className="space-y-1.5 py-3.5">
                 <label
                   htmlFor="rates-booking-notes"

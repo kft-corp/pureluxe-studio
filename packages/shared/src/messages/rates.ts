@@ -274,8 +274,8 @@ export const rateMessages = {
       plans
         ? `That ${room} plan is not live at ${hotel}. Available plans: ${plans}. Search rates again if none of those fit.`
         : `That ${room} plan is not live at ${hotel}. Search rates again for this hotel.`,
-    priceCheckWaldorf:
-      "This hotel is priced from the contracted rates. Availability must be confirmed with the hotel directly.",
+    priceCheckLiveRatesOff:
+      "Live rates are switched off for this hotel, so it is priced from contracted or pasted rates only. Availability must be confirmed with the hotel directly.",
     priceCheckContractedResearch:
       "This is a contracted rate. Use the rates_search contract facts. A live price check is not used for contracted meal, cancel, tax, payment, benefits, or stay total.",
     priceCheckContractedAvailability:
@@ -406,8 +406,8 @@ export const rateMessages = {
       stayNights < minNights
         ? `This stay is ${stayNights} night${stayNights === 1 ? "" : "s"}. The contracted package needs at least ${minNights} nights.`
         : `This stay is ${stayNights} night${stayNights === 1 ? "" : "s"}. The contracted package does not cover this stay length.`,
-    waldorfNoGds:
-      "Availability for this hotel must be confirmed with the hotel directly.",
+    liveRatesOff:
+      "Live rates are switched off for this hotel. Availability must be confirmed with the hotel directly.",
     contractAvailabilityAvailable:
       "Live availability check: rooms came back for these dates. This does not guarantee the contracted room class is open. The hotel must still confirm.",
     contractAvailabilityUnavailable:

@@ -29,7 +29,7 @@ import { findKbHotelDetails, upsertKbHotelDetails } from "../kb/entity-details";
 import { listActivePropertyContractsForProperty } from "./contracts";
 
 const PROPERTY_COLUMNS =
-  "id, name, destination, brand, chain, city, country, region, property_type, destination_profile_id, aliases, kb_country_id, kb_city_id, default_currency, min_markup_percent, contracting_entity_name, default_commission, commission_channel, commissionable, relationship_strength, booking_notes, vip_contact_notes, reservations_email, general_phone, preferred_partner, sabre_status, sabre_checked_at, external_key, active, created_at, updated_at";
+  "id, name, destination, brand, chain, city, country, region, property_type, destination_profile_id, aliases, kb_country_id, kb_city_id, default_currency, min_markup_percent, contracting_entity_name, default_commission, commission_channel, commissionable, relationship_strength, booking_notes, vip_contact_notes, reservations_email, general_phone, preferred_partner, live_rates_enabled, sabre_status, sabre_checked_at, external_key, active, created_at, updated_at";
 
 const NAME_FILLER = new Set([
   "the",

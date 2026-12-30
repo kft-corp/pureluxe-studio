@@ -20,6 +20,7 @@ import {
   validateRoomOccupancies,
   type NormalizedRateOption,
   type SearchRatesResult,
+  liveRatesOff,
 } from "@pureluxe/rates";
 import { AppError, rateMessages, rateSearchLimitFailure } from "@pureluxe/shared";
 
@@ -1092,10 +1093,25 @@ async function searchOneHotel(input: {
     });
   };
 
+  function liveRatesOffOutcome(hotel: string, propertyId: string | null): HotelRateSearchOutcome {
+    return {
+      hotel,
+      status: "no_rates",
+      property_id: propertyId,
+      options: [],
+      result_ids: [],
+      min_markup_percent: null,
+      note: rateMessages.warn.liveRatesOff,
+      alternatives: [],
+      empty_reason: "other",
+    };
+  }
+
   async function shopByOpenCode(
     hotelCode: string,
     hotelLabel: string,
   ): Promise<HotelRateSearchOutcome> {
+    if (await liveRatesOff({ name: hotelLabel })) return liveRatesOffOutcome(hotelLabel, null);
     try {
       const result = await withTimeout(
         searchRatesForLeg({
@@ -1191,8 +1207,8 @@ async function searchOneHotel(input: {
       checkIn: input.checkIn,
       checkOut: input.checkOut,
     }));
-  // A shortlist code must not skip Rate Layer routing. Contracted / Waldorf
-  // hotels stay on the property path even when hotel_codes is present.
+  // A shortlist code must not skip Rate Layer routing. Contracted hotels
+  // and hotels without live rates stay on the property path even when hotel_codes is present.
   if (openCode && (match.status !== "linked" || !match.property)) {
     return shopByOpenCode(openCode, input.hotel);
   }
@@ -1293,6 +1309,10 @@ async function searchOneHotel(input: {
         alternatives,
         empty_reason: "not_on_sabre",
       };
+    }
+
+    if (property.live_rates_enabled === false) {
+      return liveRatesOffOutcome(property.name, property.id);
     }
 
     const opened = await tryOpenResolve(property.name || input.hotel);

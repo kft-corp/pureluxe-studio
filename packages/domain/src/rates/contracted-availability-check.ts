@@ -1,7 +1,7 @@
 import { getRateSourcesSetting } from "@pureluxe/db";
 import {
   checkOfflineAvailability,
-  isWaldorfAstoriaMaldives,
+  liveRatesOff,
   type OfflineAvailabilityResult,
 } from "@pureluxe/rates";
 import { rateMessages, rateSourceLabel } from "@pureluxe/shared";
@@ -54,10 +54,10 @@ export async function checkContractedStayAvailability(input: {
   currency?: string | null;
   raw?: Record<string, unknown> | null;
 }): Promise<OfflineAvailabilityResult> {
-  if (isWaldorfAstoriaMaldives(input.hotelName)) {
+  if (await liveRatesOff({ propertyId: input.propertyId, name: input.hotelName })) {
     return {
       status: "unknown",
-      message: rateMessages.warn.waldorfNoGds,
+      message: rateMessages.warn.liveRatesOff,
     };
   }
 
@@ -115,12 +115,12 @@ export async function contractedAvailabilityPriceCheck(input: {
     currency: input.currency ?? input.currencyOnFile,
     raw: input.raw,
   });
-  const waldorf = isWaldorfAstoriaMaldives(hotelName);
+  const contractOnly = await liveRatesOff({ propertyId: input.propertyId, name: hotelName });
   return {
     status: "skipped",
     note: `${input.header}\n\n${
-      waldorf
-        ? rateMessages.error.priceCheckWaldorf
+      contractOnly
+        ? rateMessages.error.priceCheckLiveRatesOff
         : rateMessages.error.priceCheckContractedAvailability
     }\n\n${check.message}`,
     rate_source_code: "offline_contracted",

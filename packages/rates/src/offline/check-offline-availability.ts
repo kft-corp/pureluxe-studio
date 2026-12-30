@@ -8,7 +8,6 @@ import { rateMessages } from "@pureluxe/shared";
 import { searchHotelRatesByCode } from "../suppliers/sabre/api/hotel-rates-by-code";
 import { getConfig, isConfigured } from "../suppliers/sabre/config";
 import { mapHotelRatesToQuotes } from "../suppliers/sabre/mappers/hotel-rates-to-quotes";
-import { isWaldorfAstoriaMaldives } from "./waldorf-gds-block";
 
 export type OfflineAvailabilityInput = {
   property_id?: string | null;
@@ -59,8 +58,8 @@ export async function checkOfflineAvailability(
     return notChecked(rateMessages.warn.contractAvailabilityNotChecked);
   }
 
-  if (isWaldorfAstoriaMaldives(property.name, property.aliases)) {
-    return notChecked(rateMessages.warn.waldorfNoGds);
+  if (property.live_rates_enabled === false) {
+    return notChecked(rateMessages.warn.liveRatesOff);
   }
 
   if (property.sabre_status === "not_on_sabre") {

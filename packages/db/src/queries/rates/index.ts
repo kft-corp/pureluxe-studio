@@ -87,6 +87,7 @@ export {
   listActiveContractedRatesOverlappingStay,
   listActiveSabreCodesForPropertyIds,
   listActiveSupplierCodesForProperty,
+  listPropertiesWithoutLiveRates,
   updateProperty,
   type FindContractedRateInput,
   type InsertPropertyInput,
