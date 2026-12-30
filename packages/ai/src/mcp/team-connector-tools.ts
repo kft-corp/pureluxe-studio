@@ -177,18 +177,18 @@ function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
 }
 
 const NEGATIVE_RESULT =
-  "If this call cannot complete, the JSON has ok false, status, error, and next_step, including when the host marks the call as a tool error. Restate error in plain English and follow next_step. Do not say try again unless next_step says the search timed out or live rates are unavailable.";
+  "If it cannot complete, the JSON has ok false, status, error, and next_step: say the error in plain English and follow next_step.";
 
 function mcpDescription(name: string, description: string): string {
   const text = teamMcpToolDescription(name, description);
   const mode = tripIdMode(name);
   if (mode === "required") {
-    return `${text} Pass trip_id from trip_create, trip_open, trip_get, or history_search_trips. Returns the full tool JSON. ${NEGATIVE_RESULT}`;
+    return `${text} Needs trip_id. ${NEGATIVE_RESULT}`;
   }
   if (mode === "optional") {
-    return `${text} Pass trip_id when a trip is already created or opened so party and dates can be reused. Returns the full tool JSON. ${NEGATIVE_RESULT}`;
+    return `${text} Pass trip_id when a trip is open. ${NEGATIVE_RESULT}`;
   }
-  return `${text} Returns the full tool JSON. ${NEGATIVE_RESULT}`;
+  return `${text} ${NEGATIVE_RESULT}`;
 }
 
 function agentToolSpec(name: string): McpToolSpec {
@@ -214,7 +214,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "ping",
     title: "Ping",
     description:
-      "Check PureLuxe connector health. On a new chat, call this first with check_services true, then call list_my_access, before any other connector tool. Do not pass an empty object. That checks Studio database and Sabre GDS together. Pass database_only true only when they ask for database status alone. Pass sabre_only true only when they ask for Sabre status alone. Sabre health always calls Sabre auth and refreshes the token. Does not read or change trips. Reply to the advisor in plain English. If status is working, say PureLuxe is working and the checked services are working. If status is degraded, say Studio is working and live rates are unavailable, so current availability cannot be checked right now. If status is error, say Studio is unavailable. A timeout is a timeout, never sold out. When Sabre is down, say current availability cannot be checked right now.",
+      "Check PureLuxe connector health. On a new chat, call this first with check_services true, then list_my_access, before any other connector tool. Never pass an empty object. Pass database_only or sabre_only true only when they ask about that one service. status is working, degraded (Studio works, live rates do not), or error (Studio is unavailable).",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,
@@ -225,7 +225,7 @@ const IDENTITY_TOOLS: readonly McpToolSpec[] = [
     name: "list_my_access",
     title: "List my access",
     description:
-      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. On a new chat, call this second, right after ping, even if ping is degraded, error, or timed out. Then follow the skill in this result for the rest of the chat. Reply to the advisor in plain English. You may say once that they are signed in. Do not paste the skill text or tool list unless they ask. Does not read client or trip records.",
+      "Show the signed-in team member, role, door, tools this login may call, and the versioned advisor skill. On a new chat, call this second, right after ping, even if ping is degraded, error, or timed out. Then follow the skill in this result for the rest of the chat.",
     audienceAllowlist: TEAM_AUDIENCE,
     mode: "read",
     requiredPermission: TEAM_MCP_READ_PERMISSION,
