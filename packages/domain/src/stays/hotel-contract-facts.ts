@@ -597,7 +597,10 @@ export function applyStayFactsToRateOptions(
         hotel_check_out_time:
           rawText(raw.hotel_check_out_time) ?? facts.checkOutTime,
         hotel_cancellation_policy:
-          rawText(raw.hotel_cancellation_policy) ?? cancellation,
+          rawText(raw.hotel_cancellation_policy) ??
+          // The shopped row already holds only this stay's seasons.
+          (offline ? rawText(option.cancellation_summary) : null) ??
+          cancellation,
         ...(offline
           ? {
               benefits,

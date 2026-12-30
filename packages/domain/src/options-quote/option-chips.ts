@@ -28,6 +28,7 @@ function joinChips(parts: Array<string | null | undefined>): string | null {
 function cancelChip(summary: string | null | undefined): string | null {
   if (!summary?.trim()) return null;
   const text = summary.toLowerCase();
+  if (/free cancellation (?:has )?ended/.test(text)) return "Cancellation charges apply";
   if (/non[\s-]?refundable|no refund|no changes|no credit/.test(text)) {
     return "Non-refund";
   }
@@ -151,7 +152,7 @@ export function optionPolicyLabel(name: string, chips: string | null | undefined
     .map((part) => part.trim())
     .filter(
       (part) =>
-        /^(non[\s-]?refund|free cancel|refundable|prepaid|deposit|guarantee|pay at hotel)/i.test(
+        /^(non[\s-]?refund|free cancel|refundable|cancellation charges|prepaid|deposit|guarantee|pay at hotel)/i.test(
           part,
         ),
     );

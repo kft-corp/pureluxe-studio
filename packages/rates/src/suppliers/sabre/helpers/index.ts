@@ -15,6 +15,7 @@ export {
 export {
   mergeSabreOccupancyShopQuotes,
   type MergeOccupancyShopResult,
+  strictestCancelFacts,
 } from "./merge-occupancy-shops";
 export {
   buildMatchingRoomOccupancies,

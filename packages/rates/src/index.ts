@@ -52,6 +52,7 @@ export {
 export {
   cancellationLinesFromPolicies,
   cancellationLinesFromPoliciesV2,
+  cancellationSummaryForStay,
   cancellationSummaryFromPolicies,
   checkOfflineAvailability,
   conditionalContractBenefitLines,
@@ -138,6 +139,7 @@ export {
   groupRoomOccupanciesForSabreShops,
   hasUniformSabrePax,
   mergeSabreOccupancyShopQuotes,
+  strictestCancelFacts,
   needsRoomOccupancySplit,
   preferredShoppingSabreHotelCode,
   shoppingSabreHotelCode,

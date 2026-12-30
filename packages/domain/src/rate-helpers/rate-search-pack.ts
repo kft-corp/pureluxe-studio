@@ -1,3 +1,4 @@
+import { advisorCancelText, cancelTermsToday } from "@pureluxe/shared";
 import type { NormalizedRateOption } from "@pureluxe/rates";
 
 import { formatRoomMoney } from "./price-math";
@@ -210,7 +211,20 @@ function cancellationNote(option: NormalizedRateOption): string {
 
   if (!summary) {
     if (!deadline) return "cancellation not available yet";
+    if (cancelTermsToday({ deadline }).state === "ended") {
+      return `cancellation ${advisorCancelText({ deadline })}`;
+    }
     return `cancellation free cancel until ${deadline}; ${POST_DEADLINE_FEE_UNKNOWN}`;
+  }
+
+  const facts = {
+    refundable: typeof option.raw.refundable === "boolean" ? option.raw.refundable : null,
+    deadline,
+    summary,
+    penaltyNights,
+  };
+  if (cancelTermsToday(facts).state === "ended") {
+    return `cancellation ${advisorCancelText(facts)}`;
   }
 
   const extras: string[] = [];

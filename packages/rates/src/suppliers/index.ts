@@ -57,6 +57,7 @@ export {
   groupRoomOccupanciesForSabreShops,
   hasUniformSabrePax,
   mergeSabreOccupancyShopQuotes,
+  strictestCancelFacts,
   needsRoomOccupancySplit,
   preferredShoppingSabreHotelCode,
   shoppingSabreHotelCode,

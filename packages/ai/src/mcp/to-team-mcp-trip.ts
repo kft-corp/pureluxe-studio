@@ -1,5 +1,6 @@
 import {
   ageOnArrivalFromDob,
+  savedCancelFacts,
   shopCityFromStay,
   type TeamClientBrief,
   type TripDetail,
@@ -8,6 +9,7 @@ import {
   type TripStaySnapshot,
 } from "@pureluxe/domain";
 import type { OpenRateOffer } from "@pureluxe/domain/brain";
+import { advisorCancelText } from "@pureluxe/shared";
 
 export type TeamMcpTripNextAction =
   | "stale_pdf"
@@ -72,7 +74,7 @@ function toRoomRow(rate: TripRateSnapshot, edits: QuoteLineEdits) {
     cost_internal: rate.cost_internal,
     tax_percentage: rate.tax_percentage,
     rate_source_code: rate.rate_source_code,
-    cancellation_policy: rate.cancellation_policy,
+    cancellation_policy: advisorCancelText(savedCancelFacts(rate)),
     payment_policy: rate.payment_policy,
     season_code: rate.season_code,
     property_id: rate.property_id,

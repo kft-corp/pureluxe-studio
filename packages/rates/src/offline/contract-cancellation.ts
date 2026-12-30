@@ -52,32 +52,63 @@ function isoDateMinusDays(isoDate: string, days: number): string | null {
   return date.toISOString().slice(0, 10);
 }
 
+type CancelRule = NonNullable<ReturnType<typeof readContractPolicies>["cancellation"]>[number];
+
+const SEASON_PREFIX = /^(peak|high|low|shoulder|festive|other)\s*:/i;
+
+function ruleSeason(rule: CancelRule): string | null {
+  const season = rule.season?.trim() || rule.text.trim().match(SEASON_PREFIX)?.[1];
+  return season ? season.toLowerCase() : null;
+}
+
 /**
- * Cancel deadline from a stored cancel_days rule.
- * Null when the contract has no single cancel_days value.
+ * Cancel rules for the seasons this stay is priced in. Rules with no season always
+ * apply. Every rule is kept when none names one of the stay's seasons.
+ */
+function cancelRulesForStay(policies: unknown, seasons: string[]): CancelRule[] {
+  const rules = readContractPolicies(policies).cancellation ?? [];
+  const wanted = new Set(seasons.map((season) => season.trim().toLowerCase()));
+  const forStay = rules.filter((rule) => {
+    const season = ruleSeason(rule);
+    return season == null || wanted.has(season);
+  });
+  return forStay.length > 0 ? forStay : rules;
+}
+
+/** Client-facing cancel text for this stay only, not for every season in the contract. */
+export function cancellationSummaryForStay(
+  policies: unknown,
+  seasons: string[],
+): string | null {
+  const lines = cancellationLinesFromPoliciesV2({
+    schema_version: 2,
+    cancellation: cancelRulesForStay(policies, seasons),
+  });
+  return lines.length > 0 ? lines.join(" ") : null;
+}
+
+/**
+ * Day free cancellation ends for this stay: the longest cancel_days rule that applies.
+ * Null when no rule applies, or when the stay's season is not in the contract and the
+ * seasons differ.
  */
 export function contractCancelDeadline(
   policies: unknown,
   checkIn: string,
+  seasons: string[] = [],
 ): string | null {
-  const days = new Set<number>();
-  if (isPoliciesV2(policies) || (policies && typeof policies === "object")) {
-    for (const rule of readContractPolicies(policies).cancellation ?? []) {
-      if (typeof rule.cancel_days === "number") days.add(rule.cancel_days);
-    }
+  const rules = cancelRulesForStay(policies, seasons).filter(
+    (rule) => typeof rule.cancel_days === "number",
+  );
+  if (rules.length === 0) return null;
+  const wanted = new Set(seasons.map((season) => season.trim().toLowerCase()));
+  const unknownSeasons = new Set(
+    rules.map(ruleSeason).filter((season) => season != null && !wanted.has(season)),
+  );
+  if (unknownSeasons.size > 1 && new Set(rules.map((rule) => rule.cancel_days)).size > 1) {
+    return null;
   }
-  if (days.size === 0 && policies && typeof policies === "object") {
-    const rules = Array.isArray((policies as { payment_rules?: unknown[] }).payment_rules)
-      ? (policies as { payment_rules: unknown[] }).payment_rules
-      : [];
-    for (const rule of rules) {
-      if (!rule || typeof rule !== "object") continue;
-      const cancel = (rule as { cancel_days?: unknown }).cancel_days;
-      if (typeof cancel === "number") days.add(cancel);
-    }
-  }
-  if (days.size !== 1) return null;
-  return isoDateMinusDays(checkIn, [...days][0]!);
+  return isoDateMinusDays(checkIn, Math.max(...rules.map((rule) => rule.cancel_days!)));
 }
 
 function cancellationLine(rule: unknown): string | null {
