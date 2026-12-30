@@ -295,8 +295,22 @@ export function savedQuoteView(saved: TripQuote, bookings: QuoteBooking[] = []):
   };
 }
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+/** What was saved, for the advisor: each hotel once, and any room priced below our cost. */
+function savedSummary(version: number, { quote, rates }: Pick<TripQuote, "quote" | "rates">): string {
+  const hotels = [...new Set(quote.hotels.map((hotel) => hotel.hotel))];
+  const named = quote.hotels.flatMap((hotel) =>
+    hotel.rooms.map((room) => `${room.room} at ${hotel.hotel}`),
+  );
+  const below = named.filter((_, index) => {
+    const rate = rates[index];
+    return rate && rate.client_currency === rate.currency && rate.client_price < rate.cost;
+  });
+  return [
+    `Saved the quote as version ${version}: ${hotels.join("; ")}.`,
+    ...(below.length > 0
+      ? [`Check the client price: it is below our cost for ${below.join("; ")}.`]
+      : []),
+  ].join(" ");
 }
 
 /** A quote can change until the client says yes or the trip is cancelled. */
@@ -400,7 +414,7 @@ export async function saveQuote(
     const added = await addVersion(context, before, latest, next);
     saved = added.saved;
     return {
-      summary: `Saved the quote as version ${saved.version}: ${plural(next.rates.length, "room")} at ${plural(next.quote.hotels.length, "hotel")}.${added.note}`,
+      summary: `${savedSummary(saved.version, next)}${added.note}`,
       ...versionUndo(latest, saved),
       after: added.after,
     };

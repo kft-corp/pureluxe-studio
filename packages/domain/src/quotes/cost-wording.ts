@@ -87,6 +87,40 @@ function parts(total: number, facts: CostFacts): number[] {
   ]);
 }
 
+const COUNT_WORDS = ["one", "two", "three", "four", "five", "six", "seven"];
+const NIGHTS = new RegExp(String.raw`\b(\d{1,2}|${COUNT_WORDS.join("|")})[\s-]nights?\b`, "gi");
+const PERCENT = /(\d{1,3}(?:\.\d+)?)\s?(?:%|per\s?cent\b)/gi;
+
+/** Shares of the total a text names: "50%", "two nights". The rest is due later, so it counts too. */
+function statedShares(text: string, facts: CostFacts): number[] {
+  const nights = Math.max(1, facts.nights);
+  return [
+    ...[...text.matchAll(PERCENT)].map((match) => Number(match[1]) / 100),
+    ...[...text.matchAll(NIGHTS)].map((match) => {
+      const word = match[1]!.toLowerCase();
+      return (COUNT_WORDS.includes(word) ? COUNT_WORDS.indexOf(word) + 1 : Number(word)) / nights;
+    }),
+  ]
+    .filter((share) => share > 0 && share <= 1)
+    .flatMap((share) => [share, 1 - share]);
+}
+
+/**
+ * Amounts that follow from the client price. When the text names a share, only that share
+ * counts: at a 25% markup, half of our cost is also 40% of the client price, so
+ * "50% deposit of USD 2,000" would tell the client our cost.
+ */
+function clientFigures(total: number, text: string, facts: CostFacts, terms: boolean): number[] {
+  const stated = terms ? statedShares(text, facts) : [];
+  if (stated.length === 0) {
+    return [...shares(total, facts), ...(terms ? parts(total, facts) : [])];
+  }
+  return [
+    ...shares(total, facts),
+    ...[total, total / Math.max(1, facts.rooms)].flatMap((base) => stated.map((share) => base * share)),
+  ];
+}
+
 /** Below this share of the cost, a supplier amount is a hotel charge such as a resort fee. */
 const SMALL_CHARGE = 0.05;
 
@@ -110,7 +144,7 @@ export function costAmountsIn(text: string, facts: CostFacts, terms = false): st
       .map((row) => row.amount)
       .filter((amount) => amount >= facts.cost * SMALL_CHARGE),
   ];
-  const client = facts.clientPrice == null ? [] : figures(facts.clientPrice);
+  const client = facts.clientPrice == null ? [] : clientFigures(facts.clientPrice, text, facts, terms);
   const offered = terms ? [] : (facts.inclusions ?? []).flatMap((line) => moneyIn(line)).map((row) => row.amount);
   return moneyIn(text, terms)
     .filter(({ amount, currency }) => {

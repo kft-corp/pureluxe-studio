@@ -543,7 +543,6 @@ export {
   recordTripChange,
   recordTripUndo,
   type InsertAgentTurnInput,
-  expireRatePriceChecksForStay,
   findRatePriceCheckById,
   findRatePriceChecksForQuote,
   insertRatePriceChecks,

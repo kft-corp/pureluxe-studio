@@ -121,8 +121,8 @@ export async function contractedAvailabilityPriceCheck(input: {
     note: `${input.header}\n\n${
       contractOnly
         ? rateMessages.error.priceCheckLiveRatesOff
-        : rateMessages.error.priceCheckContractedAvailability
-    }\n\n${check.message}`,
+        : `${rateMessages.error.priceCheckContractedAvailability}\n\n${check.message}`
+    }`,
     rate_source_code: "offline_contracted",
     rate_source_label: rateSourceLabel("offline_contracted"),
     hotel: input.hotel,

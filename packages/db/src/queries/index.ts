@@ -111,7 +111,6 @@ export {
 export {
   computeContractedStayCost,
   contractedRateCoversStay,
-  expireRatePriceChecksForStay,
   findRatePriceCheckById,
   findRatePriceChecksForQuote,
   insertRatePriceChecks,

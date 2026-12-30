@@ -2,6 +2,7 @@ import {
   ageOnArrivalFromDob,
   savedCancelFacts,
   shopCityFromStay,
+  type BookedQuoteRoom,
   type SavedQuoteBrief,
   type TeamClientBrief,
   type TripDetail,
@@ -234,6 +235,7 @@ export function toTeamMcpTripRead(input: {
   readiness: string[];
   openRateOffers: OpenRateOffer[];
   savedQuote?: SavedQuoteBrief | null;
+  bookedRooms?: BookedQuoteRoom[];
 }): TeamMcpTripRead {
   const { detail, planningStatus, planningPack } = input;
   const onDate = detail.trip.starts_on ?? detail.stays[0]?.check_in ?? null;
@@ -245,6 +247,9 @@ export function toTeamMcpTripRead(input: {
     const shop = shopForStay(planningStatus, stay);
     const shopStatus = shop?.status ?? "none";
     const stayHotel = stayHotelName(stay, rooms);
+    const booked = (input.bookedRooms ?? [])
+      .filter((room) => room.leg_id === stay.leg_id)
+      .map(({ leg_id: _leg, ...room }) => room);
     return {
       stay_index: index + 1,
       leg_id: stay.leg_id,
@@ -259,7 +264,8 @@ export function toTeamMcpTripRead(input: {
       property_id: stayHotel.property_id,
       hotel: stayHotel.hotel,
       destination_profile_id: stay.destination_profile_id,
-      hotel_chosen: Boolean(stayHotel.property_id || stayHotel.hotel),
+      hotel_chosen: booked.length > 0 || Boolean(stayHotel.property_id || stayHotel.hotel),
+      booked,
       rooms_saved: rooms.length > 0,
       room_selected: rooms.some((room) => room.selected),
       party_matches_travellers: stayPartyMatches(stay, party),

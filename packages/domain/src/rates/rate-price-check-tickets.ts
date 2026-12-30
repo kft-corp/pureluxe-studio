@@ -1,5 +1,4 @@
 import {
-  expireRatePriceChecksForStay,
   findRatePriceCheckById,
   insertRatePriceChecks,
   updateRatePriceCheck,
@@ -198,18 +197,6 @@ export async function saveRatePriceCheckTickets(input: {
         hotelIds[row.option_index] = row.id;
       }
     }
-    try {
-      await expireRatePriceChecksForStay({
-        memberId: input.memberId,
-        tripId: input.tripId,
-        destination: input.destination,
-        checkIn: input.checkIn,
-        checkOut: input.checkOut,
-        keepShopId: shopId,
-      });
-    } catch (cause) {
-      console.error("[rate_price_checks] stay expire failed:", cause);
-    }
     return hotelResultIds;
   } catch (cause) {
     console.error("[rate_price_checks] save failed:", cause);
@@ -345,6 +332,7 @@ export async function loadRatePriceCheckTicket(
 /**
  * Price-check one saved MCP ticket.
  * Uses the stored RateKey. Rematches that hotel/plan only when Sabre says the key is gone.
+ * Age never refuses a check: a quoted rate is checked again days later, and Sabre knows best.
  */
 export async function recheckRatePriceCheckTicket(input: {
   ticket: RatePriceCheck;
@@ -368,13 +356,6 @@ export async function recheckRatePriceCheckTicket(input: {
   }
   if (ticket.trip_id) {
     await requireAssignedTrip(ticket.trip_id, actor.memberId);
-  }
-  if (Date.parse(ticket.expires_at) <= Date.now()) {
-    throw new AppError({
-      userMessage: rateMessages.error.priceCheckTicketExpired,
-      code: "rates.price_check_ticket_expired",
-      status: 409,
-    });
   }
 
   if (ticket.rate_source_code === "offline_contracted") {

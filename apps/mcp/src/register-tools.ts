@@ -18,6 +18,7 @@ import {
   getTripDetail,
   getTripPlanningStatus,
   getTripReadiness,
+  listBookedQuoteRooms,
   listMyConnectorAccess,
   listOpenRateOffers,
   loadChildAgeFacts,
@@ -134,7 +135,7 @@ async function loadTripFacts(
 ): Promise<LoadedTripFacts> {
   const actor = { memberId };
   const detail = await getTripDetail(tripId, actor);
-  const [readiness, childAges, openRateOffers, planningPack, planningStatus, savedQuote] = await Promise.all([
+  const [readiness, childAges, openRateOffers, planningPack, planningStatus, savedQuote, bookedRooms] = await Promise.all([
     getTripReadiness(tripId, actor, detail),
     loadChildAgeFacts(detail),
     listOpenRateOffers(tripId),
@@ -147,6 +148,7 @@ async function loadTripFacts(
       : Promise.resolve(null),
     getTripPlanningStatus(detail),
     getSavedQuoteBrief(tripId),
+    listBookedQuoteRooms(tripId),
   ]);
   const facts = toTeamTripFacts(detail, readiness, childAges, openRateOffers, planningStatus);
   return {
@@ -160,6 +162,7 @@ async function loadTripFacts(
       readiness: facts.readiness ?? [],
       openRateOffers,
       savedQuote,
+      bookedRooms,
     }),
     planningPack,
     planningStatus,

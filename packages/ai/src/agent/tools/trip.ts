@@ -80,7 +80,10 @@ export const tripSetTravellersTool = defineAgentTool({
           z
             .object({
               client_id: clientId,
-              child: z.boolean().default(false),
+              child: z
+                .boolean()
+                .optional()
+                .describe("Only when the advisor says so. Otherwise the client file decides."),
               age: z
                 .number()
                 .int()
@@ -116,9 +119,11 @@ export const tripSetTravellersTool = defineAgentTool({
                 : age < 12
                   ? ("child" as const)
                   : ("adult" as const)
-              : person.child
-                ? ("child" as const)
-                : ("adult" as const);
+              : person.child == null
+                ? null
+                : person.child
+                  ? ("child" as const)
+                  : ("adult" as const);
           return {
             clientId: person.client_id,
             partyRole,

@@ -39,9 +39,10 @@ function isOfflineSource(code: string): boolean {
 function joinTeamNotes(
   ...parts: Array<string | null | undefined>
 ): string | null {
-  const text = parts
+  const notes = parts
     .map((part) => part?.trim().replace(/\.{2,}$/g, "."))
-    .filter((part): part is string => Boolean(part))
+    .filter((part): part is string => Boolean(part));
+  const text = [...new Set(notes)]
     .join(" ")
     .replace(/\.\s+\./g, ".");
   return text || null;
