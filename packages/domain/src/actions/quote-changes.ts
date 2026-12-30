@@ -41,6 +41,8 @@ import {
   resolveSelectedQuoteRate,
   type SelectedQuoteShopCache,
 } from "../rates/save-selected-quote-rate";
+import { resolveQuoteRateByRef } from "../rates/quote-rate-by-ref";
+import { loadRatePriceCheckTicket } from "../rates/rate-price-check-tickets";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { setJourneyStatus } from "../trip/set-journey-status";
 
@@ -551,7 +553,25 @@ async function resolveOffer(
   resultId: string | null;
   legId: string | null;
   destinationText: string | null;
+  searchedCost?: number;
 } | null> {
+  // A rate_ref from rates_search: that saved rate alone decides hotel, room, and plan.
+  if (option.rateRef && resolveOpts?.actor) {
+    const ticket = await loadRatePriceCheckTicket(option.rateRef);
+    if (ticket) {
+      return resolveQuoteRateByRef({
+        ticket,
+        tripId,
+        actor: resolveOpts.actor,
+        stays: listedStays(detail),
+        namedStay: callerStay(detail, {
+          callerLegId: option.legId,
+          stayIndex: option.stayIndex,
+        }),
+      });
+    }
+  }
+
   const namedStay = stayForQuoteAdd(detail, option);
 
   if (option.rateRef) {
@@ -973,13 +993,27 @@ export function addQuoteOptions(
       missing.length > 0 ? ` Not found: ${missing.join("; ")}.` : "";
     const wordingNote =
       input.title != null || input.notes != null ? " Quote title or note updated." : "";
+    const moved = resolvedOptions.filter(
+      ({ resolved }) =>
+        resolved.searchedCost != null &&
+        Math.abs(resolved.searchedCost - resolved.rateOption.cost_internal) > 0.05,
+    );
+    const movedNote =
+      moved.length > 0
+        ? ` ${rateMessages.warn.quotePriceMoved(
+            moved.map(
+              ({ option, resolved }) =>
+                `${option.hotel} · ${option.room}: ${resolved.rateOption.currency} ${resolved.searchedCost} → ${resolved.rateOption.cost_internal}`,
+            ),
+          )}`
+        : "";
     const add_status = didRefresh ? "refreshed_and_added" : "ok";
     const head = didRefresh
       ? `add_status=refreshed_and_added | ${rateMessages.success.shopRefreshedAndAdded}`
       : `add_status=ok | Added ${added.length} option${added.length === 1 ? "" : "s"} to the quote.`;
     const body = didRefresh
-      ? ` Added ${added.length} option${added.length === 1 ? "" : "s"}.${needNote}${missNote}${wordingNote}`
-      : `${needNote}${missNote}${wordingNote}`;
+      ? ` Added ${added.length} option${added.length === 1 ? "" : "s"}.${needNote}${missNote}${movedNote}${wordingNote}`
+      : `${needNote}${missNote}${movedNote}${wordingNote}`;
     return {
       summary: `${head}${body}`,
       undoable: true,

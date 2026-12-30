@@ -1081,6 +1081,31 @@ function selectedRowMatches(
 }
 
 /**
+ * Same saved rate, for rooms added by rate_ref. Compares supplier fields exactly,
+ * so two plans that share a room name never overwrite each other. A later search of
+ * the same product updates its row instead of adding a second one.
+ */
+function isSameSavedRate(row: RateSearchResult, option: NormalizedRateOption): boolean {
+  const saved = row.raw && typeof row.raw === "object" ? row.raw : {};
+  const next = option.raw;
+  if (saved.source_rate_ref && saved.source_rate_ref === next.source_rate_ref) return true;
+  if ((row.property_name ?? "") !== (option.property_name ?? "")) return false;
+  if (row.rate_source_code !== option.rate_source_code) return false;
+  if ((saved.source_room_name ?? null) !== (next.source_room_name ?? null)) return false;
+  return SAME_RATE_KEYS.every((key) => (saved[key] ?? null) === (next[key] ?? null));
+}
+
+const SAME_RATE_KEYS = [
+  "rate_plan_code",
+  "rate_plan_name",
+  "product_code",
+  "room_type",
+  "bed_type",
+  "room_view",
+  "source_board",
+] as const;
+
+/**
  * Persist one quoted client-option room.
  * One open selected-option bucket per stay. A later add of the same hotel, room,
  * and plan updates that row. Shopping shops stay untouched.
@@ -1125,7 +1150,9 @@ export async function saveSelectedQuoteOption(input: {
 
   if (bucket) {
     const existing = bucket.results.find((row) =>
-      selectedRowMatches(row, hotelName, room, plan),
+      input.option.raw.source_rate_ref
+        ? isSameSavedRate(row, input.option)
+        : selectedRowMatches(row, hotelName, room, plan),
     );
     if (existing) {
       await persistConfirmedShopRate(existing.id, input.option, hotelName);

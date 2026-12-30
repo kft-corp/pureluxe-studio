@@ -149,7 +149,7 @@ export const mcpMessages = {
     unknownPriceCheckRef:
       "Say that rate is not on the current shop. Search rates again, then price-check with the new rate_ref. Do not invent a price.",
     unknownRateRef:
-      "Search rates again, then add by hotel, room, and rate plan from that shop. Do not reuse a missing rate_ref.",
+      "Search rates again, then add with the new rate_ref from that shop. Do not reuse a missing rate_ref.",
     quotePlan: "Name the hotel, room, and rate plan from the last rates_search. If that plan is gone, search rates again.",
     childAgesShop: "Ask for each child's age. Do not invent ages. Then search rates again.",
     priceCheckStay: "Ask for stay dates, rooms, and adults. On a trip, set those stay facts first. Do not invent them.",

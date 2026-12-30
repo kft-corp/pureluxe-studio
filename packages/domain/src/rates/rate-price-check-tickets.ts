@@ -10,6 +10,7 @@ import {
 import {
   isWaldorfAstoriaMaldives,
   priceCheckSabreRate,
+  supplierRateFromRaw,
   type NormalizedRateOption,
   type SabrePriceCheckConfirmed,
 } from "@pureluxe/rates";
@@ -75,6 +76,13 @@ function comboKeysFromOption(
     .filter((segment) => Boolean(segment.rate_key));
 }
 
+/** The full rate for add-to-quote. Hotel photos are dropped: they repeat on every row. */
+function rateOptionForTicket(option: NormalizedRateOption): Record<string, unknown> {
+  const raw = { ...rawOf(option) };
+  delete raw.hotel_images;
+  return { ...option, raw };
+}
+
 function ticketFromOption(input: {
   shopId: string;
   memberId: string;
@@ -120,11 +128,13 @@ function ticketFromOption(input: {
     expires_at: input.expiresAt,
     hotel_index: input.hotelIndex,
     option_index: input.optionIndex,
+    rate_option: rateOptionForTicket(input.option),
+    supplier_rate: supplierRateFromRaw(rawOf(input.option)),
   };
 }
 
 /**
- * Save slim MCP price-check tickets for every shopped plan.
+ * Save every shopped plan once: the full rate, the supplier row as sent, and its id (rate_ref).
  * Never throws to the shop: rates still return when the ticket write fails.
  */
 export async function saveRatePriceCheckTickets(input: {
@@ -250,10 +260,13 @@ async function rematchTicket(ticket: RatePriceCheck): Promise<PriceRecheckResult
     ? live.option.raw
     : null;
   const nextKey = textValue(raw?.rate_key);
-  if (nextKey) {
+  if (nextKey && live.option) {
     try {
       await updateRatePriceCheck(ticket.id, {
         rate_key: nextKey,
+        // Keep the saved rate and its new key together, so quoting uses the same plan.
+        rate_option: rateOptionForTicket(live.option),
+        supplier_rate: supplierRateFromRaw(raw),
         booking_key: textValue(raw?.booking_key),
         cost_today: live.result.cost_today,
         currency: live.result.currency_today ?? ticket.currency,

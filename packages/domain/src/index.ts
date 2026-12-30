@@ -43,6 +43,7 @@ export * from "./rates/price-check-live-plan";
 export * from "./rates/rate-price-check-tickets";
 export * from "./rates/stage5-store-filter";
 export * from "./rates/save-selected-quote-rate";
+export * from "./rates/quote-rate-by-ref";
 export * from "./rates/shop-reads";
 export * from "./rates/build-rate-compare";
 export * from "./rates/recover-quote-add";

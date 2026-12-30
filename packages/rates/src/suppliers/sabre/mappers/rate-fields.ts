@@ -1,6 +1,7 @@
 import { rateMessages } from "@pureluxe/shared";
 
 import type { RawRateInput } from "../../../results";
+import { supplierRateFromRaw, withSupplierRate } from "../../../results/supplier-rate";
 import type { RateSourceCode } from "../../../types";
 import { asArray, asNumber, asRecord, asString } from "../helpers";
 import { applyRequestedRoomStayTotal } from "./requested-room-stay-total";
@@ -1558,6 +1559,7 @@ function extractRatesFromRooms(
 
     const plansBlock = asRecord(room.RatePlans);
     const plans = asArray(plansBlock?.RatePlan ?? room.RatePlan);
+    const { RatePlans: _plans, RatePlan: _plan, ...roomOnly } = room;
 
     // Room with no RatePlans — skip (no sellable price).
     if (plans.length === 0) continue;
@@ -1575,7 +1577,7 @@ function extractRatesFromRooms(
       const ratePlanDescription = asRecord(plan.RatePlanDescription);
       const ratePlanName = asString(plan.RatePlanName) ?? roomDescName;
 
-      out.push({
+      const row = {
         ...money,
         RateKey:
           asString(money.RateKey) ??
@@ -1640,7 +1642,9 @@ function extractRatesFromRooms(
         // Name only — Text is policy and must not become the room title.
         RoomRateDescription: roomDescName ? [{ Name: roomDescName }] : undefined,
         RoomIndex: asNumber(room.Index) ?? asNumber(room.RoomIndex),
-      });
+      };
+      // Sabre's own room and plan, untouched. The row above is Studio's reading of them.
+      out.push(withSupplierRate(row, { room: roomOnly, plan }));
     }
   }
 
@@ -1898,7 +1902,7 @@ export function mapRateInfosToQuotes(
       cancellation_summary: cancelSummary,
       payment_summary: pickPayment(rate),
       availability_status: "available",
-      raw: {
+      raw: withSupplierRate({
         sabre_hotel_code: input.hotelCode ?? null,
         sabre_hotel_name: hotelName,
         rate_key: rateKey,
@@ -1955,8 +1959,8 @@ export function mapRateInfosToQuotes(
         room_amenity_details: roomAmenityFlags,
         rate_terms: rateTerms,
         rate_blurb: blurb,
-        rate_plan_description: planDesc[0] ?? null,
-        room_description: roomDesc[0] ?? null,
+        rate_plan_description: planDesc.join(" ").trim() || null,
+        room_description: roomDesc.join(" ").trim() || null,
         hotel_rating: facts?.rating ?? null,
         hotel_quality: facts?.quality ?? null,
         hotel_city: facts?.city ?? null,
@@ -1976,7 +1980,7 @@ export function mapRateInfosToQuotes(
         supplier: "sabre",
         source: input.source,
         shop_step: input.shopStep,
-      },
+      }, supplierRateFromRaw(rate) ?? rateRow),
     });
   }
 

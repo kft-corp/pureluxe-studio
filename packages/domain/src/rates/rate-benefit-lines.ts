@@ -16,6 +16,17 @@ const MONTHS = [
 const DROP_LINE =
   /\b(commission|commissionable|gala|terms and conditions|cancellation|cancel fee|tax(?:es)?|vat|surcharge)\b/i;
 
+/** "USD 100 credit, inclusive of tax" is a benefit, not a tax line. */
+const TAX_INCLUDED =
+  /\b(?:inclusive of|inclusive|including|includes|incl\.?|with)\s+(?:all\s+)?(?:tax(?:es)?|vat)\b|\b(?:tax(?:es)?|vat)\s+(?:is\s+|are\s+)?(?:included|inclusive)\b/gi;
+
+/**
+ * "may" the verb is not the month. It is a month only next to a day, a year, or a
+ * date word: "1 May", "May 2027", "from May", "April-May", "May to October".
+ */
+const MAY_MONTH =
+  /(?:\d(?:st|nd|rd|th)?|\b(?:from|until|till|to|through|thru|in|during|before|after|by|of|and|jan|feb|mar|apr|january|february|march|april|jun|june)|[-–/,&])\s*may\b(?!\s+(?:be|not|enjoy|have|apply|use|receive|include|vary)\b)|\bmay\s*(?:\d|[-–/&]|(?:to|until|till|through|thru|and)\s+(?:\d|jun|jul|aug|sep|oct|nov|dec|jan|feb|mar|apr))/i;
+
 const ROOM_FACT =
   /\b(sq\.?\s*ft|sqft|sqm|sq\.?\s*m|\d+\s*m2|\d+\s*ft2|king bed|queen bed|double bed|twin bed|wifi|wi-fi|occupancy|bathroom|housekeeping|floor[- ]ceiling|crib|classic room|superior room|executive room|deluxe(?:\s+\w+){0,3}\s+room|junior suite|suite size|room size)\b/i;
 
@@ -68,7 +79,8 @@ export function lineAppliesToStay(
     /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi,
   )]
     .map((row) => monthIndex(row[1] ?? ""))
-    .filter((index) => index >= 0);
+    .filter((index) => index >= 0)
+    .filter((index) => index !== MONTHS.indexOf("may") || MAY_MONTH.test(line));
   if (namedMonths.length > 0 && namedMonths.every((index) => !months.has(index))) {
     return false;
   }
@@ -81,6 +93,12 @@ function splitDescription(text: string): string[] {
     .split(/\s+-\s*/)
     .map((part) => part.trim().replace(/^[\s.]+|[\s.]+$/g, ""))
     .filter(Boolean);
+}
+
+/** Cancel, commission, and tax lines are not benefits. A benefit with tax included is. */
+function isDroppedLine(line: string): boolean {
+  const text = BENEFIT_CUE.test(line) ? line.replace(TAX_INCLUDED, " ") : line;
+  return DROP_LINE.test(text);
 }
 
 function isRoomFactOnly(line: string): boolean {
@@ -243,7 +261,7 @@ export function benefitLinesFromPriceCheck(input: {
     .map((line) => benefitWithoutRoomFacts(line))
     .filter((line): line is string => Boolean(line))
     .filter((line) => {
-      if (DROP_LINE.test(line)) return false;
+      if (isDroppedLine(line)) return false;
       if (/^terms\b/i.test(line)) return false;
       if (isRoomFactOnly(line)) return false;
       if (checkIn && checkOut && !lineAppliesToStay(line, checkIn, checkOut)) return false;
@@ -253,7 +271,7 @@ export function benefitLinesFromPriceCheck(input: {
   const fromInclusions = input.inclusions
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
-    .filter((line) => !DROP_LINE.test(line))
+    .filter((line) => !isDroppedLine(line))
     .filter((line) => (checkIn && checkOut ? lineAppliesToStay(line, checkIn, checkOut) : true));
 
   return shortUniqueBenefitLines(

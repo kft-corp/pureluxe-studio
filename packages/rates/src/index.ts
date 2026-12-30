@@ -35,6 +35,7 @@ export {
   EMPTY_ROUTING,
   normalizeRate,
   rankAndRecommend,
+  supplierRateFromRaw,
   toGuestRate,
   toGuestRates,
   taxPercentageFromRaw,
@@ -45,6 +46,7 @@ export {
   type MarginResult,
   type NormalizeRateDefaults,
   type RawRateInput,
+  withSupplierRate,
 } from "./results";
 
 export {
