@@ -67,6 +67,7 @@ export type {
   RatesUsePastedQuoteInput,
   StayRequest,
   ToolCallRef,
+  TeamQuoteHandlers,
   TripAgentHandlers,
   TripChange,
   TripCreateRequest,

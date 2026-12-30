@@ -14,6 +14,7 @@ import {
 import { loadMcpTeamMemberById, type ConnectorActor } from "@pureluxe/auth";
 import {
   getTeamClientBrief,
+  getSavedQuoteBrief,
   getTripDetail,
   getTripPlanningStatus,
   getTripReadiness,
@@ -133,7 +134,7 @@ async function loadTripFacts(
 ): Promise<LoadedTripFacts> {
   const actor = { memberId };
   const detail = await getTripDetail(tripId, actor);
-  const [readiness, childAges, openRateOffers, planningPack, planningStatus] = await Promise.all([
+  const [readiness, childAges, openRateOffers, planningPack, planningStatus, savedQuote] = await Promise.all([
     getTripReadiness(tripId, actor, detail),
     loadChildAgeFacts(detail),
     listOpenRateOffers(tripId),
@@ -145,6 +146,7 @@ async function loadTripFacts(
         })
       : Promise.resolve(null),
     getTripPlanningStatus(detail),
+    getSavedQuoteBrief(tripId),
   ]);
   const facts = toTeamTripFacts(detail, readiness, childAges, openRateOffers, planningStatus);
   return {
@@ -157,6 +159,7 @@ async function loadTripFacts(
       stage: facts.stage ?? null,
       readiness: facts.readiness ?? [],
       openRateOffers,
+      savedQuote,
     }),
     planningPack,
     planningStatus,
@@ -166,7 +169,6 @@ async function loadTripFacts(
 const RELOAD_TRIP_AFTER_READ = new Set([
   "rates_search",
   "rates_price_check",
-  "quote_preview",
 ]);
 
 const HOST_ONLY_RATE_TOOLS = new Set([

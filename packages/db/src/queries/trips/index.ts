@@ -31,6 +31,13 @@ export {
   type UpsertTripDocumentDraftInput,
 } from "./trip-documents";
 export {
+  findLatestTripQuote,
+  findLatestTripQuoteContent,
+  hasTripQuote,
+  insertTripQuote,
+  markTripQuoteSent,
+} from "./trip-quotes";
+export {
   deleteTripLeg,
   findFirstTripLeg,
   findTripLegById,

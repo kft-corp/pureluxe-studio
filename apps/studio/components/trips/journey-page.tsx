@@ -108,7 +108,7 @@ export function JourneyPage({
             tripId={journey.id}
             status={journey.status}
             quoteReady={journey.quoteReady}
-            quoteFile={journey.quoteFile}
+            quoteFile={journey.quoteFile || journey.quoteSaved}
             canWrite={canWrite}
             staysConfirmed={journey.advisorPath.staysConfirmed}
             paymentStatus={journey.paymentStatus}

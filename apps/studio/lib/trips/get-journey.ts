@@ -3,6 +3,7 @@ import {
   findClientTierById,
   findTeamMemberNamesByIds,
   findTripById,
+  hasTripQuote,
   listJourneyPieces,
   listTripDocuments,
   listTripLegs,
@@ -80,6 +81,8 @@ export type JourneyPageModel = {
   travelLabel: string;
   quoteReady: boolean;
   quoteFile: boolean;
+  /** A quote saved from Claude. It is data only, with no file to open. */
+  quoteSaved: boolean;
   visibilityLabel: string;
   nextStep: string;
   travellers: Array<{ id: string; name: string; roleLabel: string }>;
@@ -134,12 +137,13 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     });
   }
 
-  const [legs, travellers, documents, pieces, client] = await Promise.all([
+  const [legs, travellers, documents, pieces, client, quoteSaved] = await Promise.all([
     listTripLegs(tripId),
     listTripTravellers(tripId),
     listTripDocuments(tripId),
     listJourneyPieces(tripId),
     trip.primary_client_id ? findClientById(trip.primary_client_id) : Promise.resolve(null),
+    hasTripQuote(tripId),
   ]);
 
   const [owners, tier] = await Promise.all([
@@ -162,8 +166,9 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
   const clientName = client?.display_name ?? lead?.display_name ?? null;
   const pricingLocked = Boolean(trip.pricing_locked_at);
   const quote = documents.find((document) => document.type === "options") ?? null;
-  const proposalStale = quote?.status === "stale";
-  const quoteReady = quote?.status === "ready" && Boolean(quote.file_path);
+  const proposalStale = !quoteSaved && quote?.status === "stale";
+  const quoteReady =
+    quoteSaved || (quote?.status === "ready" && Boolean(quote.file_path));
   const planDone = trip.status !== "building" || quoteReady || proposalStale;
   const travelPhase =
     stage.phase === "cancelled" || stage.phase === "on_trip" || stage.phase === "past";
@@ -205,7 +210,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
   const paymentStatus = trip.payment_status?.trim() || "not_started";
   const advisorPath = buildAdvisorPath({
     status: trip.status,
-    quoteFile: Boolean(quote?.file_path) && quote?.status !== "generating",
+    quoteFile: quoteSaved || (Boolean(quote?.file_path) && quote?.status !== "generating"),
     quoteReady,
     roomsChosen,
     staysConfirmed,
@@ -233,6 +238,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     statusLabel: formatTripStatus(trip.status),
     quoteReady,
     quoteFile: Boolean(quote?.file_path) && quote?.status !== "generating",
+    quoteSaved,
     visibilityLabel: VISIBILITY_LABELS[trip.client_visibility],
     stageLabel: journeyStage({ phase: stage.phase, status: trip.status }).label,
     travelLabel: travelLabel(stage.phase, startsOn, endsOn),

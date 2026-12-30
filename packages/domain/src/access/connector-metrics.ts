@@ -105,7 +105,7 @@ export async function readTeamConnectorMetrics(
     if (at < current.startedAt) current.startedAt = at;
     if (current.quoteAt == null) {
       current.callsToQuote += 1;
-      if (call.tool_name === "quote_preview") {
+      if (call.tool_name === "quote_save" || call.tool_name === "quote_preview") {
         current.quoteAt = at;
       }
     }

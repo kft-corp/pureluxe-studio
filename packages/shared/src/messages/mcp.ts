@@ -142,8 +142,9 @@ export const mcpMessages = {
     quoteRoom: "Name the quote room, or pass option_id or rate_ref from the current trip.",
     wording: "Ask for the quote title, the client note, or both.",
     quoteLines: "Call quote_list_lines, then retry with an id from that list.",
-    preview: "Add at least one quote room, then open the PDF.",
+    preview: "Save the quote with quote_save first.",
     sendStale: "Search rates again before marking the quote sent.",
+    quoteConflict: "Call quote_get, check what changed, then save the whole quote again.",
     undoNone: "Say there is nothing left to undo on this trip.",
     shiftDays: "Ask how many days to move the trip, earlier or later.",
     metricsWindow: "Ask for dates as YYYY-MM-DD, with from on or before to, and a window of 90 days or fewer.",
@@ -151,7 +152,7 @@ export const mcpMessages = {
     unknownPriceCheckRef:
       "Say that rate is not on the current shop. Search rates again, then price-check with the new rate_ref. Do not invent a price.",
     unknownRateRef:
-      "Search rates again, then add with the new rate_ref from that shop. Do not reuse a missing rate_ref.",
+      "Search rates again, then save the quote with the new rate_ref from that shop. Do not reuse a missing rate_ref.",
     quotePlan: "Name the hotel, room, and rate plan from the last rates_search. If that plan is gone, search rates again.",
     childAgesShop: "Ask for each child's age. Do not invent ages. Then search rates again.",
     priceCheckStay: "Ask for stay dates, rooms, and adults. On a trip, set those stay facts first. Do not invent them.",
@@ -280,6 +281,7 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
     return mcpMessages.negative.locked;
   }
   if (code === "trips.rates_stale") return mcpMessages.negative.sendStale;
+  if (code === "quotes.save_conflict") return mcpMessages.negative.quoteConflict;
   if (code === "trips.undo_none") return mcpMessages.negative.undoNone;
   if (code === "trips.options_not_ready" || code === "trips.quote_file_missing") {
     return mcpMessages.negative.preview;

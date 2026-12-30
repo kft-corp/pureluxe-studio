@@ -361,6 +361,7 @@ const tripGetOutputSchema = z
     open_rate_offers: z.array(z.unknown()).optional(),
     planning_pack: z.unknown().optional(),
     quote_status: z.unknown().optional(),
+    saved_quote: z.unknown().optional(),
     pdf_status: z.unknown().optional(),
     error: z.string().optional(),
   })
@@ -452,37 +453,17 @@ const placeNotesOutputSchema = z
   })
   .passthrough();
 
-const quoteReviewSchema = z
-  .object({
-    title: z.string().nullable().optional(),
-    notes: z.string().nullable().optional(),
-    document_status: z.string().nullable().optional(),
-    has_file: z.boolean().optional(),
-    lines: z
-      .array(
-        z
-          .object({
-            id: z.string(),
-            label: z.string(),
-            text: z.string(),
-          })
-          .passthrough(),
-      )
-      .optional(),
-    rooms: z.array(z.unknown()).optional(),
-    review_flags: z.array(z.string()).optional(),
-    client_pdf_notes: z.array(z.string()).optional(),
-  })
-  .passthrough();
-
-const quotePreviewOutputSchema = z
+/** quote_save and quote_get. quote is client-facing; advisor_only never is. */
+const savedQuoteOutputSchema = z
   .object({
     ...tripAttach,
     ok: z.boolean().optional(),
     summary: z.string().optional(),
-    url: z.string().optional(),
-    expires_in: z.number().optional(),
-    quote_review: quoteReviewSchema.optional(),
+    version: z.number().optional(),
+    saved_at: z.string().optional(),
+    sent_at: z.string().nullable().optional(),
+    quote: z.unknown().optional(),
+    advisor_only: z.unknown().optional(),
   })
   .passthrough();
 
@@ -551,7 +532,8 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   rates_price_check: ratesPriceCheckOutputSchema,
   trip_open: tripGetOutputSchema,
   trip_get: tripGetOutputSchema,
-  quote_preview: quotePreviewOutputSchema,
+  quote_save: savedQuoteOutputSchema,
+  quote_get: savedQuoteOutputSchema,
 };
 
 /** MCP output schema for one team connector tool. */

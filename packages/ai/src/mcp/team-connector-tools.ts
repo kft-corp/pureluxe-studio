@@ -10,7 +10,12 @@ import {
 } from "@pureluxe/shared";
 import { z, type ZodTypeAny } from "zod";
 
-import { findAgentTool, HOME_AGENT_TOOLS, TRIP_AGENT_TOOLS } from "../agent/tools";
+import {
+  CONNECTOR_AGENT_TOOLS,
+  findAgentTool,
+  HOME_AGENT_TOOLS,
+  TRIP_AGENT_TOOLS,
+} from "../agent/tools";
 import { TEAM_AUDIENCE, type AgentToolAudience, type AgentToolMode } from "../agent/tools/tool-policy";
 import { teamMcpToolDescription } from "./team-connector-descriptions";
 import { TEAM_MCP_RESULT_SCHEMA, teamMcpOutputSchema } from "./team-connector-output";
@@ -43,18 +48,9 @@ const TRIP_ID_REQUIRED = new Set([
   "rates_get_snapshot",
   "rates_shop_status",
   "rates_explain_ref",
-  "rates_use_pasted_quote",
-  "quote_list_lines",
-  "quote_preview",
-  "quote_add_options",
-  "quote_set_client_price",
-  "quote_set_wording",
-  "quote_edit_lines",
-  "quote_add_lines",
-  "quote_rewrite_section",
+  "quote_save",
+  "quote_get",
   "quote_send",
-  "quote_remove_option",
-  "quote_clear_section",
 ]);
 
 const TRIP_ID_OPTIONAL = new Set([
@@ -138,6 +134,8 @@ function loosenMcpInput(schema: ZodTypeAny): ZodTypeAny {
 
 function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
   const withId = withTripId(schema, tripIdMode(name));
+  // Claude writes the whole quote, so it needs to see every field of the shape.
+  if (name === "quote_save") return withId;
   if (name === "hotel_get" || name === "place_get_notes") {
     const object = unwrapObject(withId);
     if (!object) return loosenMcpInput(withId);
@@ -316,8 +314,6 @@ export const TEAM_MCP_ALLOWED_TOOLS = [
   "rates_shop_status",
   "rates_explain_ref",
   "rates_price_check",
-  "quote_list_lines",
-  "quote_preview",
   "trip_create",
   "trip_set_client",
   "trip_set_travellers",
@@ -325,17 +321,10 @@ export const TEAM_MCP_ALLOWED_TOOLS = [
   "trip_set_stays",
   "trip_shift_dates",
   "trip_undo",
-  "quote_add_options",
-  "quote_set_client_price",
-  "quote_set_wording",
-  "quote_edit_lines",
-  "quote_add_lines",
-  "quote_rewrite_section",
-  "rates_use_pasted_quote",
+  "quote_save",
+  "quote_get",
   "quote_send",
   "trip_remove_stay",
-  "quote_remove_option",
-  "quote_clear_section",
 ] as const;
 
 export const TEAM_MCP_FORBIDDEN_TOOLS = [
@@ -345,7 +334,7 @@ export const TEAM_MCP_FORBIDDEN_TOOLS = [
 
 const AGENT_TOOL_NAMES = [
   ...new Set(
-    [...TRIP_AGENT_TOOLS, ...HOME_AGENT_TOOLS]
+    [...TRIP_AGENT_TOOLS, ...HOME_AGENT_TOOLS, ...CONNECTOR_AGENT_TOOLS]
       .map((tool) => tool.name)
       .filter((name) =>
         (TEAM_MCP_ALLOWED_TOOLS as readonly string[]).includes(name),

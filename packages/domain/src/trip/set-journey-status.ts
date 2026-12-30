@@ -1,6 +1,7 @@
 import {
   findTripById,
   findTripDocument,
+  hasTripQuote,
   listJourneyPieces,
   listTripLegs,
   updateTrip as updateTripRow,
@@ -57,11 +58,15 @@ export async function setJourneyStatus(
     });
   }
 
-  const quote = await findTripDocument(tripId, "options");
-  const quoteReady = Boolean(quote?.file_path) && quote?.status === "ready";
+  const [quote, saved] = await Promise.all([
+    findTripDocument(tripId, "options"),
+    // A quote saved from Claude is data only, so it has no file to look for.
+    hasTripQuote(tripId),
+  ]);
+  const quoteReady = saved || (Boolean(quote?.file_path) && quote?.status === "ready");
   // Once sent, the PDF can only go stale from the client's own room choice:
   // any other change in Trip Builder moves the trip back to building.
-  const quoteWithClient = isQuoteWithClient(trip.status) && Boolean(quote?.file_path);
+  const quoteWithClient = isQuoteWithClient(trip.status) && (saved || Boolean(quote?.file_path));
 
   if (action === "reopen") {
     if (trip.status !== "booking" && trip.status !== "confirmed") {

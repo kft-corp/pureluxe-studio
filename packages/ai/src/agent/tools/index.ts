@@ -29,6 +29,7 @@ import {
   quoteSetWordingTool,
   ratesUsePastedQuoteTool,
 } from "./quote";
+import { quoteGetTool, quoteSaveTool } from "./quote-save";
 import {
   ratesGetSnapshotTool,
   ratesPriceCheckTool,
@@ -45,7 +46,7 @@ import {
   tripShiftDatesTool,
   tripUndoTool,
 } from "./trip";
-import type { HomeAgentHandlers, TripAgentHandlers } from "../types";
+import type { HomeAgentHandlers, TeamQuoteHandlers, TripAgentHandlers } from "../types";
 
 const DESK_TOOLS = [
   clientSearchTool,
@@ -95,8 +96,14 @@ export const HOME_AGENT_TOOLS: readonly AgentToolSpec<ToolSchema, HomeAgentHandl
   ...DESK_TOOLS,
 ];
 
+/** Only on the team connector. Trip Builder keeps its own quote tools. */
+export const CONNECTOR_AGENT_TOOLS: readonly AgentToolSpec<ToolSchema, TeamQuoteHandlers>[] = [
+  quoteSaveTool,
+  quoteGetTool,
+];
+
 const BY_NAME = new Map<string, AgentToolSpec<ToolSchema, never>>(
-  [...TRIP_AGENT_TOOLS, ...HOME_AGENT_TOOLS].map((spec) => [spec.name, spec]),
+  [...TRIP_AGENT_TOOLS, ...HOME_AGENT_TOOLS, ...CONNECTOR_AGENT_TOOLS].map((spec) => [spec.name, spec]),
 );
 
 /** Any agent tool by name (progress labels, risk checks). Names are unique across both chats. */
