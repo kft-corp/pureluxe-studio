@@ -18,6 +18,8 @@ export {
 export {
   findBookingById,
   findOpenHotelBookingForTrip,
+  listQuoteBookings,
+  type QuoteBooking,
   findSuccessorBookingId,
   findTeamMemberNamesByIds,
   insertBooking,

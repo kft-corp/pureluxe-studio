@@ -3,7 +3,6 @@ import {
   findClientTierById,
   findTeamMemberNamesByIds,
   findTripById,
-  hasTripQuote,
   listJourneyPieces,
   listTripDocuments,
   listTripLegs,
@@ -38,6 +37,7 @@ import {
   journeyStage,
 } from "./journey-format";
 import { journeyNextStep, statusNextStep } from "./journey-next-step";
+import { getSavedQuoteModel, type SavedQuoteModel } from "./saved-quote-model";
 
 export type JourneyStopKind = "flight" | "stay" | "transfer" | "gap";
 
@@ -83,6 +83,14 @@ export type JourneyPageModel = {
   quoteFile: boolean;
   /** A quote saved from Claude. It is data only, with no file to open. */
   quoteSaved: boolean;
+  savedQuote: SavedQuoteModel | null;
+  /** The trip's stays, to say which one a booked room is for. */
+  stayOptions: Array<{
+    id: string;
+    label: string;
+    checkIn: string | null;
+    checkOut: string | null;
+  }>;
   visibilityLabel: string;
   nextStep: string;
   travellers: Array<{ id: string; name: string; roleLabel: string }>;
@@ -137,14 +145,15 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     });
   }
 
-  const [legs, travellers, documents, pieces, client, quoteSaved] = await Promise.all([
+  const [legs, travellers, documents, pieces, client, savedQuote] = await Promise.all([
     listTripLegs(tripId),
     listTripTravellers(tripId),
     listTripDocuments(tripId),
     listJourneyPieces(tripId),
     trip.primary_client_id ? findClientById(trip.primary_client_id) : Promise.resolve(null),
-    hasTripQuote(tripId),
+    getSavedQuoteModel(tripId),
   ]);
+  const quoteSaved = savedQuote != null;
 
   const [owners, tier] = await Promise.all([
     trip.relationship_owner_id
@@ -199,6 +208,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
           quoteReady,
           quoteStale: proposalStale,
           roomsChosen,
+          bookFromQuote: quoteSaved,
         });
 
   const stops = buildStops(trip, legs, pieces.lineItems, pieces.bookings);
@@ -213,6 +223,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     quoteFile: quoteSaved || (Boolean(quote?.file_path) && quote?.status !== "generating"),
     quoteReady,
     roomsChosen,
+    bookFromQuote: quoteSaved,
     staysConfirmed,
     paymentStatus,
     travelPrepCount: 0,
@@ -239,6 +250,17 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     quoteReady,
     quoteFile: Boolean(quote?.file_path) && quote?.status !== "generating",
     quoteSaved,
+    savedQuote,
+    stayOptions: [...legs].sort(byLegOrder).map((leg) => {
+      const dates = dateSpan(leg.check_in, leg.check_out);
+      const city = leg.destination.trim() || "Stay";
+      return {
+        id: leg.id,
+        label: dates ? `${city} · ${dates}` : city,
+        checkIn: leg.check_in,
+        checkOut: leg.check_out,
+      };
+    }),
     visibilityLabel: VISIBILITY_LABELS[trip.client_visibility],
     stageLabel: journeyStage({ phase: stage.phase, status: trip.status }).label,
     travelLabel: travelLabel(stage.phase, startsOn, endsOn),
@@ -349,12 +371,17 @@ function stayStop(
     rooms.find((item) => item.selected) ??
     rooms.find((item) => isStayShell(item)) ??
     null;
-  const hotel = chosen?.property_name?.trim() || chosen?.title?.trim() || "";
   const booking = takeBooking(bookings, usedBookingIds, {
     lineItemId: chosen?.id,
     legId: leg.id,
     serviceType: "hotel",
   });
+  // A hotel booked from the saved quote has no room row in Trip Builder.
+  const hotel =
+    (booking && !booking.trip_line_item_id ? booking.hotel_name?.trim() : "") ||
+    chosen?.property_name?.trim() ||
+    chosen?.title?.trim() ||
+    "";
   const place = leg.destination.trim() || null;
   const dates = dateSpan(leg.check_in, leg.check_out);
   const city = place ?? "Stay";

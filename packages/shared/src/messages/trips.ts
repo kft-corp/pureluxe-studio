@@ -24,6 +24,10 @@ export const tripMessages = {
     chatSent: "Message sent.",
   },
   error: {
+    savedQuoteMissing: "No quote is saved on this trip yet. Save the quote first.",
+    roomNotOnQuote: "That room is not on the saved quote. Use a rate_ref from the saved quote.",
+    bookNeedsSentQuote:
+      "Mark the quote as sent first, so Studio knows which version the client accepted.",
     notFound: "We couldn't find that trip.",
     listFailed: "We couldn't load trips. Refresh and try again.",
     forbidden: "You can only open trips assigned to you.",

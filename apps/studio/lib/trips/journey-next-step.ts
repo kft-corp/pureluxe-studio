@@ -12,6 +12,8 @@ export function statusNextStep(input: {
   quoteStale: boolean;
   /** Every stay has the client's chosen room. Null when not known. */
   roomsChosen: boolean | null;
+  /** The quote was saved from Claude, so the booking is recorded from it. */
+  bookFromQuote?: boolean;
 }): string {
   switch (input.status) {
     case "cancelled":
@@ -19,6 +21,7 @@ export function statusNextStep(input: {
     case "completed":
       return "Trip finished";
     case "booking":
+      if (input.bookFromQuote) return "Book the hotel, then record it";
       return input.roomsChosen === false
         ? "Record their room in Trip Builder"
         : "Book offline & confirm hotel in Bookings";

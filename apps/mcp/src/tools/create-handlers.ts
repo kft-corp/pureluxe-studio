@@ -51,6 +51,7 @@ import {
   searchTeamClients,
   searchTeamTrips,
   markSavedQuoteSent,
+  recordQuoteBooking,
   saveQuote,
   sendQuote,
   setTripClient,
@@ -917,6 +918,7 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
       const saved = await getSavedQuote(requireTripId(options.tripId), actor);
       return { ok: true, saved: Boolean(saved), ...saved };
     },
+    recordBooking: async (input) => recordQuoteBooking(change("booking_record", input), input),
     // A quote made in Trip Builder has no saved version here, so it keeps its own path.
     sendQuote: async () => {
       const context = change("quote_send", {});

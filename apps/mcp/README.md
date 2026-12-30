@@ -18,11 +18,13 @@ Lookups: `client_search`, `client_get`, `client_list`, `history_search_trips`, `
 
 Trip shape: `trip_create`, `trip_open`, `trip_get`, `trip_set_client`, `trip_set_travellers`, `trip_set_dates`, `trip_set_stays`, `trip_shift_dates`, `trip_undo`, `trip_propose_split`, `trip_remove_stay`. Trip-scoped calls take `trip_id` from create, open, or history.
 
-Rates and quotes: `rates_search`, `rates_get_snapshot`, `rates_price_check`, `quote_save`, `quote_get`, `quote_send`. `rates_search` returns every distinct room rate, grouped room rates with `rate_kind`, meal upgrades, cost, cancel, payment, inclusions, extras, hotel facts, rate source, and `rate_ref`. `rates_get_snapshot` returns the same room facts from the last shop. `rates_price_check` returns the live confirmed cost and terms.
+Rates and quotes: `rates_search`, `rates_get_snapshot`, `rates_price_check`, `quote_save`, `quote_get`, `quote_send`, `booking_record`. `rates_search` returns every distinct room rate, grouped room rates with `rate_kind`, meal upgrades, cost, cancel, payment, inclusions, extras, hotel facts, rate source, and `rate_ref`. `rates_get_snapshot` returns the same room facts from the last shop. `rates_price_check` returns the live confirmed cost and terms.
 
 Claude builds the whole quote and saves it with one `quote_save` call. Studio stores it as data in `trip_quotes`, one row per version: `quote` is what the client sees, `rates` is the team-only copy of each room's saved rate with cost and markup. Cost, dates, and party are copied from the saved rate by `rate_ref`. The connector makes no PDF; Claude makes the client's document from the saved quote. Trip Builder keeps its own quote actions and PDF.
 
-Stay Studio-only: `quote_accept_and_select`, `quote_select_final`, booking confirm / amend / cancel, payments, SQL, and passport or bank fields.
+`booking_record` stores a booking the advisor already made outside Studio: it copies one quoted room, by `rate_ref`, onto a confirmed booking with the confirmation number. It books nothing.
+
+Stay Studio-only: `quote_accept_and_select`, `quote_select_final`, booking amend / cancel, payments, SQL, and passport or bank fields.
 
 Express is the HTTP layer for this MCP app only. Studio stays on Next.js. MCP protocol handling stays in `@modelcontextprotocol/sdk`.
 

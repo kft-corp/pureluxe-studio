@@ -467,6 +467,16 @@ const savedQuoteOutputSchema = z
   })
   .passthrough();
 
+const bookingRecordOutputSchema = z
+  .object({
+    ...tripAttach,
+    ok: z.boolean().optional(),
+    summary: z.string().optional(),
+    advisor_only: z.unknown().optional(),
+    stays_not_booked: z.array(z.unknown()).optional(),
+  })
+  .passthrough();
+
 const ratesGetSnapshotOutputSchema = z
   .object({
     ...tripAttach,
@@ -534,6 +544,7 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   trip_get: tripGetOutputSchema,
   quote_save: savedQuoteOutputSchema,
   quote_get: savedQuoteOutputSchema,
+  booking_record: bookingRecordOutputSchema,
 };
 
 /** MCP output schema for one team connector tool. */

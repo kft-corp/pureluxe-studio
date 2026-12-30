@@ -34,6 +34,7 @@ export {
   findLatestTripQuote,
   findLatestTripQuoteContent,
   hasTripQuote,
+  listTripQuoteContents,
   insertTripQuote,
   markTripQuoteSent,
 } from "./trip-quotes";

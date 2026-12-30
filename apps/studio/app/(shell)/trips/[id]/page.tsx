@@ -14,6 +14,7 @@ type TripPageProps = {
 export default async function TripPage({ params }: TripPageProps) {
   const session = await requireActiveStudioSession();
   const canWrite = hasPermission(session.permissions, "trips.write");
+  const canBook = hasPermission(session.permissions, "bookings.write");
   const { id } = await params;
 
   let journey;
@@ -25,7 +26,7 @@ export default async function TripPage({ params }: TripPageProps) {
 
   return (
     <ShellModulePage module="trips" {...pageCopy.trip}>
-      <JourneyPage journey={journey} canWrite={canWrite} />
+      <JourneyPage journey={journey} canWrite={canWrite} canBook={canBook} />
     </ShellModulePage>
   );
 }

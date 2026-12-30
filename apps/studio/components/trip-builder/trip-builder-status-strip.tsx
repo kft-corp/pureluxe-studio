@@ -54,6 +54,7 @@ export function TripBuilderStatusStrip({ detail }: { detail: TripDetail | null }
             quoteFile: Boolean(detail.options_quote.document?.has_file),
             quoteReady: detail.options_quote.document?.status === "ready",
             roomsChosen,
+            bookFromQuote: response.data.quote_saved,
             staysConfirmed: false,
             paymentStatus: "not_started",
             travelPrepCount: response.data.readiness.length,

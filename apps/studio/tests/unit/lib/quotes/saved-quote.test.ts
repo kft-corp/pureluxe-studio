@@ -15,6 +15,8 @@ vi.mock("@pureluxe/db", async (original) => ({
   findRatePriceChecksForQuote: async (ids: string[]) =>
     structuredClone(db.tickets.filter((row) => ids.includes(row.id as string))),
   findLatestTripQuote: async () => structuredClone(db.quotes.at(-1) ?? null),
+  findLatestTripQuoteContent: async () => structuredClone(db.quotes.at(-1) ?? null),
+  listQuoteBookings: async () => [],
   hasTripQuote: async () => db.quotes.length > 0,
   insertTripQuote: async (row: Record<string, unknown>) => {
     if (db.conflict) return null;
@@ -296,6 +298,8 @@ describe("the connector's quote tools", () => {
   it("are save, get and send, each with a permission", () => {
     const names = listTeamMcpTools().map((tool) => tool.name);
     expect(names.filter((name) => name.startsWith("quote_")).sort()).toEqual(["quote_get", "quote_save", "quote_send"]);
+    expect(names).toContain("booking_record");
+    expect(teamMcpToolPermission("booking_record")).toBe("bookings.write");
     expect(names).not.toContain("rates_use_pasted_quote");
     for (const name of names) expect(teamMcpToolPermission(name)).toBeTruthy();
   });

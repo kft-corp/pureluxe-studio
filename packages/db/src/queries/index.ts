@@ -15,6 +15,8 @@ export {
 export {
   findBookingById,
   findOpenHotelBookingForTrip,
+  listQuoteBookings,
+  type QuoteBooking,
   findSuccessorBookingId,
   findTeamMemberNamesByIds,
   insertBooking,
@@ -502,6 +504,7 @@ export {
   findLatestTripQuote,
   findLatestTripQuoteContent,
   hasTripQuote,
+  listTripQuoteContents,
   insertTripQuote,
   markTripQuoteSent,
   findTripLegById,
