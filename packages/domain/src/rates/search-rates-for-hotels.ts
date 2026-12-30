@@ -49,6 +49,7 @@ import {
   loadHotelStayFacts,
 } from "../stays/hotel-contract-facts";
 import { persistStayPartyFromRatesSearch } from "../stays/persist-stay-party";
+import { staysInCity } from "../stays/pick-stay";
 import { loadTripStays } from "../trip/trip-detail";
 
 import { buildRateCompare } from "./build-rate-compare";
@@ -317,16 +318,29 @@ async function stayDatesForHotelShop(input: {
   if (stays.length === 0) {
     return { checkIn: input.checkIn, checkOut: input.checkOut };
   }
-  const needle = shopCityFromStay(input.destination).toLowerCase();
-  const matched = needle
-    ? stays.filter((stay) => {
-        const city = shopCityFromStay(stay.city).toLowerCase();
-        return (
-          Boolean(city) &&
-          (city === needle || city.includes(needle) || needle.includes(city))
-        );
-      })
-    : [];
+  const matched = staysInCity(stays, input.destination);
+  if (matched.length > 1) {
+    const window = {
+      checkIn: stays.map((stay) => stay.check_in!).sort()[0]!,
+      checkOut: stays.map((stay) => stay.check_out!).sort().at(-1)!,
+    };
+    const oneStay = matched.some(
+      (stay) => stay.check_in === input.checkIn && stay.check_out === input.checkOut,
+    );
+    const wholeTrip =
+      input.checkIn === window.checkIn && input.checkOut === window.checkOut;
+    // Same city twice. Whole-trip or missing dates would price the wrong nights.
+    if (!oneStay && (wholeTrip || !input.checkIn || !input.checkOut)) {
+      throw new AppError({
+        userMessage: rateMessages.error.rateSearchWhichStay(
+          input.destination,
+          matched.map((stay) => `${stay.check_in} to ${stay.check_out}`),
+        ),
+        code: "rates.stay_ambiguous",
+        status: 409,
+      });
+    }
+  }
   if (matched.length !== 1) {
     return { checkIn: input.checkIn, checkOut: input.checkOut };
   }
@@ -1637,6 +1651,8 @@ export async function searchRatesForHotels(
     await persistStayPartyFromRatesSearch({
       tripId,
       destination: input.destination,
+      checkIn,
+      checkOut,
       rooms: input.rooms,
       adults: input.adults,
       children: input.children,

@@ -340,9 +340,25 @@ export async function resolveSelectedQuoteRate(
     });
   }
 
-  const params = await resolveShopParamsForAdd(input.tripId, input.detail, [hotel]);
+  const params = await resolveShopParamsForAdd(
+    input.tripId,
+    input.detail,
+    [hotel],
+    {
+      destination: input.destination,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+    },
+  );
   const checkIn = input.checkIn?.trim() || params?.checkIn || "";
   const checkOut = input.checkOut?.trim() || params?.checkOut || "";
+  if ((!checkIn || !checkOut) && input.detail.stays.length > 1) {
+    throw new AppError({
+      userMessage: rateMessages.error.quoteStayAmbiguous(hotel),
+      code: "trips.quote_stay_ambiguous",
+      status: 409,
+    });
+  }
   if (!checkIn || !checkOut) {
     throw new AppError({
       userMessage: rateMessages.error.priceCheckNeedStay,

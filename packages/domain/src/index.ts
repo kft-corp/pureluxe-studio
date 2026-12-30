@@ -25,6 +25,7 @@ export * from "./stays/set-trip-stay";
 export * from "./stays/stay-side-effects";
 export * from "./stays/hotel-contract-facts";
 export * from "./stays/persist-stay-party";
+export * from "./stays/pick-stay";
 export * from "./party/trip-party";
 export * from "./party/child-ages-for-facts";
 export * from "./party/resolve-child-age";

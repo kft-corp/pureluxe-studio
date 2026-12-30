@@ -219,6 +219,70 @@ async function contractCoversStay(
   }
 }
 
+type HotelPlace = {
+  name: string;
+  city?: string | null;
+  country?: string | null;
+  destination?: string | null;
+};
+
+type AskedPlace = {
+  parts: string[];
+  /** Countries the asked place can be in. Empty when the place is unknown. */
+  countries: Set<string>;
+  allCountries: Set<string>;
+  isKnownCity: boolean;
+};
+
+function hasWords(text: string | null | undefined, words: string): boolean {
+  return Boolean(words) && ` ${normalizeName(text ?? "")} `.includes(` ${words} `);
+}
+
+async function askedPlace(destination: string): Promise<AskedPlace> {
+  const parts = placeParts(destination).map(normalizeName).filter(Boolean);
+  try {
+    const [countries, all, cities] = await Promise.all([
+      countriesForPlace(destination),
+      listActiveKbCountries(),
+      findActiveKbCitiesByName(destination.split(",")[0]!.trim()),
+    ]);
+    return {
+      parts,
+      countries,
+      allCountries: new Set(all.map((row) => countryKey(row.name))),
+      isKnownCity: cities.length > 0,
+    };
+  } catch {
+    return { parts, countries: new Set(), allCountries: new Set(), isKnownCity: false };
+  }
+}
+
+/**
+ * A sister hotel somewhere else, such as The Peninsula Tokyo for a Bangkok stay.
+ * Used only after no hotel was found in the asked place. An atoll or area that is
+ * not stored on the hotel is not proof, so those hotels stay.
+ */
+function isInAnotherPlace(query: string, hotel: HotelPlace, asked: AskedPlace): boolean {
+  const inAskedPlace = asked.parts.some((part) =>
+    [hotel.name, hotel.city, hotel.destination].some((text) => hasWords(text, part)),
+  );
+
+  const countries = [hotel.country, hotel.destination]
+    .map(countryKey)
+    .filter((key) => asked.allCountries.has(key));
+  if (countries.length > 0 && asked.countries.size > 0) {
+    if (!countries.some((key) => asked.countries.has(key))) return true;
+  }
+  if (inAskedPlace) return false;
+
+  // The hotel's own name says another city, and the advisor did not type that city.
+  const city = normalizeName(hotel.city?.split(",")[0] ?? "");
+  const nameHasOtherCity =
+    Boolean(city) && !asked.allCountries.has(city) && hasWords(hotel.name, city);
+  if (!nameHasOtherCity || hasWords(query, city)) return false;
+  return asked.isKnownCity || asked.parts.some((part) => hasWords(query, part));
+}
+
 /** Retry without destination only when the hotel is clearly the same stay. */
 async function retryLinkIsSafe(
   query: string,
@@ -274,6 +338,7 @@ function pickMatch(query: string, rows: Property[]): PropertyNameMatch {
 async function matchPropertyByNameOnce(
   name: string,
   destination: string | null,
+  keep: (hotel: HotelPlace) => boolean = () => true,
 ): Promise<PropertyNameMatch> {
   const trimmed = name.trim();
   if (trimmed.length < 2) {
@@ -288,7 +353,7 @@ async function matchPropertyByNameOnce(
     });
     const ranked = destination
       ? rankedRaw.filter((hit) => matchesDestination(hit, destination))
-      : rankedRaw;
+      : rankedRaw.filter(keep);
 
     if (ranked.length > 0) {
       const top = ranked[0]!;
@@ -322,7 +387,7 @@ async function matchPropertyByNameOnce(
   const directRaw = await searchActivePropertiesByName(trimmed);
   const direct = destination
     ? directRaw.filter((row) => matchesDestination(row, destination))
-    : directRaw;
+    : directRaw.filter(keep);
   const picked = pickMatch(trimmed, direct);
   if (picked.status !== "none") return picked;
 
@@ -338,7 +403,7 @@ async function matchPropertyByNameOnce(
   const tokenRowsRaw = await searchActivePropertiesByName(token);
   const tokenRows = destination
     ? tokenRowsRaw.filter((row) => matchesDestination(row, destination))
-    : tokenRowsRaw;
+    : tokenRowsRaw.filter(keep);
   return pickMatch(trimmed, tokenRows);
 }
 
@@ -347,6 +412,7 @@ async function matchAtlasLinkedProperty(
   destination: string | null,
   checkIn: string | null,
   checkOut: string | null,
+  keep: (hotel: HotelPlace) => boolean,
 ): Promise<PropertyNameMatch> {
   const none: PropertyNameMatch = { status: "none", names: [], property: null };
 
@@ -365,7 +431,7 @@ async function matchAtlasLinkedProperty(
   let hits = await pickAtlas(destination);
   let usedPlace = Boolean(destination);
   if (hits.length === 0 && destination) {
-    hits = await pickAtlas(null);
+    hits = (await pickAtlas(null)).filter(keep);
     usedPlace = false;
   }
   if (hits.length === 0) return none;
@@ -415,8 +481,12 @@ async function matchPropertyByNameLive(
 
   // Destination text can be an atoll or area that is not stored on the hotel.
   // Retry the name alone, then keep the link only with a safeguard.
+  // Sister hotels in other cities are dropped, not linked and not offered.
+  let keep = (_hotel: HotelPlace) => true;
   if (destination) {
-    const retry = await matchPropertyByNameOnce(name, null);
+    const asked = await askedPlace(destination);
+    keep = (hotel) => !isInAnotherPlace(name, hotel, asked);
+    const retry = await matchPropertyByNameOnce(name, null, keep);
     if (retry.status === "several") return retry;
     if (
       retry.status === "linked" &&
@@ -428,7 +498,7 @@ async function matchPropertyByNameLive(
   }
 
   // Rate Layer miss: Atlas can still point at a linked properties row.
-  return matchAtlasLinkedProperty(name, destination, checkIn, checkOut);
+  return matchAtlasLinkedProperty(name, destination, checkIn, checkOut, keep);
 }
 
 /**
@@ -449,7 +519,7 @@ export async function matchPropertyByName(
     return { status: "none", names: [], property: null };
   }
   return readStampedCache({
-    key: `hotel-match:${trimmed.toLowerCase()}|${destination?.toLowerCase() ?? ""}|${checkIn ?? ""}|${checkOut ?? ""}`,
+    key: `hotel-match:v2:${trimmed.toLowerCase()}|${destination?.toLowerCase() ?? ""}|${checkIn ?? ""}|${checkOut ?? ""}`,
     stamp: readHotelCatalogStamp,
     maxAgeMs: CACHE_TTL_HOTEL_MS,
     load: () =>
