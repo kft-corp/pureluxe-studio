@@ -6,6 +6,7 @@ import {
   type TripLineItem,
 } from "@pureluxe/db";
 import {
+  occupancyRoomLabel,
   mapHotelDetailsToQuotes,
   priceCheckSabreRate,
   searchHotelDetailsByCode,
@@ -21,6 +22,11 @@ import {
   roomTitleScore,
 } from "../rate-helpers/room-match";
 
+import {
+  checkForAllRooms,
+  confirmedForStay,
+  type RoomPriceCheck,
+} from "./room-price-checks";
 import { requireAssignedTrip } from "../access/require-assigned-trip";
 import {
   refreshTripAfterRateChange,
@@ -83,6 +89,8 @@ export type PriceRecheckResult = {
   price_difference: number | null;
   /** Confirmed Sabre facts from the live check. Never includes RateKey or BookingKey. */
   confirmed: SabrePriceCheckConfirmed | null;
+  /** Rooms with different guests: each room's own price and terms today. */
+  room_checks?: RoomPriceCheck[];
   /** Contracted check only. Sabre commercial facts stay off this result. */
   availability_status?: "available" | "unavailable" | "unknown" | "skipped" | "stub";
   /** Stored trip shop row after a host check. Research checks leave this empty. */
@@ -567,9 +575,9 @@ async function recheckComboGds(
   }
 
   let totalToday = 0;
-  let todayCurrency: string | null = row.currency?.trim().toUpperCase() || "USD";
+  let todayCurrency = row.currency?.trim().toUpperCase() || "USD";
   let anyChanged = false;
-  const segmentNotes: string[] = [];
+  const checks: RoomPriceCheck[] = [];
   const nextSegmentRows = Array.isArray(raw.sabre_occupancy_segments)
     ? [...(raw.sabre_occupancy_segments as unknown[])]
     : [];
@@ -633,8 +641,7 @@ async function recheckComboGds(
     }
 
     const { check } = result;
-    const segmentCost = check.costInternal;
-    if (segmentCost == null || !Number.isFinite(segmentCost)) {
+    if (check.costInternal == null || !Number.isFinite(check.costInternal)) {
       return {
         status: "unavailable",
         note: `${header}\n\n${segment.label}: today's cost was not returned. Search rates again before you book.`,
@@ -654,13 +661,29 @@ async function recheckComboGds(
         confirmed: null,
       };
     }
+    const today = checkForAllRooms(
+      { cost: check.costInternal, confirmed: check.confirmed ?? null },
+      segment.cost_internal,
+      segment.rooms,
+    );
+    const segmentCost = today.cost;
     totalToday += segmentCost;
     todayCurrency =
       check.currency?.trim().toUpperCase() || todayCurrency;
-    if (check.priceChanged) anyChanged = true;
-    segmentNotes.push(
-      `${segment.label}: ${money(segmentCost, todayCurrency)}${check.priceChanged ? " (moved)" : ""}`,
-    );
+    const moved =
+      check.priceChanged ||
+      (segment.cost_internal != null && Math.abs(segmentCost - segment.cost_internal) >= 0.01);
+    if (moved) anyChanged = true;
+    checks.push({
+      guests: occupancyRoomLabel(segment),
+      room: segment.room_name,
+      rooms: segment.rooms,
+      cost_on_file: segment.cost_internal,
+      cost_today: segmentCost,
+      currency: todayCurrency,
+      price_changed: moved,
+      confirmed: today.confirmed,
+    });
 
     const priorRow = nextSegmentRows[i];
     if (priorRow && typeof priorRow === "object") {
@@ -693,11 +716,17 @@ async function recheckComboGds(
       todayCurrency,
       anyChanged,
     ),
-    { priceChanged: anyChanged, priceDifference: null, confirmed: null },
+    { priceChanged: anyChanged, priceDifference: null, confirmed: confirmedForStay(checks) },
   );
   return {
     ...compared,
-    note: `${compared.note}\n\nPer room today:\n${segmentNotes.map((line) => `• ${line}`).join("\n")}`,
+    room_checks: checks,
+    note: `${compared.note}\n\nPer room today:\n${checks
+      .map(
+        (check) =>
+          `• ${check.guests}, ${check.room ?? "Room"}: ${money(check.cost_today, check.currency)}${check.price_changed ? " (moved)" : ""}`,
+      )
+      .join("\n")}`,
   };
 }
 

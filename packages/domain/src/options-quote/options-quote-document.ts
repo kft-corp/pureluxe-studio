@@ -335,7 +335,11 @@ function comboSegmentsForQuote(
       typeof rec.max_occupancy === "number" && Number.isFinite(rec.max_occupancy)
         ? Math.floor(rec.max_occupancy)
         : adults + children;
-    const cancellation = clientCancelForStay(cancelRaw, season, null);
+    const roomRaw =
+      rec.room_raw && typeof rec.room_raw === "object"
+        ? (rec.room_raw as Record<string, unknown>)
+        : null;
+    const cancellation = clientCancelForStay(cancelRaw, season, roomRaw);
     const chips = clientOptionChips({
       roomName,
       cancellation: cancellation ?? cancelRaw,

@@ -21,6 +21,7 @@ import type { TripDetail } from "../trip/trip-detail";
 import { comboOccupancySegmentsFromRaw } from "./combo-occupancy-segments";
 import {
   applyConfirmedRate,
+  applyConfirmedRooms,
   keepRequestedRoomStayTotal,
 } from "./confirm-shown-rates";
 import { loadPartyPricingContext } from "./party-pricing-context";
@@ -181,8 +182,7 @@ export async function confirmSelectedGdsRate(
 ): Promise<NormalizedRateOption> {
   const combo = comboOccupancySegmentsFromRaw(option.raw);
   if (combo) {
-    let total = 0;
-    let firstCheck: SabrePriceCheckMapped | null = null;
+    const checks: SabrePriceCheckMapped[] = [];
     for (const segment of combo) {
       const rateKey = segment.rate_key?.trim() || "";
       if (!rateKey) {
@@ -205,23 +205,11 @@ export async function confirmSelectedGdsRate(
           status: 409,
         });
       }
-      total += result.check.costInternal;
-      firstCheck = firstCheck ?? result.check;
+      checks.push(result.check);
     }
-    if (!firstCheck) {
-      throw new AppError({
-        userMessage: rateMessages.error.priceCheckGdsFirst,
-        code: "trips.price_check_required",
-        status: 409,
-      });
-    }
-    const confirmed = applyConfirmedRate(
-      { ...option, cost_internal: total },
-      firstCheck,
-      false,
-      byKey,
-    );
-    if (!confirmed || confirmed.raw?.price_checked !== true) {
+    // Each room keeps its own check. One room's terms never stand in for another's.
+    const confirmed = applyConfirmedRooms(option, checks, byKey);
+    if (!confirmed) {
       throw new AppError({
         userMessage: rateMessages.error.priceCheckGdsFirst,
         code: "trips.price_check_required",
@@ -230,12 +218,7 @@ export async function confirmSelectedGdsRate(
     }
     return {
       ...confirmed,
-      cost_internal: total,
-      raw: {
-        ...confirmed.raw,
-        price_checked: true,
-        price_checked_at: new Date().toISOString(),
-      },
+      raw: { ...confirmed.raw, price_checked_at: new Date().toISOString() },
     };
   }
 

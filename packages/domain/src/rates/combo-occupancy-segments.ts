@@ -9,6 +9,8 @@ export type ComboOccupancySegment = {
   room_name: string;
   adults: number;
   children: number;
+  /** Rooms with these same guests at this rate. The cost covers all of them. */
+  rooms: number;
   board: string | null;
   cancellation_summary: string | null;
   payment_summary: string | null;
@@ -77,6 +79,7 @@ export function comboOccupancySegmentsFromRaw(
       room_name: roomName,
       adults,
       children,
+      rooms: Math.max(1, guestCount(rec.rooms, 1)),
       board: textValue(rec.board),
       cancellation_summary: textValue(rec.cancellation_summary),
       payment_summary: textValue(rec.payment_summary),
