@@ -264,11 +264,13 @@ export function applyConfirmedRate(
   option: NormalizedRateOption,
   check: SabrePriceCheckMapped,
   refundableOnly: boolean,
+  /** The check ran on this rate's own key, so differently worded plan names are fine. */
+  sameKey = false,
 ): NormalizedRateOption | null {
   const confirmed = check.confirmed;
   if (!check.ok || !confirmed) return markPriceCheckUnconfirmed(option);
   const shoppedPlan = textValue(rawOf(option).rate_plan_name);
-  if (shoppedPlan && !samePlanName(shoppedPlan, confirmed.rate_plan_name)) {
+  if (!sameKey && shoppedPlan && !samePlanName(shoppedPlan, confirmed.rate_plan_name)) {
     // Keep the shopped row. Do not copy facts from a different Sabre plan.
     return markPriceCheckUnconfirmed(option);
   }

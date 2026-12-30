@@ -9,6 +9,7 @@ export {
   type RawRateInput,
 } from "./normalize-rate";
 export { rankAndRecommend } from "./rank-and-recommend";
+export { supplierRateFromRaw, withSupplierRate } from "./supplier-rate";
 export {
   toGuestRate,
   toGuestRates,

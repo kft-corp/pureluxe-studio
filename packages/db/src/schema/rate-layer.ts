@@ -558,4 +558,6 @@ export type RatePriceCheck = {
   created_at: string;
   hotel_index: number;
   option_index: number;
+  /** Full rate for quote_add_options. Null on tickets saved before migration 060. */
+  rate_option: Record<string, unknown> | null;
 };

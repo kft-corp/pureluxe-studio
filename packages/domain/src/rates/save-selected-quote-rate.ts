@@ -2,6 +2,7 @@ import {
   isWaldorfAstoriaMaldives,
   priceCheckSabreRate,
   type NormalizedRateOption,
+  type PriceCheckSabreResult,
   type SabrePriceCheckMapped,
 } from "@pureluxe/rates";
 import { shopCityFromStay } from "@pureluxe/db";
@@ -67,7 +68,7 @@ function planLabels(options: NormalizedRateOption[]): string {
     .join("; ");
 }
 
-function isGds(option: NormalizedRateOption): boolean {
+export function isGds(option: NormalizedRateOption): boolean {
   return (
     option.rate_source_code === "gds_public" ||
     option.rate_source_code === "gds_negotiated"
@@ -155,9 +156,28 @@ function matchSelectedOption(
   });
 }
 
-async function confirmSelectedGdsRate(
+/** Rate gone asks for a new search. A timeout or Sabre fault says that instead. */
+function priceCheckFailed(
+  result: Extract<PriceCheckSabreResult, { message: string }>,
+): AppError {
+  const gone = result.requiresReshop || result.reason === "rate_gone";
+  return new AppError({
+    userMessage: gone ? rateMessages.error.sabrePriceCheckRateGone : result.message,
+    code: gone ? "rates.price_check_plan_missing" : "rates.price_check_failed",
+    status: 409,
+  });
+}
+
+/**
+ * Price-check one chosen live rate before it goes on a quote.
+ * byKey: the rate came from a saved rate_ref, so its Sabre key already says which
+ * plan it is. Plan names are not compared, because Sabre words them differently
+ * between search and price check.
+ */
+export async function confirmSelectedGdsRate(
   option: NormalizedRateOption,
   rooms: number,
+  { byKey = false }: { byKey?: boolean } = {},
 ): Promise<NormalizedRateOption> {
   const combo = comboOccupancySegmentsFromRaw(option.raw);
   if (combo) {
@@ -177,7 +197,8 @@ async function confirmSelectedGdsRate(
         currency: option.currency,
         checkIn: option.check_in,
       });
-      if (result.status !== "ok" || result.check.costInternal == null) {
+      if (result.status !== "ok") throw priceCheckFailed(result);
+      if (result.check.costInternal == null) {
         throw new AppError({
           userMessage: rateMessages.error.sabrePriceCheckRateGone,
           code: "rates.price_check_plan_missing",
@@ -198,6 +219,7 @@ async function confirmSelectedGdsRate(
       { ...option, cost_internal: total },
       firstCheck,
       false,
+      byKey,
     );
     if (!confirmed || confirmed.raw?.price_checked !== true) {
       throw new AppError({
@@ -231,14 +253,8 @@ async function confirmSelectedGdsRate(
     currency: option.currency,
     checkIn: option.check_in,
   });
-  if (result.status !== "ok") {
-    throw new AppError({
-      userMessage: rateMessages.error.sabrePriceCheckRateGone,
-      code: "rates.price_check_plan_missing",
-      status: 409,
-    });
-  }
-  const confirmed = applyConfirmedRate(option, result.check, false);
+  if (result.status !== "ok") throw priceCheckFailed(result);
+  const confirmed = applyConfirmedRate(option, result.check, false, byKey);
   if (!confirmed || confirmed.raw?.price_checked !== true) {
     throw new AppError({
       userMessage: rateMessages.error.priceCheckGdsFirst,

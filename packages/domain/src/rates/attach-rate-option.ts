@@ -144,6 +144,11 @@ export async function attachRateOption(
       if (resultId && row.rate_search_result_id === resultId) {
         return true;
       }
+      // Added by rate_ref: the id already says which rate this is. A same-named
+      // room on another plan is a different option, not a duplicate.
+      if (resultId && row.rate_search_result_id && optionWithParty.raw.source_rate_ref) {
+        return false;
+      }
 
       const sameHotel =
         (row.property_name ?? "").trim().toLowerCase() ===

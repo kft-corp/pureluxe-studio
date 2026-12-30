@@ -32,6 +32,9 @@ const TICKET_COLUMNS = [
   "option_index",
 ].join(", ");
 
+/** One ticket read also loads the full rate. Bulk saves skip it to stay light. */
+const TICKET_DETAIL_COLUMNS = `${TICKET_COLUMNS}, rate_option`;
+
 const INSERT_CHUNK = 100;
 
 export type InsertRatePriceCheckInput = Omit<
@@ -41,6 +44,8 @@ export type InsertRatePriceCheckInput = Omit<
   booking_key?: string | null;
   cost_today?: number | null;
   price_checked_at?: string | null;
+  /** The supplier row exactly as sent. Write-only: no query returns it to a door. */
+  supplier_rate: unknown;
 };
 
 export type UpdateRatePriceCheckInput = {
@@ -50,6 +55,8 @@ export type UpdateRatePriceCheckInput = {
   currency?: string;
   price_checked_at?: string | null;
   combo_rate_keys?: RatePriceCheckComboKey[];
+  rate_option?: Record<string, unknown>;
+  supplier_rate?: unknown;
 };
 
 function asTicket(row: unknown): RatePriceCheck {
@@ -62,6 +69,7 @@ function asTicket(row: unknown): RatePriceCheck {
       ? ticket.combo_rate_keys
       : [],
     child_ages: Array.isArray(ticket.child_ages) ? ticket.child_ages : [],
+    rate_option: ticket.rate_option ?? null,
   };
 }
 
@@ -107,7 +115,7 @@ export async function findRatePriceCheckById(
   const { data, error } = await runSupabaseQuery(() =>
     supabase
       .from("rate_price_checks")
-      .select(TICKET_COLUMNS)
+      .select(TICKET_DETAIL_COLUMNS)
       .eq("id", ticketId)
       .maybeSingle(),
   );

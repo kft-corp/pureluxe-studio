@@ -1,5 +1,9 @@
 import type { RawRateInput } from "../../../results";
 import {
+  supplierRateFromRaw,
+  withSupplierRate,
+} from "../../../results/supplier-rate";
+import {
   formatOccupancyShopLabel,
   type SabreOccupancyShopGroup,
 } from "./room-occupancy";
@@ -152,7 +156,7 @@ function mergeOneCombo(segments: SegmentPick[]): RawRateInput {
     cancellation_summary: cancellation,
     payment_summary: payment,
     availability_status: "available",
-    raw: {
+    raw: withSupplierRate({
       ...(first.raw ?? {}),
       rate_key: null,
       // Clear single-room max so the table shows per-room Occupancy 2 / 1.
@@ -162,7 +166,7 @@ function mergeOneCombo(segments: SegmentPick[]): RawRateInput {
       max_occupancy_per_room: maxOccupancyPerRoom,
       sabre_occupancy_segments: segmentRaw,
       average_nightly_rate: null,
-    },
+    }, segments.map((row) => supplierRateFromRaw(row.quote.raw))),
   };
 }
 

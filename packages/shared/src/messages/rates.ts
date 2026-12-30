@@ -130,7 +130,7 @@ export const rateMessages = {
       "That rate is from a research shop. Create or open the trip, shop again, then add the chosen hotel, room, and rate plan.",
     /** quote_add_options when the named rate_ref is missing, foreign, or not on the current stay shop. */
     unknownRateRef:
-      "That rate is not saved on this trip. Search rates again and add by hotel, room, and rate plan.",
+      "That rate is not saved on this trip. Search rates again, then add with the new rate_ref.",
     /** rates_price_check when rate_ref is missing, foreign, or not a saved shop ticket. */
     unknownPriceCheckRef:
       "That rate is not on the current shop. Search rates again, then price-check with the new rate_ref.",
@@ -338,6 +338,15 @@ export const rateMessages = {
       "That stay index is not on this trip. Use stay 1 for the first stay, or pass leg_id from trip facts.",
     quoteStayMismatch: (hotel: string) =>
       `${hotel} was shopped for a different stay. Pass that stay's leg_id with the rate_ref.`,
+    /** quote_add_options by rate_ref when the stay dates changed after the search. */
+    quoteRateOtherDates: (hotel: string, checkIn: string, checkOut: string) =>
+      `That ${hotel} rate was searched for ${checkIn} to ${checkOut}, which is not that stay's dates. Search rates again for the stay.`,
+    /** quote_add_options by rate_ref when the stay's rooms or guests differ from the search. */
+    quoteRateOtherParty: (
+      hotel: string,
+      party: { rooms: number; adults: number; children: number },
+    ) =>
+      `That ${hotel} rate was searched for ${party.rooms} room(s), ${party.adults} adult(s) and ${party.children} child(ren), which is not what that stay has saved. Correct the stay's rooms and guests, or search rates again for the stay.`,
     quoteStayAmbiguous: (hotel: string) =>
       `Which stay is ${hotel} for? Pass leg_id from trip facts, or name the stay dates. This trip has more than one matching stay.`,
     quoteOptionAmbiguous: (hotel: string, room: string) =>
@@ -370,6 +379,9 @@ export const rateMessages = {
   },
   /** Advisor heads-ups when rates still return (not hard failures). */
   warn: {
+    /** quote_add_options when the live check returned a different cost than the search. */
+    quotePriceMoved: (rows: string[]) =>
+      `Cost changed since the search, and the quote uses the new cost: ${rows.join("; ")}.`,
     sabreChildPricingLimited:
       "Child ages were sent, but child pricing can be limited — confirm the child rate with the hotel before quoting.",
     sabreChildPricingIgnored:
