@@ -73,7 +73,7 @@ import { recordQuoteBookingSchema } from "@pureluxe/shared";
 import { buildAdvisorPath } from "@/lib/trips/advisor-path";
 import { savedQuoteContent } from "@/lib/trips/saved-quote-model";
 
-import { recordQuoteBooking } from "../../../../../../packages/domain/src/quotes/book-from-quote";
+import { listBookedQuoteRooms, recordQuoteBooking } from "../../../../../../packages/domain/src/quotes/book-from-quote";
 
 const KYOTO = "11111111-1111-4111-8111-111111111111";
 const TOKYO = "22222222-2222-4222-8222-222222222222";
@@ -158,6 +158,13 @@ describe("recording a booking from the saved quote", () => {
     expect(db.trip.pricing_locked_at).toBeTruthy();
     expect(result).toMatchObject({ stays_not_booked: [], advisor_only: { booking: { cost: 1000000 } } });
     expect(result.summary).not.toMatch(/1000000/);
+    // The trip then says this stay is booked, without our cost.
+    expect(await listBookedQuoteRooms("trip")).toEqual([
+      {
+        leg_id: LEG_1, hotel: "Park Hyatt Kyoto", room: "Deluxe King Room",
+        check_in: "2027-05-13", check_out: "2027-05-16", confirmation_number: "HX123",
+      },
+    ]);
   });
 
   it("does not store it twice", async () => {

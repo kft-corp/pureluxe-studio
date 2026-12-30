@@ -124,7 +124,6 @@ export {
   type ListPeakWindowsInput,
 } from "./rate-peak-windows";
 export {
-  expireRatePriceChecksForStay,
   findRatePriceCheckById,
   findRatePriceChecksForQuote,
   insertRatePriceChecks,

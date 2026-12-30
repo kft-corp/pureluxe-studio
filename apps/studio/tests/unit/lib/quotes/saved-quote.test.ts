@@ -191,6 +191,13 @@ describe("saving a quote", () => {
     expect(result.advisor_only!.rooms[0]).toMatchObject({ cost_currency: "JPY", client_currency: "USD", markup_percent: null });
   });
 
+  it("names each hotel once, and points out a client price below our cost", async () => {
+    const fine = await save(quote([room(), room({ room: "Twin Room" })]));
+    expect(fine.summary).toBe("Saved the quote as version 1: Park Hyatt Kyoto.");
+    const typo = await save(quote([room({ markup_percent: undefined, client_price: 100000 })]));
+    expect(typo.summary).toMatch(/below our cost for Deluxe King Room at Park Hyatt Kyoto/);
+  });
+
   it("saves the advisor's wording as written, a passed cancellation date included", async () => {
     const cancellation = "Free cancellation ended on 20 December 2026. Cancelling now costs one night.";
     const inclusions = ["USD 100 hotel credit, inclusive of tax", "Guests may enjoy a complimentary upgrade"];

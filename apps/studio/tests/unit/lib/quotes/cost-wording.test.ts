@@ -57,6 +57,21 @@ describe("finding our cost in client wording", () => {
     expect(costAmountsIn(text, facts, terms)).toEqual([]);
   });
 
+  it("reads the share in the text, when a part of our cost equals another part of the client price", () => {
+    // At a 25% markup, half of our cost is 40% of what the client pays.
+    const at25 = { ...facts, clientPrice: 5000 };
+    for (const text of [
+      "A 50% deposit of USD 2,000 is due now.",
+      "Deposit of USD 2,000 (50 per cent) at booking.",
+      "Two nights (USD 2,000) are charged.",
+    ]) {
+      expect(costAmountsIn(text, at25, true)).toEqual(["USD 2,000"]);
+    }
+    expect(costAmountsIn("A 40% deposit of USD 2,000 is due now.", at25, true)).toEqual([]);
+    expect(costAmountsIn("A 60% deposit of USD 3,000, then USD 2,000.", at25, true)).toEqual([]);
+    expect(costAmountsIn("Deposit of USD 2,000 at booking.", at25, true)).toEqual([]);
+  });
+
   it("knows an odd supplier deposit, but not a resort fee", () => {
     const supplierTerms = ["Deposit USD 1,234.50 required. Resort fee USD 45 per night."];
     expect(costAmountsIn("Deposit USD 1,234.50", { ...facts, supplierTerms }, true)).toHaveLength(1);

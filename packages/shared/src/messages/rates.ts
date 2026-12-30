@@ -134,9 +134,6 @@ export const rateMessages = {
     /** rates_price_check when rate_ref is missing, foreign, or not a saved shop ticket. */
     unknownPriceCheckRef:
       "That rate is not on the current shop. Search rates again, then price-check with the new rate_ref.",
-    /** rates_price_check when the saved shop ticket aged out. */
-    priceCheckTicketExpired:
-      "That rate is no longer on the current shop. Search rates again, then price-check with the new rate_ref.",
     /** Named hotel match when more than one hotel fits the typed name. */
     severalHotelsMatch: (hotel: string, names: string[]) =>
       `Several hotels match "${hotel}": ${names.join(", ")}. Say the exact name.`,

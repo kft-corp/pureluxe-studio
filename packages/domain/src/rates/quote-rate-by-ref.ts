@@ -122,8 +122,7 @@ export async function resolveQuoteRateByRef(input: {
       status: 409,
     });
   }
-  // Age only. A later search on the same stay closes this ticket for price check,
-  // but the advisor may still quote a hotel from the earlier search.
+  // Age only: a later search on the same stay does not close an earlier one.
   const saved = savedOption(ticket);
   if (!saved || !isRateShopOpenForDraft(ticket.created_at)) {
     throw new AppError({

@@ -10,6 +10,7 @@ import { journeyToday } from "@pureluxe/shared";
 
 import { requireActiveClient } from "../clients/require-active-client";
 
+import { ageOn } from "../party/resolve-child-age";
 import { saveStatedAges } from "../party/save-stated-ages";
 import { getTripDetail } from "../trip/get-trip-detail";
 import { shiftTripDates } from "../trip/shift-trip-dates";
@@ -65,11 +66,25 @@ export async function setTripClient(
   }));
 }
 
+/** Adult, child, or infant when nobody said: as on the trip, else from the family and birth date. */
+function partyRoleOnFile(
+  before: TripDetail,
+  person: { id: string; date_of_birth: string | null },
+  onDate: string,
+): TripPartyRole {
+  const onTrip = before.travellers.find((row) => row.client_id === person.id);
+  if (onTrip) return onTrip.party_role;
+  const age = person.date_of_birth ? ageOn(person.date_of_birth, onDate) : null;
+  if (age != null && age < 2) return "infant";
+  const family = before.family_suggestions.find((row) => row.client_id === person.id);
+  return family?.family_role === "child" || (age != null && age < 12) ? "child" : "adult";
+}
+
 /** Add or remove companions, or change who is a child. The lead stays. */
 export async function setTripTravellers(
   context: TripChangeContext,
   input: {
-    add: Array<{ clientId: string; partyRole: TripPartyRole; age?: number }>;
+    add: Array<{ clientId: string; partyRole: TripPartyRole | null; age?: number }>;
     remove: string[];
   },
 ): Promise<TripChangeResult> {
@@ -89,10 +104,15 @@ export async function setTripTravellers(
     }
     const companions = new Map(shape.companions.map((person) => [person.client_id, person.party_role]));
     for (const id of input.remove) companions.delete(id);
-    for (const person of input.add) {
+    const people = input.add.map((person, index) => ({
+      ...person,
+      partyRole:
+        person.partyRole ?? partyRoleOnFile(before, added[index]!, onDateHint ?? journeyToday()),
+    }));
+    for (const person of people) {
       if (person.clientId !== shape.lead_client_id) companions.set(person.clientId, person.partyRole);
     }
-    const parts = input.add.map((person, index) => {
+    const parts = people.map((person, index) => {
       const name = added[index]!.display_name;
       const ageBit = person.age != null ? ` (age ${person.age})` : "";
       const roleBit =

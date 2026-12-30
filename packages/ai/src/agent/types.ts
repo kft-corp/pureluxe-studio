@@ -188,7 +188,8 @@ export type TripAgentHandlers = DeskAgentHandlers & {
   ) => Promise<TripChange>;
   setTravellers: (
     input: {
-      add: Array<{ clientId: string; partyRole: PartyRole; age?: number }>;
+      /** partyRole null: nobody said, so keep it or read it from the client file. */
+      add: Array<{ clientId: string; partyRole: PartyRole | null; age?: number }>;
       remove: string[];
     },
     call: ToolCallRef,

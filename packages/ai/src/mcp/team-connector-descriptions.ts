@@ -28,7 +28,7 @@ export const TEAM_MCP_TOOL_DESCRIPTIONS: Record<string, string> = {
   trip_open:
     "Start working on an existing trip. Ask first: it opens only with confirmed true, after they say yes. To look without opening, use trip_get. Returns the same trip as trip_get.",
   trip_get:
-    "Read one saved trip in full, without opening it. Returns title, client, travellers with ages, dates, party, readiness, next_action, flags, saved_quote (the newest quote), and stays. Each stay has leg_id, city, shop_city (the city to search), dates, nights, guests, hotel, rooms with cost, sell, cancellation, and payment, and whether the hotel and room are chosen. shop_status none is normal after rates_search. Cost is for the advisor only. flags about a PDF are for Trip Builder only.",
+    "Read one saved trip in full, without opening it. Returns title, client, travellers with ages, dates, party, readiness, next_action, flags, saved_quote (the newest quote), and stays. Each stay has leg_id, city, shop_city (the city to search), dates, nights, guests, hotel, rooms with cost, sell, cancellation, and payment, and whether the hotel and room are chosen. booked lists what is booked on that stay, with its confirmation number. shop_status none is normal after rates_search. Cost is for the advisor only. flags about a PDF are for Trip Builder only.",
   trip_propose_split:
     "Propose how to split a multi-city trip into stays. Changes nothing: show it, and apply it with trip_set_stays only after they agree.",
   trip_set_client:

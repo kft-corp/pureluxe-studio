@@ -252,6 +252,10 @@ export type QuoteBooking = Pick<
   | "cost_amount"
   | "sell_amount"
   | "service_details"
+  | "hotel_name"
+  | "title"
+  | "start_date"
+  | "end_date"
 >;
 
 /** Live bookings recorded from this trip's saved quote. service_details.quote_rate_ref names the room. */
@@ -261,7 +265,7 @@ export async function listQuoteBookings(tripId: string): Promise<QuoteBooking[]>
     supabase
       .from("bookings")
       .select(
-        "id, trip_leg_id, status, supplier_ref, currency, cost_amount, sell_amount, service_details",
+        "id, trip_leg_id, status, supplier_ref, currency, cost_amount, sell_amount, service_details, hotel_name, title, start_date, end_date",
       )
       .eq("trip_id", tripId)
       .eq("service_type", "hotel")

@@ -161,37 +161,3 @@ export async function updateRatePriceCheck(
   );
   if (error) throw dbQueryError(error);
 }
-
-/** Close earlier open tickets for this member and stay so price check uses the latest shop. */
-export async function expireRatePriceChecksForStay(input: {
-  memberId: string;
-  tripId: string | null;
-  destination: string;
-  checkIn: string;
-  checkOut: string;
-  keepShopId?: string;
-}): Promise<void> {
-  const memberId = input.memberId.trim();
-  if (!memberId) return;
-  const supabase = getServiceClient();
-  const now = new Date().toISOString();
-  let query = supabase
-    .from("rate_price_checks")
-    .update({ expires_at: now })
-    .eq("requested_by_id", memberId)
-    .eq("check_in", input.checkIn)
-    .eq("check_out", input.checkOut)
-    .gt("expires_at", now);
-
-  if (input.keepShopId?.trim()) {
-    query = query.neq("shop_id", input.keepShopId.trim());
-  }
-  if (input.tripId) {
-    query = query.eq("trip_id", input.tripId);
-  } else {
-    query = query.is("trip_id", null).eq("destination_text", input.destination);
-  }
-
-  const { error } = await runSupabaseQuery(() => query);
-  if (error) throw dbQueryError(error);
-}

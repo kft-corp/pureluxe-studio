@@ -307,3 +307,27 @@ export async function recordQuoteBooking(
     ...(recorded ? { advisor_only: { booking: recorded }, stays_not_booked: left ?? [] } : {}),
   };
 }
+
+/** One room of the saved quote that is booked, for a trip the caller already loaded. */
+export type BookedQuoteRoom = {
+  leg_id: string | null;
+  hotel: string;
+  room: string | null;
+  check_in: string | null;
+  check_out: string | null;
+  confirmation_number: string | null;
+};
+
+export async function listBookedQuoteRooms(tripId: string): Promise<BookedQuoteRoom[]> {
+  return (await listQuoteBookings(tripId)).map((booking) => ({
+    leg_id: booking.trip_leg_id,
+    hotel: booking.hotel_name ?? booking.title,
+    room:
+      typeof booking.service_details.room_type === "string"
+        ? booking.service_details.room_type
+        : null,
+    check_in: booking.start_date,
+    check_out: booking.end_date,
+    confirmation_number: booking.supplier_ref,
+  }));
+}

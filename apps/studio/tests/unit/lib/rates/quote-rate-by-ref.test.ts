@@ -32,11 +32,12 @@ vi.mock("@pureluxe/db", async (original) => {
       store.tickets.push(...saved);
       return saved;
     }),
-    expireRatePriceChecksForStay: vi.fn(async ({ keepShopId }: { keepShopId: string }) => {
-      for (const row of store.tickets) {
-        if (row.shop_id !== keepShopId) row.expires_at = new Date(0).toISOString();
-      }
+    updateRatePriceCheck: vi.fn(async (id: string, patch: any) => {
+      Object.assign(store.tickets.find((row) => row.id === id)!, json(patch));
     }),
+    findTripById: vi.fn(async (id: string) => ({
+      id, relationship_owner_id: MEMBER, is_demo: false, archived_at: null, status: "building",
+    })),
     findRatePriceCheckById: vi.fn(
       async (id: string) => store.tickets.find((row) => row.id === id) ?? null,
     ),
@@ -68,6 +69,7 @@ vi.mock("@pureluxe/db", async (original) => {
 
 import {
   loadRatePriceCheckTicket,
+  recheckRatePriceCheckTicket,
   resolveQuoteRateByRef,
   saveRatePriceCheckTickets,
   teamRateOptionFromNormalized,
@@ -340,5 +342,27 @@ describe("quote_add_options by rate_ref", () => {
       Object.assign(row, original, patch);
       await expect(add(ref)).rejects.toMatchObject({ code });
     }
+  });
+});
+
+describe("rates_price_check by rate_ref", () => {
+  const check = async (ref: string) =>
+    recheckRatePriceCheckTicket({
+      ticket: (await loadRatePriceCheckTicket(ref))!,
+      actor: { memberId: MEMBER },
+      tripId: TRIP,
+    });
+
+  it("still checks a hotel after a later search for another hotel on the same dates", async () => {
+    const [first] = await search([shop("Mandarin Oriental Tokyo", TWO_PLANS)]);
+    await search([shop("Palace Hotel Tokyo", [plan()])]);
+    expect(await check(first![0]!)).toMatchObject({ hotel: "Mandarin Oriental Tokyo", cost_today: 5000 });
+  });
+
+  it("still checks a quoted rate days later", async () => {
+    const [refs] = await search([shop("Mandarin Oriental Tokyo", [plan()])]);
+    const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    Object.assign(store.tickets[0]!, { created_at: old, expires_at: old });
+    expect(await check(refs![0]!)).toMatchObject({ cost_today: 5000 });
   });
 });
