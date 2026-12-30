@@ -9,6 +9,7 @@ import {
 } from "@pureluxe/db";
 import {
   isWaldorfAstoriaMaldives,
+  occupancyRoomLabel,
   priceCheckSabreRate,
   supplierRateFromRaw,
   type NormalizedRateOption,
@@ -26,6 +27,12 @@ import { comboOccupancySegmentsFromRaw } from "./combo-occupancy-segments";
 import { contractedAvailabilityPriceCheck } from "./contracted-availability-check";
 import { priceCheckLivePlan } from "./price-check-live-plan";
 import type { PriceRecheckResult } from "./recheck-chosen-rate";
+import {
+  checkForAllRooms,
+  confirmedForStay,
+  roomsToCheck,
+  type RoomPriceCheck,
+} from "./room-price-checks";
 
 import type { HotelRateSearchOutcome } from "./search-rates-for-hotels";
 
@@ -283,6 +290,9 @@ async function checkOneKey(input: {
   rateKey: string;
   currency: string;
   checkIn: string;
+  /** Rooms this key was searched for, and their searched price together. */
+  rooms: number;
+  costOnFile: number | null;
 }): Promise<{
   cost: number;
   currency: string;
@@ -311,7 +321,7 @@ async function checkOneKey(input: {
       status: result.status === "error" ? "error" : "unavailable",
     };
   }
-  return {
+  const checked = {
     cost: result.check.costInternal,
     currency: result.check.currency?.trim().toUpperCase() || input.currency,
     bookingKey: result.check.bookingKey,
@@ -319,6 +329,7 @@ async function checkOneKey(input: {
     priceChanged: result.check.priceChanged,
     confirmed: result.check.confirmed ?? null,
   };
+  return checkForAllRooms(checked, input.costOnFile, input.rooms);
 }
 
 /** Load one MCP ticket by rate_ref. Null when this id is not a price-check ticket. */
@@ -405,48 +416,79 @@ export async function recheckRatePriceCheckTicket(input: {
   const combo = ticket.combo_rate_keys.filter((row) => row.rate_key.trim());
 
   if (combo.length >= 2) {
-    let totalToday = 0;
-    let todayCurrency = currency;
-    let anyChanged = false;
-    let confirmed: SabrePriceCheckConfirmed | null = null;
-    let bookingKey: string | null = null;
-    for (const segment of combo) {
+    // Tickets saved before the full rate was kept still have each room's key.
+    const rooms =
+      roomsToCheck(ticket.rate_option as NormalizedRateOption | null) ??
+      combo.map((row) => ({
+        guests: occupancyRoomLabel({ ...row, rooms: 1 }),
+        room: row.room_name,
+        rooms: 1,
+        rateKey: row.rate_key,
+        costOnFile: null,
+      }));
+    const notChecked = (
+      status: "error" | "unavailable",
+      message: string,
+      requiresReshop: boolean,
+    ): PriceRecheckResult => ({
+      status,
+      note: `${header}\n\n${message}`,
+      rate_source_code: ticket.rate_source_code,
+      rate_source_label: rateSourceLabel(ticket.rate_source_code),
+      hotel: ticket.hotel_name,
+      room: ticket.room_title,
+      cost_on_file: ticket.cost_on_file,
+      currency_on_file: ticket.currency,
+      cost_today: null,
+      currency_today: null,
+      update: null,
+      needs_live_check: true,
+      requires_reshop: requiresReshop,
+      price_changed: null,
+      price_difference: null,
+      confirmed: null,
+      rate_ref: ticket.id,
+    });
+    const checks: RoomPriceCheck[] = [];
+    for (const room of rooms) {
       const checked = await checkOneKey({
-        rateKey: segment.rate_key,
+        rateKey: room.rateKey,
         currency,
         checkIn: ticket.check_in,
+        rooms: room.rooms,
+        costOnFile: room.costOnFile,
       });
-      if ("gone" in checked) return rematchTicket(ticket);
-      if ("error" in checked) {
-        return {
-          status: checked.status,
-          note: `${header}\n\n${checked.error}`,
-          rate_source_code: ticket.rate_source_code,
-          rate_source_label: rateSourceLabel(ticket.rate_source_code),
-          hotel: ticket.hotel_name,
-          room: ticket.room_title,
-          cost_on_file: ticket.cost_on_file,
-          currency_on_file: ticket.currency,
-          cost_today: null,
-          currency_today: null,
-          update: null,
-          needs_live_check: true,
-          requires_reshop: false,
-          price_changed: null,
-          price_difference: null,
-          confirmed: null,
-          rate_ref: ticket.id,
-        };
+      // No rematch here: a new search by name cannot keep who sleeps in which room.
+      if ("gone" in checked) {
+        return notChecked(
+          "unavailable",
+          `${room.guests}, ${room.room ?? "Room"}: ${rateMessages.error.sabrePriceCheckRateGone}`,
+          true,
+        );
       }
-      totalToday += checked.cost;
-      todayCurrency = checked.currency;
-      if (checked.priceChanged) anyChanged = true;
-      confirmed = checked.confirmed ?? confirmed;
-      bookingKey = checked.bookingKey ?? bookingKey;
+      if ("error" in checked) {
+        return notChecked(checked.status, `${room.guests}: ${checked.error}`, false);
+      }
+      checks.push({
+        guests: room.guests,
+        room: room.room,
+        rooms: room.rooms,
+        cost_on_file: room.costOnFile,
+        cost_today: checked.cost,
+        currency: checked.currency,
+        price_changed:
+          checked.priceChanged ||
+          (room.costOnFile != null && costsDiffer(checked.cost, room.costOnFile)),
+        confirmed: checked.confirmed,
+      });
     }
+    const totalToday =
+      Math.round(checks.reduce((sum, check) => sum + check.cost_today, 0) * 100) / 100;
+    const todayCurrency = checks[0]!.currency;
     try {
       await updateRatePriceCheck(ticket.id, {
-        booking_key: bookingKey,
+        // Each room has its own booking key. One key would book one room.
+        booking_key: null,
         cost_today: totalToday,
         currency: todayCurrency,
         price_checked_at: new Date().toISOString(),
@@ -455,12 +497,14 @@ export async function recheckRatePriceCheckTicket(input: {
       console.error("[rate_price_checks] combo save failed:", cause);
     }
     const moved =
-      costsDiffer(totalToday, ticket.cost_on_file) || anyChanged;
+      costsDiffer(totalToday, ticket.cost_on_file) ||
+      checks.some((check) => check.price_changed);
+    const perRoom = checks
+      .map((check) => `• ${check.guests}: ${money(check.cost_today, check.currency)}`)
+      .join("\n");
     return {
       status: moved ? "changed" : "unchanged",
-      note: moved
-        ? `${header}\n\nCost on file **${money(ticket.cost_on_file, ticket.currency)}**. Today: cost **${money(totalToday, todayCurrency)}**. The cost has changed.`
-        : `${header}\n\nCost on file **${money(ticket.cost_on_file, ticket.currency)}**. Today: cost **${money(totalToday, todayCurrency)}** — unchanged.`,
+      note: `${header}\n\nCost on file **${money(ticket.cost_on_file, ticket.currency)}**. Today: cost **${money(totalToday, todayCurrency)}**${moved ? ". The cost has changed." : " — unchanged."}\n\nPer room today:\n${perRoom}`,
       rate_source_code: ticket.rate_source_code,
       rate_source_label: rateSourceLabel(ticket.rate_source_code),
       hotel: ticket.hotel_name,
@@ -472,9 +516,10 @@ export async function recheckRatePriceCheckTicket(input: {
       update: null,
       needs_live_check: true,
       requires_reshop: false,
-      price_changed: anyChanged,
+      price_changed: moved,
       price_difference: totalToday - ticket.cost_on_file,
-      confirmed,
+      confirmed: confirmedForStay(checks),
+      room_checks: checks,
       rate_ref: ticket.id,
     };
   }
@@ -486,6 +531,8 @@ export async function recheckRatePriceCheckTicket(input: {
     rateKey,
     currency,
     checkIn: ticket.check_in,
+    rooms: ticket.rooms,
+    costOnFile: ticket.cost_on_file,
   });
   if ("gone" in checked) return rematchTicket(ticket);
   if ("error" in checked) {

@@ -502,7 +502,11 @@ export async function searchSabre(
           });
           return {
             group,
-            quotes: shortlistSabreQuotes(shopped.quotes),
+            // Label each room's own programme before the rooms are put together.
+            quotes: stampProgrammeLabels(
+              shortlistSabreQuotes(shopped.quotes),
+              ctx.negotiated_rate_codes,
+            ),
             responses: shopped.responses,
             appResult: shopped.appResult,
           };
@@ -549,10 +553,7 @@ export async function searchSabre(
       return {
         source,
         status: "ok",
-        quotes: stampProgrammeLabels(
-          shortlistSabreQuotes(merged.quotes),
-          ctx.negotiated_rate_codes,
-        ),
+        quotes: merged.quotes,
         message: message || undefined,
       };
     }

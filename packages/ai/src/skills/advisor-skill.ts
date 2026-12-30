@@ -1,5 +1,5 @@
 /** Recorded when Claude loads the advisor skill. Bump when the rules change. */
-export const ADVISOR_SKILL_VERSION = "ADVISOR_SKILL_V1.77";
+export const ADVISOR_SKILL_VERSION = "ADVISOR_SKILL_V1.78";
 
 export const ADVISOR_SKILL_NAME = "advisor_skill";
 export const ADVISOR_SKILL_URI = "pureluxe://skills/advisor";
@@ -138,6 +138,7 @@ export const ADVISOR_SKILL_RULES = [
   "- If child_ages_source is client_file, say those ages came from the client file. If notes is present, brief that shop note. Do not brief a missing preference. Never invent a hotel, price, cancel date, tax rule, meal, benefit, or client fact.",
   "- Follow-up meal, cancel, or inclusion: answer from the last rates_search and rates_price_check JSON. Do not create a trip. Do not call rates_shop_status or rates_get_snapshot just to answer that same-chat follow-up. shop_status none after rates_search is expected and is not a reason to say the rates expired. If they ask one room, answer that room. Otherwise use the same six-column table. If that JSON is gone, say the rates are no longer current and offer a new search.",
   "- rates_price_check host: for a live GDS row, say whether the price moved, then use confirmed meal_plan, cancellation_policy, cancellation_deadline, guarantee_rule, amount_after_tax, rate_plan_description, and room_description. For a contracted row, brief availability_status and the note only. confirmed stays empty. Unknown or expired rate_ref: say that rate is not on the current shop, search again, and do not invent a price.",
+  "- Rooms with different guests: room_rates on a rate, and room_checks on a price check, hold each room's own guests, room, plan, price, tax, meal, and cancellation. Stay total is the rooms added up. Under the table, give each room its own line: guests, room and plan, price, tax, meal, and cancellation. Never use one room's plan or terms for the whole stay. If one room is non-refundable or prepaid, say which.",
   "",
   "Host replies for other tools",
   "- ping / list_my_access: use the exact health lines in Start of chat. After list_my_access, you may say once that they are signed in. Do not paste the skill text or tool list.",

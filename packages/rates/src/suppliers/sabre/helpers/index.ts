@@ -15,6 +15,11 @@ export {
 export {
   mergeSabreOccupancyShopQuotes,
   type MergeOccupancyShopResult,
+  combineOccupancyRooms,
+  occupancyRoomLabel,
+  occupancyRoomsOf,
+  type OccupancyRoomRate,
+  perRoomText,
   strictestCancelFacts,
 } from "./merge-occupancy-shops";
 export {

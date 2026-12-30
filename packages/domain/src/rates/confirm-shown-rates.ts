@@ -1,11 +1,13 @@
 import {
+  combineOccupancyRooms,
+  occupancyRoomsOf,
   priceCheckLooksLikeOneRoom,
   priceCheckSabreRate,
   textIndicatesBreakfastIncluded,
   type NormalizedRateOption,
+  type OccupancyRoomRate,
   type SabrePriceCheckConfirmed,
   type SabrePriceCheckMapped,
-  strictestCancelFacts,
 } from "@pureluxe/rates";
 import { rateMessages } from "@pureluxe/shared";
 
@@ -452,25 +454,58 @@ export function keepRequestedRoomStayTotal(
   };
 }
 
-function occupancySegmentKeys(option: NormalizedRateOption): string[] {
-  const raw = rawOf(option).sabre_occupancy_segments;
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((row) => {
-    if (!row || typeof row !== "object") return [];
-    const key = textValue((row as Record<string, unknown>).rate_key);
-    return key ? [key] : [];
-  });
+/**
+ * Put checked rooms back on their combined row. Every room keeps its own confirmed
+ * price, tax, meal, and cancellation terms, and the stay total is their sum.
+ * Null when a room's check did not confirm that room.
+ */
+export function applyConfirmedRooms(
+  option: NormalizedRateOption,
+  checks: SabrePriceCheckMapped[],
+  sameKey: boolean,
+): NormalizedRateOption | null {
+  const rooms = occupancyRoomsOf(option);
+  if (!rooms || rooms.length !== checks.length) return null;
+  const checked: OccupancyRoomRate[] = [];
+  for (const [index, { group, quote }] of rooms.entries()) {
+    const check = checks[index]!;
+    const confirmed = applyConfirmedRate(quote, check, false, sameKey);
+    if (!confirmed || confirmed.raw.price_checked !== true) return null;
+    const kept = keepRequestedRoomStayTotal(quote, confirmed, group.rooms);
+    checked.push({
+      group,
+      quote: {
+        ...kept,
+        raw: {
+          ...kept.raw,
+          rate_key: check.rateKey || quote.raw.rate_key,
+          booking_key: check.bookingKey ?? null,
+        },
+      },
+    });
+  }
+  const stay = combineOccupancyRooms(checked);
+  return {
+    ...option,
+    board: stay.board ?? null,
+    cost_internal: stay.cost_internal ?? option.cost_internal,
+    inclusions: Array.isArray(stay.inclusions) ? stay.inclusions : option.inclusions,
+    cancellation_summary: stay.cancellation_summary ?? null,
+    payment_summary: stay.payment_summary ?? null,
+    raw: { ...option.raw, ...stay.raw },
+  };
 }
 
 async function confirmMergedOccupancy(
   option: NormalizedRateOption,
   refundableOnly: boolean,
 ): Promise<NormalizedRateOption | null> {
-  const keys = occupancySegmentKeys(option);
-  if (keys.length === 0) return markPriceCheckUnconfirmed(option);
-  const confirmedChecks: SabrePriceCheckConfirmed[] = [];
-  for (const rateKey of keys) {
-    if (!takePriceCheckBudget()) return markPriceCheckUnconfirmed(option);
+  const rooms = occupancyRoomsOf(option);
+  if (!rooms) return markPriceCheckUnconfirmed(option);
+  const checks: SabrePriceCheckMapped[] = [];
+  for (const { quote } of rooms) {
+    const rateKey = textValue(quote.raw.rate_key);
+    if (!rateKey || !takePriceCheckBudget()) return markPriceCheckUnconfirmed(option);
     let result = await priceCheckSabreRate({
       rateKey,
       currency: option.currency,
@@ -491,42 +526,9 @@ async function confirmMergedOccupancy(
       return markPriceCheckUnconfirmed(option);
     }
     if (refundableOnly && result.check.confirmed.refundable === false) return null;
-    confirmedChecks.push(result.check.confirmed);
+    checks.push(result.check);
   }
-  const first = confirmedChecks[0];
-  const benefits = [
-    ...new Set(
-      confirmedChecks.flatMap((check) =>
-        benefitLinesFromPriceCheck({
-          roomDescription: [check.rate_plan_description, check.room_description]
-            .filter((part): part is string => Boolean(part?.trim()))
-            .join(" - "),
-          inclusions: check.inclusions,
-          checkIn: option.check_in,
-          checkOut: option.check_out,
-          board: option.board,
-          mealsIncluded: check.meals_included,
-        }),
-      ),
-    ),
-  ];
-  const raw = {
-    ...rawOf(option),
-    price_checked: true,
-    benefits,
-    ...(first?.room_description ? { room_description: first.room_description } : {}),
-    ...(first?.rate_plan_description
-      ? { rate_plan_description: first.rate_plan_description }
-      : {}),
-    ...strictestCancelFacts(
-      confirmedChecks.map((check) => ({
-        refundable: check.refundable,
-        cancel_deadline: check.cancellation_deadline,
-      })),
-    ),
-    ...(first?.tax_inclusive != null ? { tax_inclusive: first.tax_inclusive } : {}),
-  };
-  return { ...option, raw };
+  return applyConfirmedRooms(option, checks, true) ?? markPriceCheckUnconfirmed(option);
 }
 
 async function confirmOne(
