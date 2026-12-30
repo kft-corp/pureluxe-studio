@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { RecordBookingButton } from "@/components/trips/record-booking-button";
+import { RestoreQuoteButton } from "@/components/trips/restore-quote-button";
 import { ContentSection, studioButtonClass } from "@/components/ui";
 import { pageRoutes } from "@/lib/routes";
 import type { JourneyPageModel } from "@/lib/trips/get-journey";
@@ -10,9 +11,11 @@ import type { SavedQuoteContentModel, SavedQuoteRoomModel } from "@/lib/trips/sa
 export function JourneySavedQuote({
   journey,
   canBook,
+  canRestore,
 }: {
   journey: JourneyPageModel;
   canBook: boolean;
+  canRestore: boolean;
 }) {
   const quote = journey.savedQuote;
   if (!quote) return null;
@@ -91,6 +94,11 @@ export function JourneySavedQuote({
               </span>
             </summary>
             <QuoteContent quote={version} />
+            {canRestore ? (
+              <div className="px-5 pb-4 sm:px-6">
+                <RestoreQuoteButton tripId={journey.id} version={version.version} />
+              </div>
+            ) : null}
           </details>
         ))}
       </ContentSection>

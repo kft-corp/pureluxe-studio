@@ -2,8 +2,10 @@ import {
   findLatestTripQuote,
   findLatestTripQuoteContent,
   findRatePriceChecksForQuote,
+  findTripQuoteVersion,
   insertTripQuote,
   listQuoteBookings,
+  listTripQuoteContents,
   type QuoteBooking,
   type RatePriceCheckForQuote,
   type SavedQuote,
@@ -29,6 +31,7 @@ import {
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { reopenSentQuote } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
+import type { TripDetail } from "../trip/trip-detail";
 import { setJourneyStatus } from "../trip/set-journey-status";
 import { costShownInQuote } from "./cost-wording";
 
@@ -296,6 +299,82 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/** A quote can change until the client says yes or the trip is cancelled. */
+function requireOpenQuote(trip: TripDetail): void {
+  if (isTripClosed(trip.trip.status)) {
+    throw new AppError({
+      userMessage: tripMessages.error.tripClosedEdit,
+      code: "trips.cancelled",
+      status: 409,
+    });
+  }
+  if (trip.pricing_locked || isQuoteAccepted(trip.trip.status)) {
+    throw new AppError({
+      userMessage: tripMessages.error.quoteAccepted,
+      code: "trips.quote_accepted",
+      status: 409,
+    });
+  }
+}
+
+/** Add one version after `latest`. When the client has an earlier one, the trip goes back to Building. */
+async function addVersion(
+  context: Pick<TripChangeContext, "tripId" | "actor">,
+  before: TripDetail,
+  latest: TripQuote | null,
+  next: Pick<TripQuote, "quote" | "rates">,
+): Promise<{ saved: TripQuote; after: TripDetail; note: string }> {
+  const shown = costShownInQuote(next.quote, next.rates);
+  if (shown.length > 0) {
+    throw new AppError({
+      userMessage: `Not saved, because the client would see our cost. ${shown.slice(0, MAX_COST_NOTES).join(". ")}. Write deposits and fees as a percentage, a number of nights, or an amount of the client price, then save again.`,
+      code: "quotes.cost_shown",
+      status: 409,
+    });
+  }
+  const saved = await insertTripQuote({
+    trip_id: context.tripId,
+    version: (latest?.version ?? 0) + 1,
+    quote: next.quote,
+    rates: next.rates,
+    saved_by_id: context.actor.memberId,
+  });
+  if (!saved) {
+    throw new AppError({
+      userMessage: "Another save of this quote finished first. Read the saved quote, then save again.",
+      code: "quotes.save_conflict",
+      status: 409,
+    });
+  }
+  if (!isQuoteWithClient(before.trip.status)) return { saved, after: before, note: "" };
+  await reopenSentQuote(context.tripId);
+  return {
+    saved,
+    after: await getTripDetail(context.tripId, context.actor),
+    note: " The client has an earlier version, so the trip is back in Building until this one is sent.",
+  };
+}
+
+const QUOTE_VERSION_UNDO = "trip_quote_version";
+
+/** The Undo copy of a quote change: the version that was newest before it. */
+export type QuoteVersionUndo = { kind: typeof QUOTE_VERSION_UNDO; version: number };
+
+export function isQuoteVersionUndo(
+  payload: Record<string, unknown> | null | undefined,
+): payload is QuoteVersionUndo {
+  return payload?.kind === QUOTE_VERSION_UNDO && typeof payload.version === "number";
+}
+
+/** How a new version is undone: by going back to the one before. A first version has none. */
+function versionUndo(latest: TripQuote | null, saved: TripQuote) {
+  return {
+    undoable: latest != null,
+    undoBefore: latest ? { kind: QUOTE_VERSION_UNDO, version: latest.version } : null,
+    undoAfter: { kind: QUOTE_VERSION_UNDO, version: saved.version },
+  };
+}
+
 /**
  * Save the whole quote Claude built, as one new version. Studio copies each cost,
  * date, and party from the saved rate, does the markup sum, and keeps cost apart
@@ -307,35 +386,10 @@ export async function saveQuote(
 ): Promise<SaveQuoteResult> {
   let saved: TripQuote | null = null;
   const change = await withTripChange(context, async (before) => {
-    if (isTripClosed(before.trip.status)) {
-      throw new AppError({
-        userMessage: tripMessages.error.tripClosedEdit,
-        code: "trips.cancelled",
-        status: 409,
-      });
-    }
-    if (before.pricing_locked || isQuoteAccepted(before.trip.status)) {
-      throw new AppError({
-        userMessage: tripMessages.error.quoteAccepted,
-        code: "trips.quote_accepted",
-        status: 409,
-      });
-    }
+    requireOpenQuote(before);
     const latest = await findLatestTripQuote(context.tripId);
     const next = buildQuote(input, await rateSources(input, context, latest?.rates ?? []));
-    const shown = costShownInQuote(next.quote, next.rates);
-    if (shown.length > 0) {
-      throw new AppError({
-        userMessage: `Not saved, because the client would see our cost. ${shown.slice(0, MAX_COST_NOTES).join(". ")}. Write deposits and fees as a percentage, a number of nights, or an amount of the client price, then save again.`,
-        code: "quotes.cost_shown",
-        status: 409,
-      });
-    }
-    if (
-      latest &&
-      sameJson(next.quote, latest.quote) &&
-      sameJson(next.rates, latest.rates)
-    ) {
+    if (latest && sameContent(next, latest)) {
       saved = latest;
       return {
         summary: `This quote is already saved as version ${latest.version}.`,
@@ -343,34 +397,85 @@ export async function saveQuote(
         after: null,
       };
     }
-    saved = await insertTripQuote({
-      trip_id: context.tripId,
-      version: (latest?.version ?? 0) + 1,
-      ...next,
-      saved_by_id: context.actor.memberId,
-    });
-    if (!saved) {
-      throw new AppError({
-        userMessage: "Another save of this quote finished first. Read the saved quote, then save again.",
-        code: "quotes.save_conflict",
-        status: 409,
-      });
-    }
-    const wasWithClient = isQuoteWithClient(before.trip.status);
-    if (wasWithClient) await reopenSentQuote(context.tripId);
+    const added = await addVersion(context, before, latest, next);
+    saved = added.saved;
     return {
-      summary: `Saved the quote as version ${saved.version}: ${plural(next.rates.length, "room")} at ${plural(next.quote.hotels.length, "hotel")}.${
-        wasWithClient
-          ? " The client has an earlier version, so the trip is back in Building until this one is sent."
-          : ""
-      }`,
-      undoable: false,
-      after: wasWithClient ? await getTripDetail(context.tripId, context.actor) : before,
+      summary: `Saved the quote as version ${saved.version}: ${plural(next.rates.length, "room")} at ${plural(next.quote.hotels.length, "hotel")}.${added.note}`,
+      ...versionUndo(latest, saved),
+      after: added.after,
     };
   });
   // The same request sent twice: the first run saved it, so read it back.
   const row = saved ?? (await findLatestTripQuote(context.tripId));
   return { ...change, ...(row ? savedQuoteView(row) : {}) };
+}
+
+function sameContent(
+  a: Pick<TripQuote, "quote" | "rates">,
+  b: Pick<TripQuote, "quote" | "rates">,
+): boolean {
+  return sameJson(a.quote, b.quote) && sameJson(a.rates, b.rates);
+}
+
+async function requireVersion(tripId: string, version: number): Promise<TripQuote> {
+  const found = await findTripQuoteVersion(tripId, version);
+  if (found) return found;
+  throw new AppError({
+    userMessage: `This trip has no saved quote version ${version}.`,
+    code: "quotes.version_not_found",
+    status: 404,
+  });
+}
+
+/**
+ * Go back to an earlier version by saving a copy of it as the newest. Nothing is
+ * deleted, so the version left behind can be brought back the same way. Prices and
+ * terms are the ones saved then; no supplier is called.
+ */
+export async function restoreQuote(
+  context: TripChangeContext,
+  input: { version: number },
+): Promise<SaveQuoteResult> {
+  let saved: TripQuote | null = null;
+  const change = await withTripChange(context, async (before) => {
+    requireOpenQuote(before);
+    const [target, latest] = await Promise.all([
+      requireVersion(context.tripId, input.version),
+      findLatestTripQuote(context.tripId),
+    ]);
+    if (latest && sameContent(target, latest)) {
+      saved = latest;
+      return {
+        summary: `The newest version, ${latest.version}, already matches version ${target.version}.`,
+        undoable: false,
+        after: null,
+      };
+    }
+    const added = await addVersion(context, before, latest, target);
+    saved = added.saved;
+    return {
+      summary: `Went back to quote version ${target.version}, saved as version ${saved.version}.${added.note}`,
+      ...versionUndo(latest, saved),
+      after: added.after,
+    };
+  });
+  const row = saved ?? (await findLatestTripQuote(context.tripId));
+  return { ...change, ...(row ? savedQuoteView(row) : {}) };
+}
+
+/** Undo a quote change: the version from before it becomes the newest again. */
+export async function undoQuoteVersion(
+  context: Pick<TripChangeContext, "tripId" | "actor" | "loaded">,
+  undo: QuoteVersionUndo,
+): Promise<TripDetail> {
+  const before = context.loaded ?? (await getTripDetail(context.tripId, context.actor));
+  requireOpenQuote(before);
+  const [target, latest] = await Promise.all([
+    requireVersion(context.tripId, undo.version),
+    findLatestTripQuote(context.tripId),
+  ]);
+  if (latest && sameContent(target, latest)) return before;
+  return (await addVersion(context, before, latest, target)).after;
 }
 
 export type SavedQuoteBrief = {
@@ -381,10 +486,7 @@ export type SavedQuoteBrief = {
   rooms: Array<{ hotel: string; room: string; client_price: number; currency: string }>;
 };
 
-/** The newest saved quote in a few lines, for a trip the caller already loaded. */
-export async function getSavedQuoteBrief(tripId: string): Promise<SavedQuoteBrief | null> {
-  const saved = await findLatestTripQuoteContent(tripId);
-  if (!saved) return null;
+function quoteBrief(saved: Omit<TripQuote, "rates">): SavedQuoteBrief {
   return {
     version: saved.version,
     title: saved.quote.title,
@@ -401,17 +503,28 @@ export async function getSavedQuoteBrief(tripId: string): Promise<SavedQuoteBrie
   };
 }
 
-/** The newest saved quote, or null when none was saved. */
+/** The newest saved quote in a few lines, for a trip the caller already loaded. */
+export async function getSavedQuoteBrief(tripId: string): Promise<SavedQuoteBrief | null> {
+  const saved = await findLatestTripQuoteContent(tripId);
+  return saved ? quoteBrief(saved) : null;
+}
+
+/**
+ * The newest saved quote, or the version asked for, with every version in brief,
+ * newest first. Null when none was saved.
+ */
 export async function getSavedQuote(
   tripId: string,
   actor: { memberId: string },
-): Promise<SavedQuoteView | null> {
+  version?: number,
+): Promise<(SavedQuoteView & { versions: SavedQuoteBrief[] }) | null> {
   await requireAssignedTrip(tripId, actor.memberId);
-  const [saved, bookings] = await Promise.all([
-    findLatestTripQuote(tripId),
+  const [saved, versions, bookings] = await Promise.all([
+    version == null ? findLatestTripQuote(tripId) : requireVersion(tripId, version),
+    listTripQuoteContents(tripId),
     listQuoteBookings(tripId),
   ]);
-  return saved ? savedQuoteView(saved, bookings) : null;
+  return saved ? { ...savedQuoteView(saved, bookings), versions: versions.map(quoteBrief) } : null;
 }
 
 /** Record that the client has the newest saved quote. Null when no quote was saved this way. */

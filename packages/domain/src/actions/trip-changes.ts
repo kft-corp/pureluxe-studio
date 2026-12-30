@@ -35,6 +35,7 @@ import {
   undoQuoteSelectFinal,
 } from "./quote-changes";
 import { isTripUndoSnapshot, restoreTripUndoSnapshot } from "./quote-undo";
+import { isQuoteVersionUndo, undoQuoteVersion } from "../quotes/saved-quote";
 import { tripShapeOf, type TripShape } from "./trip-shape";
 import {
   changeTripShape,
@@ -319,7 +320,9 @@ export async function undoTripChange(context: TripChangeContext): Promise<TripCh
   if (done) return { ok: true, summary: "Already undone.", undo: false, unchanged: true };
   if (!latest) throw refuse("There is nothing to undo on this trip.", "trips.undo_none");
 
-  const after = isQuoteSelectFinalUndo(latest.before_payload)
+  const after = isQuoteVersionUndo(latest.before_payload)
+    ? await undoQuoteVersion(context, latest.before_payload)
+    : isQuoteSelectFinalUndo(latest.before_payload)
     ? await undoQuoteSelectFinal(context.tripId, latest.before_payload, context.actor)
     : isTripUndoSnapshot(latest.before_payload)
       ? await restoreTripUndoSnapshot(

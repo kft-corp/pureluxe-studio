@@ -139,3 +139,19 @@ export const savedQuoteInputSchema = z
   .strict();
 
 export type SavedQuoteInput = z.infer<typeof savedQuoteInputSchema>;
+
+const quoteVersion = z.number().int().positive();
+
+export const savedQuoteReadSchema = z
+  .object({
+    version: quoteVersion.optional().describe("An earlier version to read. Omit for the newest."),
+  })
+  .strict();
+
+export type SavedQuoteReadInput = z.infer<typeof savedQuoteReadSchema>;
+
+export const restoreQuoteSchema = z
+  .object({ version: quoteVersion.describe("The earlier version to go back to.") })
+  .strict();
+
+export type RestoreQuoteInput = z.infer<typeof restoreQuoteSchema>;

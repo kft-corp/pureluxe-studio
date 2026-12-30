@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   locked: false,
   conflict: false,
   done: new Map<string, Record<string, unknown>>(),
+  undo: [] as Array<Record<string, unknown>>,
 }));
 const setTrip = vi.hoisted(() => vi.fn());
 
@@ -16,6 +17,15 @@ vi.mock("@pureluxe/db", async (original) => ({
     structuredClone(db.tickets.filter((row) => ids.includes(row.id as string))),
   findLatestTripQuote: async () => structuredClone(db.quotes.at(-1) ?? null),
   findLatestTripQuoteContent: async () => structuredClone(db.quotes.at(-1) ?? null),
+  findTripQuoteVersion: async (_trip: string, version: number) =>
+    structuredClone(db.quotes.find((row) => row.version === version) ?? null),
+  listTripQuoteContents: async () => structuredClone([...db.quotes].reverse()),
+  findLatestTripUndo: async () => structuredClone(db.undo.at(-1) ?? null),
+  recordTripUndo: async ({ undoId, idempotencyKey }: { undoId: string; idempotencyKey: string }) => {
+    db.undo = db.undo.filter((row) => row.id !== undoId);
+    db.done.set(idempotencyKey, {});
+    return 3;
+  },
   listQuoteBookings: async () => [],
   hasTripQuote: async () => db.quotes.length > 0,
   insertTripQuote: async (row: Record<string, unknown>) => {
@@ -40,7 +50,8 @@ vi.mock("@pureluxe/db", async (original) => ({
     Object.assign(db.trip, patch);
   },
   findTripChangeResult: async ({ idempotencyKey }: { idempotencyKey: string }) => db.done.get(idempotencyKey) ?? null,
-  recordTripChange: async (input: { idempotencyKey: string; summary: string }) => {
+  recordTripChange: async (input: { idempotencyKey: string; summary: string; before: unknown }) => {
+    if (input.before) db.undo.push({ id: input.idempotencyKey, summary: input.summary, before_payload: input.before });
     db.done.set(input.idempotencyKey, { summary: input.summary });
     return 2;
   },
@@ -54,6 +65,7 @@ vi.mock("../../../../../../packages/domain/src/trip/get-trip-detail", () => ({
   }),
 }));
 vi.mock("../../../../../../packages/domain/src/actions/quote-undo", () => ({
+  isTripUndoSnapshot: () => false,
   tripUndoSnapshotOf: async () => ({}),
 }));
 
@@ -62,8 +74,11 @@ import { savedQuoteInputSchema, teamMcpToolPermission } from "@pureluxe/shared";
 import {
   getSavedQuote,
   markSavedQuoteSent,
+  restoreQuote,
   saveQuote,
 } from "../../../../../../packages/domain/src/quotes/saved-quote";
+
+import { undoTripChange } from "../../../../../../packages/domain/src/actions/trip-changes";
 
 const KYOTO = "11111111-1111-4111-8111-111111111111";
 const TOKYO = "22222222-2222-4222-8222-222222222222";
@@ -125,6 +140,7 @@ beforeEach(() => {
   db.locked = false;
   db.conflict = false;
   db.done.clear();
+  db.undo = [];
   setTrip.mockClear();
 });
 
@@ -287,6 +303,86 @@ describe("saving it again", () => {
   });
 });
 
+describe("going back", () => {
+  const context = (tool: string, key = `r${++request}`) =>
+    ({ tripId: "trip", actor: { memberId: "me" }, tool, args: {}, idempotencyKey: key });
+  const restore = (version: number) => restoreQuote(context("quote_restore"), { version });
+  const undo = (key?: string) => undoTripChange(context("trip_undo", key));
+  const markup = (version: number) =>
+    (db.quotes[version - 1]!.rates as Array<{ markup_percent: number }>)[0]!.markup_percent;
+  const saveAt = (...percents: number[]) =>
+    percents.reduce<Promise<unknown>>(
+      (before, markup_percent) => before.then(() => save(quote([room({ markup_percent })]))),
+      Promise.resolve(),
+    );
+
+  it("saves a copy of the old version as the newest and keeps the rest", async () => {
+    await saveAt(10, 20);
+    // The saved search is long gone: the copy needs only what was saved then.
+    db.tickets = [];
+    const result = await restore(1);
+    expect(result).toMatchObject({ version: 3, undo: true, summary: "Went back to quote version 1, saved as version 3." });
+    expect(db.quotes.map((_row, index) => markup(index + 1))).toEqual([10, 20, 10]);
+    expect(db.quotes[2]!.quote).toEqual(db.quotes[0]!.quote);
+    expect(db.quotes[2]!.sent_at).toBeNull();
+  });
+
+  it("says so when nothing would change, or the version is not there", async () => {
+    await saveAt(10, 20);
+    expect(await restore(2)).toMatchObject({ unchanged: true, version: 2 });
+    await expect(restore(9)).rejects.toMatchObject({ code: "quotes.version_not_found" });
+    expect(db.quotes).toHaveLength(2);
+  });
+
+  it("reopens a trip whose quote is with the client, and stops once they said yes", async () => {
+    await saveAt(10, 20);
+    db.trip.status = "quote_sent";
+    expect((await restore(1)).summary).toMatch(/back in Building/);
+    expect(db.trip.status).toBe("building");
+    for (const status of ["booking", "confirmed", "cancelled"]) {
+      db.trip.status = status;
+      await expect(restore(2)).rejects.toMatchObject({ status: 409 });
+      await expect(undo()).rejects.toMatchObject({ status: 409 });
+    }
+    expect(db.quotes).toHaveLength(3);
+  });
+
+  it("undoes one save at a time, back to the first version", async () => {
+    await saveAt(10, 20, 30);
+    expect(await undo("tap")).toMatchObject({ ok: true, summary: expect.stringContaining("version 3") });
+    expect(markup(4)).toBe(20);
+    expect(await undo("tap")).toMatchObject({ unchanged: true });
+    await undo();
+    expect(markup(5)).toBe(10);
+    await expect(undo()).rejects.toMatchObject({ code: "trips.undo_none" });
+    expect(db.quotes).toHaveLength(5);
+  });
+
+  it("undoes going back", async () => {
+    await saveAt(10, 20);
+    await restore(1);
+    await undo();
+    expect(markup(4)).toBe(20);
+  });
+
+  it("does not offer undo for a first version or a repeat", async () => {
+    expect((await save(quote([room()]))).undo).toBe(false);
+    expect((await save(quote([room()]))).undo).toBe(false);
+    expect(db.undo).toEqual([]);
+  });
+
+  it("lists every version without cost, and reads an old one in full", async () => {
+    await saveAt(10, 20);
+    const newest = await getSavedQuote("trip", { memberId: "me" });
+    expect(newest).toMatchObject({ version: 2, versions: [{ version: 2 }, { version: 1 }] });
+    expect(JSON.stringify(newest!.versions)).not.toMatch(/cost|markup|SECRET/);
+    const old = await getSavedQuote("trip", { memberId: "me" }, 1);
+    expect(old!.version).toBe(1);
+    expect(old!.advisor_only.rooms[0]!.markup_percent).toBe(10);
+    await expect(getSavedQuote("trip", { memberId: "someone" }, 1)).rejects.toThrow();
+  });
+});
+
 describe("marking it sent", () => {
   const send = () =>
     markSavedQuoteSent({ tripId: "trip", actor: { memberId: "me" }, tool: "quote_send", args: {}, idempotencyKey: "send" });
@@ -309,7 +405,7 @@ describe("marking it sent", () => {
 describe("the connector's quote tools", () => {
   it("are save, get and send, each with a permission", () => {
     const names = listTeamMcpTools().map((tool) => tool.name);
-    expect(names.filter((name) => name.startsWith("quote_")).sort()).toEqual(["quote_get", "quote_save", "quote_send"]);
+    expect(names.filter((name) => name.startsWith("quote_")).sort()).toEqual(["quote_get", "quote_restore", "quote_save", "quote_send"]);
     expect(names).toContain("booking_record");
     expect(teamMcpToolPermission("booking_record")).toBe("bookings.write");
     expect(names).not.toContain("rates_use_pasted_quote");

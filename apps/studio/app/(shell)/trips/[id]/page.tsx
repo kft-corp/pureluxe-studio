@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isQuoteAccepted, isTripClosed } from "@pureluxe/domain";
 import { hasPermission } from "@pureluxe/shared";
 
 import { JourneyPage } from "@/components/trips/journey-page";
@@ -24,9 +25,19 @@ export default async function TripPage({ params }: TripPageProps) {
     notFound();
   }
 
+  const canRestoreQuote =
+    hasPermission(session.permissions, "trip_builder.write") &&
+    !isQuoteAccepted(journey.status) &&
+    !isTripClosed(journey.status);
+
   return (
     <ShellModulePage module="trips" {...pageCopy.trip}>
-      <JourneyPage journey={journey} canWrite={canWrite} canBook={canBook} />
+      <JourneyPage
+        journey={journey}
+        canWrite={canWrite}
+        canBook={canBook}
+        canRestoreQuote={canRestoreQuote}
+      />
     </ShellModulePage>
   );
 }

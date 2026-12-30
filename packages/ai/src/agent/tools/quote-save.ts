@@ -1,5 +1,9 @@
-import { recordQuoteBookingSchema, savedQuoteInputSchema } from "@pureluxe/shared";
-import { z } from "zod";
+import {
+  recordQuoteBookingSchema,
+  restoreQuoteSchema,
+  savedQuoteInputSchema,
+  savedQuoteReadSchema,
+} from "@pureluxe/shared";
 
 import type { TeamQuoteHandlers } from "../types";
 
@@ -23,14 +27,25 @@ export const quoteSaveTool = defineConnectorTool({
 export const quoteGetTool = defineConnectorTool({
   name: "quote_get",
   description: "Read the saved quote on this trip.",
-  schema: z.object({}).strict(),
+  schema: savedQuoteReadSchema,
   risk: "read",
   audienceAllowlist: MCP_AUDIENCE,
   mode: "read",
   progress: () => "Reading the saved quote…",
-  run: (_input, handlers) => handlers.getQuote(),
+  run: (input, handlers) => handlers.getQuote(input),
 });
 
+export const quoteRestoreTool = defineConnectorTool({
+  name: "quote_restore",
+  description: "Go back to an earlier saved version of the quote.",
+  schema: restoreQuoteSchema,
+  risk: "undo",
+  repeatable: true,
+  audienceAllowlist: MCP_AUDIENCE,
+  mode: "write",
+  progress: () => "Going back to the earlier quote…",
+  run: (input, handlers) => handlers.restoreQuote(input),
+});
 
 export const bookingRecordTool = defineConnectorTool({
   name: "booking_record",

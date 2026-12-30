@@ -153,6 +153,7 @@ export {
   findTripDocument,
   findLatestTripQuote,
   findLatestTripQuoteContent,
+  findTripQuoteVersion,
   hasTripQuote,
   listTripQuoteContents,
   insertTripQuote,

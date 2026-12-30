@@ -52,6 +52,7 @@ import {
   searchTeamTrips,
   markSavedQuoteSent,
   recordQuoteBooking,
+  restoreQuote,
   saveQuote,
   sendQuote,
   setTripClient,
@@ -914,8 +915,9 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     undo: async () => undoTripChange(change("trip_undo", {})),
 
     saveQuote: async (input) => saveQuote(change("quote_save", input), input),
-    getQuote: async () => {
-      const saved = await getSavedQuote(requireTripId(options.tripId), actor);
+    restoreQuote: async (input) => restoreQuote(change("quote_restore", input), input),
+    getQuote: async (input) => {
+      const saved = await getSavedQuote(requireTripId(options.tripId), actor, input.version);
       return { ok: true, saved: Boolean(saved), ...saved };
     },
     recordBooking: async (input) => recordQuoteBooking(change("booking_record", input), input),

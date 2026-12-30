@@ -51,6 +51,7 @@ export const apiRoutes = {
     quote: (tripId: string) => `/api/trips/${tripId}/quote`,
     payment: (tripId: string) => `/api/trips/${tripId}/payment`,
     booking: (tripId: string) => `/api/trips/${tripId}/booking`,
+    restoreQuote: (tripId: string) => `/api/trips/${tripId}/quote/restore`,
   },
   tripBuilder: {
     trips: "/api/trip-builder/trips",

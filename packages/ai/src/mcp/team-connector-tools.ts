@@ -50,6 +50,7 @@ const TRIP_ID_REQUIRED = new Set([
   "rates_explain_ref",
   "quote_save",
   "quote_get",
+  "quote_restore",
   "quote_send",
   "booking_record",
 ]);
@@ -324,6 +325,7 @@ export const TEAM_MCP_ALLOWED_TOOLS = [
   "trip_undo",
   "quote_save",
   "quote_get",
+  "quote_restore",
   "quote_send",
   "booking_record",
   "trip_remove_stay",

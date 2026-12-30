@@ -2,6 +2,7 @@ import type {
   JourneyStatusAction,
   ListJourneysQuery,
   RecordQuoteBookingInput,
+  RestoreQuoteInput,
   UpdateTripPaymentBody,
 } from "@pureluxe/shared";
 
@@ -63,6 +64,15 @@ export function updateJourneyPayment(
 ) {
   return fetchApi<JourneyPageModel>(apiRoutes.trips.payment(tripId), {
     method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Make an earlier version of the saved quote the newest again. */
+export function restoreQuote(tripId: string, body: RestoreQuoteInput) {
+  return fetchApi<{ ok: true }>(apiRoutes.trips.restoreQuote(tripId), {
+    method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
