@@ -1,7 +1,9 @@
 import {
   findTripById,
   listPricedAccommodationLineItems,
+  listQuoteBookings,
   updateTrip,
+  type QuoteBooking,
 } from "@pureluxe/db";
 
 import { buildTripDetail } from "../trip/trip-detail";
@@ -16,6 +18,18 @@ function asNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(amount) ? amount : null;
 }
 
+/** The booking's own client price, or the quoted one when the client pays in another currency. */
+function bookedClientPrice(booking: QuoteBooking): { sell_amount: number | null; currency: string | null } {
+  if (booking.sell_amount != null) {
+    return { sell_amount: booking.sell_amount, currency: booking.currency };
+  }
+  const { client_price: price, client_currency: currency } = booking.service_details;
+  return {
+    sell_amount: typeof price === "number" ? price : null,
+    currency: typeof currency === "string" ? currency : null,
+  };
+}
+
 /**
  * Hotel net is the sum of selected stay costs in one currency.
  * Margin is the client price minus that net, and minus tax only when every
@@ -25,14 +39,23 @@ function asNumber(value: number | string | null | undefined): number | null {
  * bundle boundary without pulling Node-only modules.
  */
 export async function syncTripCommercials(tripId: string): Promise<void> {
-  const [trip, rows] = await Promise.all([
+  const [trip, rows, booked] = await Promise.all([
     findTripById(tripId),
     listPricedAccommodationLineItems(tripId),
+    listQuoteBookings(tripId),
   ]);
   if (!trip) return;
 
-  const priced = rows
-    .filter((row) => row.selected)
+  // What was booked from the saved quote replaces a room chosen in Trip Builder.
+  const bookedStays = new Set(booked.map((row) => row.trip_leg_id));
+  const priced = [
+    ...rows.filter((row) => row.selected && !bookedStays.has(row.leg_id)),
+    ...booked.map((row) => ({
+      cost_internal: row.cost_amount,
+      currency: row.currency,
+      tax_percentage: null,
+    })),
+  ]
     .map((row) => {
       const cost = asNumber(row.cost_internal);
       if (cost == null) return null;
@@ -72,21 +95,27 @@ export async function syncTripCommercials(tripId: string): Promise<void> {
 }
 
 /**
- * The client price is what the options quote offered for the chosen rooms.
- * Written only when every stay has a chosen room with a client price in one currency,
+ * The client price is what the quote offered for the chosen or booked rooms.
+ * Written only when every stay has one with a client price in one currency,
  * so a half-chosen trip never shows a partial total.
  */
 export async function syncClientPriceFromChoices(tripId: string): Promise<void> {
   const trip = await findTripById(tripId);
   if (!trip) return;
-  const detail = await buildTripDetail(trip);
-  if (detail.stays.length === 0) return;
+  const [detail, booked] = await Promise.all([buildTripDetail(trip), listQuoteBookings(tripId)]);
+  if (detail.stays.length === 0 && booked.length === 0) return;
 
-  const chosen = detail.stays.map(
-    (stay) =>
-      detail.rates.candidates.find((rate) => rate.selected && rate.leg_id === stay.leg_id) ??
-      null,
-  );
+  const bookedStays = new Set(booked.map((row) => row.trip_leg_id));
+  const chosen = [
+    ...booked.map(bookedClientPrice),
+    ...detail.stays
+      .filter((stay) => !bookedStays.has(stay.leg_id))
+      .map(
+        (stay) =>
+          detail.rates.candidates.find((rate) => rate.selected && rate.leg_id === stay.leg_id) ??
+          null,
+      ),
+  ];
   const priced: { amount: number; currency: string }[] = [];
   for (const row of chosen) {
     const amount = asNumber(row?.sell_amount);

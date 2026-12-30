@@ -51,6 +51,7 @@ const TRIP_ID_REQUIRED = new Set([
   "quote_save",
   "quote_get",
   "quote_send",
+  "booking_record",
 ]);
 
 const TRIP_ID_OPTIONAL = new Set([
@@ -135,7 +136,7 @@ function loosenMcpInput(schema: ZodTypeAny): ZodTypeAny {
 function mcpInputSchema(name: string, schema: ZodTypeAny): ZodTypeAny {
   const withId = withTripId(schema, tripIdMode(name));
   // Claude writes the whole quote, so it needs to see every field of the shape.
-  if (name === "quote_save") return withId;
+  if (name === "quote_save" || name === "booking_record") return withId;
   if (name === "hotel_get" || name === "place_get_notes") {
     const object = unwrapObject(withId);
     if (!object) return loosenMcpInput(withId);
@@ -324,6 +325,7 @@ export const TEAM_MCP_ALLOWED_TOOLS = [
   "quote_save",
   "quote_get",
   "quote_send",
+  "booking_record",
   "trip_remove_stay",
 ] as const;
 

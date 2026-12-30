@@ -4,6 +4,7 @@ import {
   findClientById,
   findOpenHotelBookingForTrip,
   findTripLineItemById,
+  listQuoteBookings,
   insertBooking,
   insertBookingAuditLogs,
   insertBookingTraveller,
@@ -74,9 +75,14 @@ function rateBasisLabel(value: string | null): string | null {
   return value.replaceAll("_", " ");
 }
 
-function sourceChannel(code: string | null): string | null {
+export function sourceChannel(code: string | null): string | null {
   if (!code) return null;
   return CHANNEL_BY_SOURCE[code] ?? null;
+}
+
+/** Who sells this rate, when the source alone says so. */
+export function supplierForSource(code: string): string | null {
+  return SUPPLIER_BY_SOURCE[code] ?? null;
 }
 
 /** HH:mm from Sabre ("3:00 PM") or 24h ("15:00") clock strings. */
@@ -348,7 +354,7 @@ function supplierNameForBooking(
   return property?.name?.trim() || hotelName;
 }
 
-function commissionAmount(property: Property | null): number | null {
+export function commissionAmount(property: Property | null): number | null {
   const amount = property?.default_commission;
   if (amount == null) return null;
   const value = Number(amount);
@@ -585,7 +591,7 @@ async function passportOnFile(clientId: string) {
 }
 
 /** Copy the trip's named clients onto the booking, including a passport already on the client. */
-async function syncBookingTravellers(bookingId: string, detail: TripDetail): Promise<string[]> {
+export async function syncBookingTravellers(bookingId: string, detail: TripDetail): Promise<string[]> {
   const people =
     detail.travellers.length > 0
       ? detail.travellers
@@ -688,7 +694,9 @@ export async function syncTripHotelBooking(
 ): Promise<boolean> {
   const clientId = detail.client?.id ?? detail.trip.primary_client_id ?? null;
 
-  const stays = staysOf(detail);
+  // A stay booked from the saved quote already has its booking.
+  const booked = new Set((await listQuoteBookings(detail.trip.id)).map((row) => row.trip_leg_id));
+  const stays = staysOf(detail).filter((stay) => !booked.has(stay.leg_id));
   const targets = stays.length > 0 ? stays : [];
   let wrote = false;
   for (const stay of targets) {

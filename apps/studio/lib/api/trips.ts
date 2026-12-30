@@ -1,6 +1,7 @@
 import type {
   JourneyStatusAction,
   ListJourneysQuery,
+  RecordQuoteBookingInput,
   UpdateTripPaymentBody,
 } from "@pureluxe/shared";
 
@@ -62,6 +63,15 @@ export function updateJourneyPayment(
 ) {
   return fetchApi<JourneyPageModel>(apiRoutes.trips.payment(tripId), {
     method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Record a room booked outside Studio, from the saved quote. */
+export function recordQuoteBooking(tripId: string, body: RecordQuoteBookingInput) {
+  return fetchApi<{ ok: true }>(apiRoutes.trips.booking(tripId), {
+    method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

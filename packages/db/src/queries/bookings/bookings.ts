@@ -241,6 +241,44 @@ export async function findOpenHotelBookingForTrip(
   return findBookingById(id);
 }
 
+/** A booking recorded from a room on a saved quote. */
+export type QuoteBooking = Pick<
+  Booking,
+  | "id"
+  | "trip_leg_id"
+  | "status"
+  | "supplier_ref"
+  | "currency"
+  | "cost_amount"
+  | "sell_amount"
+  | "service_details"
+>;
+
+/** Live bookings recorded from this trip's saved quote. service_details.quote_rate_ref names the room. */
+export async function listQuoteBookings(tripId: string): Promise<QuoteBooking[]> {
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("bookings")
+      .select(
+        "id, trip_leg_id, status, supplier_ref, currency, cost_amount, sell_amount, service_details",
+      )
+      .eq("trip_id", tripId)
+      .eq("service_type", "hotel")
+      .eq("is_demo", false)
+      .is("deleted_at", null)
+      .in("status", ["pending", "on_hold", "confirmed", "completed"])
+      .not("service_details->>quote_rate_ref", "is", null)
+      .order("created_at", { ascending: true }),
+  );
+  if (error) throw dbQueryError(error);
+  return ((data ?? []) as unknown as QuoteBooking[]).map((row) => ({
+    ...row,
+    cost_amount: toNullableNumber(row.cost_amount),
+    sell_amount: toNullableNumber(row.sell_amount),
+  }));
+}
+
 /** One non-demo booking by id, or null. */
 export async function findBookingById(
   bookingId: string,

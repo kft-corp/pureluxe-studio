@@ -1,9 +1,11 @@
 import {
+  findLatestTripQuoteContent,
   findTripById,
   findTripDocument,
   hasTripQuote,
   listJourneyPieces,
   listTripLegs,
+  markTripQuoteSent,
   updateTrip as updateTripRow,
 } from "@pureluxe/db";
 import {
@@ -99,6 +101,8 @@ export async function setJourneyStatus(
       });
     }
     if (trip.status !== target) await updateTrip(tripId, { status: target });
+    const latest = saved ? await findLatestTripQuoteContent(tripId) : null;
+    if (latest && !latest.sent_at) await markTripQuoteSent(latest.id, new Date().toISOString());
     return;
   }
 

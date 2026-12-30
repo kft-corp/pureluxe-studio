@@ -16,7 +16,7 @@ export type AdvisorPathStep = {
   done: boolean;
   current: boolean;
   hint: string;
-  hrefKind: "trip_builder" | "bookings" | "trip_payment" | null;
+  hrefKind: "trip_builder" | "bookings" | "saved_quote" | "trip_payment" | null;
 };
 
 export type AdvisorPath = {
@@ -34,6 +34,8 @@ type PathInput = {
   quoteFile: boolean;
   quoteReady: boolean;
   roomsChosen: boolean;
+  /** The quote was saved from Claude: book first, then record it from the quote. */
+  bookFromQuote?: boolean;
   staysConfirmed: boolean;
   paymentStatus: string;
   travelPrepCount: number;
@@ -75,13 +77,25 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
       ? `For live GDS rooms, recheck today's price in Trip Builder (automatic after room choice, or ask anytime). Clear travel prep (${travelPrepCount} item${travelPrepCount === 1 ? "" : "s"}), book offline, then confirm each stay in Bookings with the PNR.`
       : "For live GDS rooms, recheck today's price in Trip Builder (automatic after room choice, or ask anytime). Contracted rates skip live recheck. Book offline, then confirm each stay in Bookings with the PNR.";
 
+  const fromQuote = input.bookFromQuote === true;
+  const roomStep: AdvisorPathStep = {
+    id: "their_room",
+    label: "Record their room",
+    done: roomsChosen,
+    current: false,
+    hint: "In Trip Builder, tap This is their room for each stay.",
+    hrefKind: "trip_builder",
+  };
+
   const steps: AdvisorPathStep[] = [
     {
       id: "quote_sent",
       label: "Quote sent",
       done: sent,
       current: false,
-      hint: "Mark Quote sent on this page after you deliver the PDF.",
+      hint: fromQuote
+        ? "Mark Quote sent on this page after the client has it."
+        : "Mark Quote sent on this page after you deliver the PDF.",
       hrefKind: null,
     },
     {
@@ -89,24 +103,25 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
       label: "Client said yes",
       done: accepted,
       current: false,
-      hint: "When they agree, mark Client said yes here — then record their room.",
+      hint: fromQuote
+        ? "When they agree, mark Client said yes here, then book their hotel."
+        : "When they agree, mark Client said yes here — then record their room.",
       hrefKind: null,
     },
-    {
-      id: "their_room",
-      label: "Record their room",
-      done: roomsChosen,
-      current: false,
-      hint: "In Trip Builder, tap This is their room for each stay.",
-      hrefKind: "trip_builder",
-    },
+    ...(fromQuote ? [] : [roomStep]),
     {
       id: "confirm_hotel",
-      label: "Book offline & confirm hotel",
+      label: fromQuote ? "Book hotel, then record it" : "Book offline & confirm hotel",
       done: staysConfirmed,
       current: false,
-      hint: prepHint,
-      hrefKind: "bookings",
+      hint: fromQuote
+        ? `Recheck the live price with Claude, then book with the hotel or in Sabre. Enter the confirmation number under Saved quote, or give it to Claude.${
+            travelPrepCount > 0
+              ? ` Clear travel prep first (${travelPrepCount} item${travelPrepCount === 1 ? "" : "s"}).`
+              : ""
+          }`
+        : prepHint,
+      hrefKind: fromQuote ? "saved_quote" : "bookings",
     },
     {
       id: "payment",
@@ -126,20 +141,21 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
     },
   ];
 
-  if (tripReady) {
-    // Trip confirmed/completed — no step is "current"; progressLabel is "Trip ready for travel".
-  } else if (!sent) {
-    if (quoteFile || input.quoteReady) steps[0]!.current = true;
-  } else if (!accepted) {
-    steps[1]!.current = true;
-  } else if (!roomsChosen) {
-    steps[2]!.current = true;
-  } else if (!staysConfirmed) {
-    steps[3]!.current = true;
-  } else if (!paymentDone) {
-    steps[4]!.current = true;
-  } else {
-    steps[5]!.current = true;
+  // Trip confirmed/completed: no step is "current"; progressLabel is "Trip ready for travel".
+  // While building, nothing is current until there is a quote to send.
+  if (!tripReady && (sent || quoteFile || input.quoteReady)) {
+    const next = !sent
+      ? "quote_sent"
+      : !accepted
+        ? "client_said_yes"
+        : !fromQuote && !roomsChosen
+          ? "their_room"
+          : !staysConfirmed
+            ? "confirm_hotel"
+            : !paymentDone
+              ? "payment"
+              : "trip_ready";
+    steps.find((step) => step.id === next)!.current = true;
   }
 
   const currentIndex = steps.findIndex((step) => step.current);

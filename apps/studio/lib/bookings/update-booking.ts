@@ -180,7 +180,7 @@ export async function updateBooking(
   // Keep the trip line item and trip totals in step with this stay's commercial figures.
   if (
     existing.trip_id &&
-    existing.trip_line_item_id &&
+    (existing.trip_line_item_id || existing.service_details?.quote_rate_ref) &&
     ("sell_amount" in writePatch || "cost_amount" in writePatch)
   ) {
     const linePatch: {
@@ -200,7 +200,7 @@ export async function updateBooking(
     ) {
       linePatch.cost_internal = Number(writePatch.cost_amount);
     }
-    if (Object.keys(linePatch).length > 0) {
+    if (existing.trip_line_item_id && Object.keys(linePatch).length > 0) {
       await updateStayOption(existing.trip_line_item_id, linePatch);
     }
     if ("sell_amount" in writePatch) {

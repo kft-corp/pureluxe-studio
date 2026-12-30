@@ -79,7 +79,7 @@ const ICON = "h-3.5 w-3.5";
 /** Status steps the trip can take from here. Unavailable steps stay visible with the reason. */
 function statusMenuItems(
   status: TripStatus,
-  quote: { ready: boolean; file: boolean },
+  quote: { ready: boolean; file: boolean; saved: boolean },
   choose: (action: StatusAction) => void,
   gates: { staysConfirmed: boolean; paymentStatus: string },
 ): ToolbarMenuItem[] {
@@ -96,7 +96,7 @@ function statusMenuItems(
       key: "send",
       label: "Quote sent",
       icon: <LuSend className={ICON} aria-hidden />,
-      hint: canMark ? "PDF delivered, no reply yet" : noQuote,
+      hint: canMark ? "Quote delivered, no reply yet" : noQuote,
       disabled: !canMark,
       onClick: () => choose("send"),
     });
@@ -120,7 +120,9 @@ function statusMenuItems(
       label: "Client said yes",
       icon: <LuCheck className={ICON} aria-hidden />,
       hint: ready
-        ? "Locks the price — then record their room in Trip Builder"
+        ? quote.saved
+          ? "Locks the price. Then book the hotel"
+          : "Locks the price — then record their room in Trip Builder"
         : "Mark Quote sent first",
       disabled: !ready,
       onClick: () => choose("accept"),
@@ -171,6 +173,7 @@ export function JourneyHeroActions({
   status,
   quoteReady,
   quoteFile,
+  quoteSaved = false,
   canWrite,
   staysConfirmed = false,
   paymentStatus = "not_started",
@@ -179,6 +182,8 @@ export function JourneyHeroActions({
   status: TripStatus;
   quoteReady: boolean;
   quoteFile: boolean;
+  /** The quote was saved from Claude, not made in Trip Builder. */
+  quoteSaved?: boolean;
   canWrite: boolean;
   staysConfirmed?: boolean;
   paymentStatus?: string;
@@ -191,7 +196,7 @@ export function JourneyHeroActions({
     canWrite && status !== "cancelled"
       ? statusMenuItems(
           status,
-          { ready: quoteReady, file: quoteFile },
+          { ready: quoteReady, file: quoteFile, saved: quoteSaved },
           setPending,
           { staysConfirmed, paymentStatus },
         )
@@ -206,9 +211,15 @@ export function JourneyHeroActions({
               ? `${CONFIRM.confirm.description} Payment is still “not started” — you can record it after.`
               : CONFIRM.confirm.description,
         }
-      : pending
-        ? CONFIRM[pending]
-        : null;
+      : pending === "accept" && quoteSaved
+        ? {
+            ...CONFIRM.accept,
+            description:
+              "Locks the price and moves to booking. Next: book the hotel, then record its confirmation number under Saved quote.",
+          }
+        : pending
+          ? CONFIRM[pending]
+          : null;
 
   async function run(action: StatusAction) {
     setBusy(true);

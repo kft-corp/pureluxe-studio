@@ -38,6 +38,21 @@ export async function findLatestTripQuoteContent(
   return data as unknown as Omit<TripQuote, "rates"> | null;
 }
 
+/** Every saved version, newest first, without the rates behind them. */
+export async function listTripQuoteContents(tripId: string): Promise<Array<Omit<TripQuote, "rates">>> {
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("trip_quotes")
+      .select("id, trip_id, version, quote, saved_by_id, sent_at, created_at")
+      .eq("trip_id", tripId)
+      .order("version", { ascending: false })
+      .limit(50),
+  );
+  if (error) throw dbQueryError(error);
+  return (data ?? []) as unknown as Array<Omit<TripQuote, "rates">>;
+}
+
 /** True when Claude has saved a quote on this trip. */
 export async function hasTripQuote(tripId: string): Promise<boolean> {
   const supabase = getServiceClient();

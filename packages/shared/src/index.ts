@@ -483,7 +483,9 @@ export {
   type UpsertClientFamilyInput,
   type UpsertClientHealthBody,
   type UpsertClientHealthInput,
+  recordQuoteBookingSchema,
   savedQuoteInputSchema,
+  type RecordQuoteBookingInput,
   type SavedQuoteInput,
 } from "./validation";
 export {

@@ -1,5 +1,35 @@
 import { z } from "zod";
 
+/** A room the advisor already booked, named by its rate on the saved quote. */
+export const recordQuoteBookingSchema = z
+  .object({
+    rate_ref: z.string().uuid().describe("rate_ref of the booked room, from the saved quote."),
+    confirmation_number: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .describe("The hotel's or Sabre's confirmation number, as the advisor gave it. Join several with a comma."),
+    cost: z
+      .number()
+      .positive()
+      .optional()
+      .describe("Our booked cost for the whole stay and all rooms, only when it differs from the quote."),
+    cancellation_deadline: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.")
+      .optional()
+      .describe("Free-cancellation date on the hotel's confirmation, when it differs from the quote."),
+    leg_id: z
+      .string()
+      .uuid()
+      .optional()
+      .describe("The trip stay this room is for. Needed only when its dates match no stay or several."),
+  })
+  .strict();
+
+export type RecordQuoteBookingInput = z.infer<typeof recordQuoteBookingSchema>;
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 const currency = z

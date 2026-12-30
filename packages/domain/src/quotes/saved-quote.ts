@@ -3,7 +3,8 @@ import {
   findLatestTripQuoteContent,
   findRatePriceChecksForQuote,
   insertTripQuote,
-  markTripQuoteSent,
+  listQuoteBookings,
+  type QuoteBooking,
   type RatePriceCheckForQuote,
   type SavedQuote,
   type SavedQuoteRate,
@@ -53,6 +54,8 @@ export type SavedQuoteRoomCheck = {
   price_checked_at: string | null;
   /** A live rate that was not price-checked recently. */
   price_check_needed: boolean;
+  /** Set once the advisor booked this room and it was recorded. */
+  confirmation_number: string | null;
 };
 
 export type SavedQuoteView = {
@@ -251,7 +254,7 @@ function buildQuote(
   };
 }
 
-export function savedQuoteView(saved: TripQuote): SavedQuoteView {
+export function savedQuoteView(saved: TripQuote, bookings: QuoteBooking[] = []): SavedQuoteView {
   const named = saved.quote.hotels.flatMap((hotel) =>
     hotel.rooms.map((room) => ({ hotel: hotel.hotel, room: room.room })),
   );
@@ -277,6 +280,9 @@ export function savedQuoteView(saved: TripQuote): SavedQuoteView {
         price_check_needed:
           LIVE_SOURCES.has(rate.rate_source_code) &&
           !(rate.price_checked_at && isRateShopFreshForSend(rate.price_checked_at)),
+        confirmation_number:
+          bookings.find((row) => row.service_details.quote_rate_ref === rate.rate_ref)
+            ?.supplier_ref ?? null,
       })),
     },
   };
@@ -389,8 +395,11 @@ export async function getSavedQuote(
   actor: { memberId: string },
 ): Promise<SavedQuoteView | null> {
   await requireAssignedTrip(tripId, actor.memberId);
-  const saved = await findLatestTripQuote(tripId);
-  return saved ? savedQuoteView(saved) : null;
+  const [saved, bookings] = await Promise.all([
+    findLatestTripQuote(tripId),
+    listQuoteBookings(tripId),
+  ]);
+  return saved ? savedQuoteView(saved, bookings) : null;
 }
 
 /** Record that the client has the newest saved quote. Null when no quote was saved this way. */
@@ -405,7 +414,6 @@ export async function markSavedQuoteSent(
     { ...context, idempotencyKey: `${context.idempotencyKey}:${saved.id}` },
     async (before) => {
       await setJourneyStatus(context.tripId, "send", context.actor);
-      if (!saved.sent_at) await markTripQuoteSent(saved.id, new Date().toISOString());
       const name = before.client?.display_name?.trim() || "the client";
       return {
         summary: `Marked quote version ${saved.version} as sent to ${name}.`,

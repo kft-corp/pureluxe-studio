@@ -23,6 +23,7 @@ function stepHref(
     return pageRoutes.tripBuilderTrip(tripId);
   }
   if (step.hrefKind === "bookings") return pageRoutes.bookings;
+  if (step.hrefKind === "saved_quote") return `${pageRoutes.trip(tripId)}#saved-quote`;
   if (step.hrefKind === "trip_payment") {
     return `${pageRoutes.trip(tripId)}#client-payment`;
   }
@@ -52,6 +53,7 @@ export function JourneyAdvisorPath({
             quoteFile: journey.quoteFile || journey.quoteSaved,
             quoteReady: journey.quoteReady,
             roomsChosen: journey.advisorPath.roomsChosen,
+            bookFromQuote: journey.quoteSaved,
             staysConfirmed: journey.advisorPath.staysConfirmed,
             paymentStatus: journey.paymentStatus,
             travelPrepCount: response.data.readiness.length,
@@ -138,7 +140,9 @@ export function JourneyAdvisorPath({
                       ? "Open Trip Builder"
                       : step.hrefKind === "bookings"
                         ? "Open Bookings"
-                        : "Record payment"}
+                        : step.hrefKind === "saved_quote"
+                          ? "Go to the saved quote"
+                          : "Record payment"}
                   </Link>
                 ) : null}
               </div>

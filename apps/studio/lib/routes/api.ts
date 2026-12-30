@@ -50,6 +50,7 @@ export const apiRoutes = {
     status: (tripId: string) => `/api/trips/${tripId}/status`,
     quote: (tripId: string) => `/api/trips/${tripId}/quote`,
     payment: (tripId: string) => `/api/trips/${tripId}/payment`,
+    booking: (tripId: string) => `/api/trips/${tripId}/booking`,
   },
   tripBuilder: {
     trips: "/api/trip-builder/trips",

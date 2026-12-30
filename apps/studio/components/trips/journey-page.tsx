@@ -17,6 +17,7 @@ import { ClientVipBadge } from "@/components/clients/client-vip-badge";
 import { JourneyAdvisorPath } from "@/components/trips/journey-advisor-path";
 import { JourneyHeroActions, JourneyQuoteFileButtons } from "@/components/trips/journey-actions";
 import { JourneyPaymentPanel } from "@/components/trips/journey-payment-panel";
+import { JourneySavedQuote } from "@/components/trips/journey-saved-quote";
 import { JourneyPhasePill } from "@/components/trips/journey-phase-pill";
 import {
   ContentSection,
@@ -48,9 +49,12 @@ const STOP_LABELS: Record<JourneyStopKind, string> = {
 export function JourneyPage({
   journey,
   canWrite,
+  canBook,
 }: {
   journey: JourneyPageModel;
   canWrite: boolean;
+  /** May record a booking from the saved quote. */
+  canBook: boolean;
 }) {
   const meta = [
     journey.partyLabel,
@@ -109,6 +113,7 @@ export function JourneyPage({
             status={journey.status}
             quoteReady={journey.quoteReady}
             quoteFile={journey.quoteFile || journey.quoteSaved}
+            quoteSaved={journey.quoteSaved}
             canWrite={canWrite}
             staysConfirmed={journey.advisorPath.staysConfirmed}
             paymentStatus={journey.paymentStatus}
@@ -135,6 +140,8 @@ export function JourneyPage({
       </PageToolbar>
 
       <JourneyAdvisorPath journey={journey} />
+
+      <JourneySavedQuote journey={journey} canBook={canBook} />
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.9fr)]">
         <ContentSection
@@ -258,11 +265,13 @@ function DocumentsSection({ journey }: { journey: JourneyPageModel }) {
   return (
     <ContentSection
       title="Documents"
-      description="The quote PDF the client receives, generated in Trip Builder."
+      description="Quote PDFs generated in Trip Builder."
     >
       {journey.documents.length === 0 ? (
         <p className="px-5 py-4 text-sm text-ink-muted sm:px-6">
-          No quote yet. Generate it in Trip Builder.
+          {journey.quoteSaved
+            ? "No Trip Builder PDF. The quote saved from Claude is on this page."
+            : "No quote yet. Generate it in Trip Builder."}
         </p>
       ) : (
         <ul className="divide-y divide-border/70">

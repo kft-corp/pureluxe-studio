@@ -75,7 +75,7 @@ export function getTripBuilderTrip(tripId: string) {
 
 /** Things to sort out before booking, for the summary panel. */
 export function getTripBuilderReadiness(tripId: string) {
-  return fetchApi<{ readiness: string[] }>(apiRoutes.tripBuilder.readiness(tripId), {
+  return fetchApi<{ readiness: string[]; quote_saved: boolean }>(apiRoutes.tripBuilder.readiness(tripId), {
     cache: "no-store",
   });
 }

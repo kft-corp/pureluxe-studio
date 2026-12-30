@@ -1,4 +1,4 @@
-import { savedQuoteInputSchema } from "@pureluxe/shared";
+import { recordQuoteBookingSchema, savedQuoteInputSchema } from "@pureluxe/shared";
 import { z } from "zod";
 
 import type { TeamQuoteHandlers } from "../types";
@@ -31,3 +31,16 @@ export const quoteGetTool = defineConnectorTool({
   run: (_input, handlers) => handlers.getQuote(),
 });
 
+
+export const bookingRecordTool = defineConnectorTool({
+  name: "booking_record",
+  description: "Record a room the advisor has already booked from the saved quote.",
+  schema: recordQuoteBookingSchema,
+  risk: "undo",
+  // A booking deleted in Studio can be recorded again. Studio skips an exact repeat.
+  repeatable: true,
+  audienceAllowlist: MCP_AUDIENCE,
+  mode: "write",
+  progress: () => "Recording the booking…",
+  run: (input, handlers) => handlers.recordBooking(input),
+});
