@@ -5,6 +5,7 @@ import {
   type NormalizedRateOption,
   type SabrePriceCheckConfirmed,
   type SabrePriceCheckMapped,
+  strictestCancelFacts,
 } from "@pureluxe/rates";
 import { rateMessages } from "@pureluxe/shared";
 
@@ -334,6 +335,8 @@ export function applyConfirmedRate(
   }
   if (confirmed.meals_included) raw.meals_included = confirmed.meals_included;
   if (confirmed.refundable != null) raw.refundable = confirmed.refundable;
+  // The check can find a shopped "refundable" rate is not. Its old date goes too.
+  if (confirmed.refundable === false) raw.cancel_deadline = null;
   if (confirmed.cancellation_deadline) {
     raw.cancel_deadline = confirmed.cancellation_deadline;
   }
@@ -515,10 +518,12 @@ async function confirmMergedOccupancy(
     ...(first?.rate_plan_description
       ? { rate_plan_description: first.rate_plan_description }
       : {}),
-    ...(first?.refundable != null ? { refundable: first.refundable } : {}),
-    ...(first?.cancellation_deadline
-      ? { cancel_deadline: first.cancellation_deadline }
-      : {}),
+    ...strictestCancelFacts(
+      confirmedChecks.map((check) => ({
+        refundable: check.refundable,
+        cancel_deadline: check.cancellation_deadline,
+      })),
+    ),
     ...(first?.tax_inclusive != null ? { tax_inclusive: first.tax_inclusive } : {}),
   };
   return { ...option, raw };

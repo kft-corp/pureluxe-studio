@@ -1,5 +1,5 @@
 import { findClientHealth } from "@pureluxe/db";
-import { mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
+import { advisorCancelText, mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
 
 import type { TeamClientBrief } from "../access/team-desk";
 import type { TripDetail } from "../trip/trip-detail";
@@ -111,6 +111,18 @@ async function partyHealthNotes(
   });
 }
 
+/** Saved cancel facts of a quote room, for wording them as of today. */
+export function savedCancelFacts(
+  row: Pick<TripDetail["rates"]["candidates"][number], "cancellation_policy" | "extracted_raw">,
+) {
+  const raw = row.extracted_raw;
+  return {
+    summary: row.cancellation_policy,
+    deadline: typeof raw?.cancel_deadline === "string" ? raw.cancel_deadline : null,
+    refundable: typeof raw?.refundable === "boolean" ? raw.refundable : null,
+  };
+}
+
 /** Printable quote review for the team connector after a PDF is ready. */
 export async function buildTeamQuoteReview(
   detail: TripDetail,
@@ -126,7 +138,7 @@ export async function buildTeamQuoteReview(
     sell_amount: clientSellAmount(row.sell_amount, row.currency),
     currency: row.currency,
     rate_source_label: mcpRateSourceLabel(row.rate_source_code),
-    cancellation: row.cancellation_policy,
+    cancellation: advisorCancelText(savedCancelFacts(row)),
     payment: row.payment_policy,
     inclusions: row.inclusions,
   }));

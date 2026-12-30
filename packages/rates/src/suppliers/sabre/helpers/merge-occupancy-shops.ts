@@ -77,6 +77,28 @@ function cartesianSegments(
   return combos;
 }
 
+/**
+ * Cancel facts for a stay booked as several rooms: refundable only when every room
+ * is, and the earliest deadline. One room's terms never stand in for another's.
+ */
+export function strictestCancelFacts(
+  rooms: Array<{ refundable?: unknown; cancel_deadline?: unknown }>,
+): { refundable: boolean | null; cancel_deadline: string | null } {
+  const refundable = rooms.some((room) => room.refundable === false)
+    ? false
+    : rooms.every((room) => room.refundable === true)
+      ? true
+      : null;
+  const deadlines = rooms
+    .map((room) => room.cancel_deadline)
+    .filter((value): value is string => typeof value === "string" && Boolean(value.trim()))
+    .sort();
+  return {
+    refundable,
+    cancel_deadline: refundable === false ? null : (deadlines[0] ?? null),
+  };
+}
+
 function mergeOneCombo(segments: SegmentPick[]): RawRateInput {
   const first = segments[0]!.quote;
   const cost = segments.reduce((sum, row) => sum + quoteCost(row.quote), 0);
@@ -166,6 +188,7 @@ function mergeOneCombo(segments: SegmentPick[]): RawRateInput {
       max_occupancy_per_room: maxOccupancyPerRoom,
       sabre_occupancy_segments: segmentRaw,
       average_nightly_rate: null,
+      ...strictestCancelFacts(segments.map((row) => row.quote.raw ?? {})),
     }, segments.map((row) => supplierRateFromRaw(row.quote.raw))),
   };
 }

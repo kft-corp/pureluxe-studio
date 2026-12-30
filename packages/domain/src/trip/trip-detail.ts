@@ -191,7 +191,11 @@ function seasonCodeFromExtracted(extracted: Record<string, unknown> | null): str
   const raw = extracted.raw;
   if (!raw || typeof raw !== "object") return null;
   const code = (raw as Record<string, unknown>).season_code;
-  return typeof code === "string" && code.trim() ? code.trim() : null;
+  if (typeof code === "string" && code.trim()) return code.trim();
+  // Contracted rates save the list of seasons the stay was priced in.
+  const codes = (raw as Record<string, unknown>).season_codes;
+  if (!Array.isArray(codes) || codes.length !== 1) return null;
+  return typeof codes[0] === "string" && codes[0].trim() ? codes[0].trim() : null;
 }
 
 function textFromExtracted(extracted: Record<string, unknown> | null, key: string): string | null {

@@ -1,4 +1,11 @@
-import { getCurrencyName, rateMessages } from "@pureluxe/shared";
+import {
+  cancelDateInText,
+  cancelTermsToday,
+  clientCancelText,
+  formatCancelDay,
+  getCurrencyName,
+  rateMessages,
+} from "@pureluxe/shared";
 
 import { normRoomKey } from "../rate-helpers/room-match";
 import {
@@ -272,7 +279,7 @@ function expandBoardLabel(part: string): string {
 
 /** Subtitle segments that are cancel tags, not meal plan. */
 function isCancelTagPart(part: string): boolean {
-  return /^(non[\s-]?refund|free cancel|refundable)\b/i.test(part.trim());
+  return /^(non[\s-]?refund|free cancel|refundable|cancellation charges)\b/i.test(part.trim());
 }
 
 function guestsPhrase(adults: number, children: number): string {
@@ -328,9 +335,10 @@ function comboSegmentsForQuote(
       typeof rec.max_occupancy === "number" && Number.isFinite(rec.max_occupancy)
         ? Math.floor(rec.max_occupancy)
         : adults + children;
+    const cancellation = clientCancelForStay(cancelRaw, season, null);
     const chips = clientOptionChips({
       roomName,
-      cancellation: cancelRaw,
+      cancellation: cancellation ?? cancelRaw,
       payment: payRaw,
       maxAdults: maxOcc,
       raw: {
@@ -344,7 +352,7 @@ function comboSegmentsForQuote(
       roomName,
       board,
       chips,
-      cancellation: clientRule(cancelRaw, season),
+      cancellation,
       payment: clientRule(payRaw, season) ?? (payRaw ? payRaw : null),
     });
   }
@@ -388,29 +396,46 @@ function clientRoomName(row: TripRateSnapshot, fallback: string): string {
   return parts.join(", ");
 }
 
-function formatClientDay(iso: string): string | null {
-  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
-  if (!year || !month || !day || month < 1 || month > 12) return null;
-  return `${day} ${MONTHS[month - 1]} ${year}`;
-}
+/** Supplier wording such as "Refundable; deadline 2026-12-17; fee USD 900". */
+const SUPPLIER_CANCEL_TEXT =
+  /\bdeadline \d{4}-|penalty amt|\bfee [A-Z]{3}\b|^(?:refundable|non[\s-]?refundable)\b|free cancel|\bcxl\b/i;
 
+/**
+ * Cancellation as it stands today, for the client. Supplier text is restated from its
+ * facts, because it can carry a fee at our cost. Contract rules and wording the advisor
+ * typed are kept, with a passed free-cancellation date stated in front of them.
+ */
 function clientCancelForStay(
   policy: string | null,
   season: string | null,
   raw: Record<string, unknown> | null,
 ): string | null {
+  const nights = raw?.cancel_penalty_nights;
+  const facts = {
+    refundable: typeof raw?.refundable === "boolean" ? raw.refundable : null,
+    // A date in the saved text wins, so an advisor's correction is not overridden.
+    deadline: cancelDateInText(policy) ?? (rawText(raw, "cancel_deadline") || null),
+    summary: policy,
+    penaltyNights: typeof nights === "number" ? nights : null,
+  };
   const rule = clientRule(policy, season);
-  const deadline = rawText(raw, "cancel_deadline");
-  const day = deadline ? formatClientDay(deadline) : null;
-  const source = `${rule ?? ""} ${policy ?? ""}`;
-  const nonRefundable = /\bnon[-\s]?refundable\b/i.test(source);
-  const free =
-    !nonRefundable &&
-    /free cancel|fully refundable|refundable|cancel(?:lation)? free/i.test(source);
-  if (free && day && !/\buntil\b/i.test(rule ?? "")) {
-    return `Free cancellation until ${day}.`;
+  if (!policy?.trim() || SUPPLIER_CANCEL_TEXT.test(policy)) {
+    return (
+      clientCancelText(facts) ??
+      (policy?.trim() ? "Cancellation terms will be confirmed before booking." : null)
+    );
   }
-  return rule;
+  if (!rawText(raw, "contract_id")) return rule;
+  if (!facts.deadline) return rule;
+  const { state } = cancelTermsToday(facts);
+  if (state !== "ended" && state !== "free") return rule;
+  const day = formatCancelDay(facts.deadline);
+  if (!day) return rule;
+  const lead =
+    state === "ended"
+      ? `Free cancellation ended on ${day}.`
+      : `Free cancellation until ${day}.`;
+  return rule ? `${lead} ${rule}` : lead;
 }
 
 function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRoom {
@@ -446,7 +471,7 @@ function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRo
       ? comboCancelAgree
         ? segments[0]?.cancellation
         : null
-      : row.cancellation_policy,
+      : (cancellation ?? row.cancellation_policy),
     payment: segments
       ? comboPayAgree
         ? segments[0]?.payment

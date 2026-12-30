@@ -420,6 +420,8 @@ export function pickCancelDeadline(
   rate: Record<string, unknown>,
   checkIn?: string | null,
 ): string | null {
+  // No free-cancel date on a rate whose own text says the money is not returned.
+  if (textSaysNonRefundable(rate)) return null;
   const penaltiesBlock =
     asRecord(rate.CancelPenalties) ?? asRecord(rate.CancellationPenalties);
   const penaltyRows = asArray(
@@ -505,8 +507,39 @@ function penaltyDescriptionText(
   return asString(penalty.Description) ?? asString(penalty.PolicyCode);
 }
 
-/** Refundable flag from the first Sabre cancel penalty. */
+/**
+ * True when the rate's own text says the money cannot come back, whatever Sabre's
+ * flag says. A deposit counts only when it covers the whole stay, and wording that
+ * depends on when the guest cancels does not count.
+ */
+function textSaysNonRefundable(rate: Record<string, unknown>): boolean {
+  const planName = asString(rate.RatePlanName) ?? "";
+  if (/non[\s-]*refundable/i.test(planName)) return true;
+  const texts = [
+    ...textList(rate.RoomDescriptionTexts),
+    ...textList(rate.RatePlanDescriptionTexts),
+    ...pickRateNotes(rate),
+    pickGuaranteeRule(rate) ?? "",
+  ];
+  return texts
+    .flatMap((text) => text.split(/(?<=[.!?])\s+/))
+    .some((sentence) => {
+      if (!/\bnon[\s-]*refundable\b/i.test(sentence)) return false;
+      if (/\b(?:after|within|if|once|unless|less than|prior to|becomes?|partial(?:ly)?)\b/i.test(sentence)) {
+        return false;
+      }
+      if (/\b(?:deposit|dpst|pre-?payment)\b/i.test(sentence)) {
+        return /\b(?:full|entire|total|whole|100\s*(?:%|percent|pct))/i.test(sentence);
+      }
+      return /\b(?:rate|booking|reservation|stay|offer)\b[^.]{0,30}\bnon[\s-]*refundable\b|^\W*(?:fully |this rate is )?non[\s-]*refundable(?:\s+rate)?\W*$/i.test(
+        sentence,
+      );
+    });
+}
+
+/** Refundable flag from the first Sabre cancel penalty, corrected by the rate's own text. */
 export function pickRefundable(rate: Record<string, unknown>): boolean | null {
+  if (textSaysNonRefundable(rate)) return false;
   const penaltiesBlock =
     asRecord(rate.CancelPenalties) ?? asRecord(rate.CancellationPenalties);
   for (const row of asArray(
@@ -536,6 +569,7 @@ export function pickCancellation(
     asString(rate.CancelPenalty);
   if (direct) return direct;
 
+  const saysNonRefundable = textSaysNonRefundable(rate);
   const descTexts = textList(rate.RoomDescriptionTexts);
   const advanceHint = descTexts.find((t) =>
     /non[\s-]?refundable|no changes|no credit/i.test(t),
@@ -567,7 +601,7 @@ export function pickCancellation(
       asString(penalty.CurrencyCode) ??
       asString(rate.CurrencyCode);
     const description = penaltyDescriptionText(penalty);
-    const refundable = asSabreBool(penalty.Refundable);
+    const refundable = saysNonRefundable ? false : asSabreBool(penalty.Refundable);
 
     if (refundable === false) {
       if (description) parts.push(description);
@@ -597,7 +631,7 @@ export function pickCancellation(
     }
   }
 
-  if (parts.length === 0 && advanceHint) {
+  if (parts.length === 0 && (advanceHint || saysNonRefundable)) {
     parts.push("Non-refundable");
   }
 

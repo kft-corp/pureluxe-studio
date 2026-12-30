@@ -3,6 +3,8 @@ import {
   type NormalizedRateOption,
 } from "@pureluxe/rates";
 import {
+  advisorCancelText,
+  cancelTermsToday,
   mcpRateKindLabel,
   mcpRateKindOrder,
   mcpRateMealOrder,
@@ -639,7 +641,14 @@ export function teamRateOptionFromNormalized(
   const ratePlanDescription = asRawString(raw.rate_plan_description);
   const prepaid = asRawBool(raw.prepaid);
   const paymentTiming = asRawString(raw.payment_timing);
-  const refundable = asRawBool(raw.refundable);
+  const cancelFacts = {
+    refundable: asRawBool(raw.refundable),
+    deadline: asRawString(raw.cancel_deadline),
+    summary: option.cancellation_summary,
+    penaltyNights: asRawNumber(raw.cancel_penalty_nights),
+  };
+  // Stated as of today. The saved row keeps the supplier's own flag and deadline.
+  const refundable = cancelTermsToday(cancelFacts).refundable;
   const packageRate = isPackageRate(raw, {
     rate_plan_type: ratePlanType,
     rate_plan_name: ratePlanName,
@@ -699,7 +708,7 @@ export function teamRateOptionFromNormalized(
     rate_plan_type: ratePlanType,
     rate_plan_description: ratePlanDescription,
     inclusions: option.inclusions,
-    cancellation_summary: option.cancellation_summary,
+    cancellation_summary: advisorCancelText(cancelFacts),
     payment_summary: option.payment_summary,
     availability_status: option.availability_status,
     recommended: option.recommended,
@@ -1035,9 +1044,11 @@ export function packTeamRateHotel(input: {
   const refundableOnly =
     input.refundableOnly !== undefined ? input.refundableOnly : isCompact;
 
-  const filtered = refundableOnly
+  const stillRefundable = refundableOnly
     ? allOptions.filter((option) => option.refundable !== false)
     : allOptions;
+  // Close to arrival nothing may be refundable any more. Those rates still sell.
+  const filtered = stillRefundable.length > 0 ? stillRefundable : allOptions;
 
   if (!isCompact) {
     const rooms = groupTeamRateRooms(filtered);
@@ -1787,6 +1798,13 @@ function slimMcpPriceCheckConfirmed(
     (typeof row.meal_plan === "string" && row.meal_plan.trim()) ||
     null;
   const taxAmount = typeof row.tax_amount === "number" ? row.tax_amount : null;
+  const cancelFacts = {
+    refundable: typeof row.refundable === "boolean" ? row.refundable : null,
+    deadline:
+      typeof row.cancellation_deadline === "string" ? row.cancellation_deadline : null,
+    summary:
+      typeof row.cancellation_policy === "string" ? row.cancellation_policy : null,
+  };
   return omitEmptyFields({
     amount_before_tax: row.amount_before_tax ?? null,
     amount_after_tax: row.amount_after_tax ?? null,
@@ -1794,9 +1812,9 @@ function slimMcpPriceCheckConfirmed(
     rate_plan: row.rate_plan_name ?? row.rate_plan ?? null,
     meal_plan: meal,
     inclusions: Array.isArray(row.inclusions) ? row.inclusions : [],
-    refundable: row.refundable ?? null,
+    refundable: cancelTermsToday(cancelFacts).refundable,
     cancellation_deadline: row.cancellation_deadline ?? null,
-    cancellation_policy: row.cancellation_policy ?? null,
+    cancellation_policy: advisorCancelText(cancelFacts),
     cancel_penalty_nights: row.cancel_penalty_nights ?? null,
     cancel_penalty_amount: row.cancel_penalty_amount ?? null,
     cancel_penalty_currency: row.cancel_penalty_currency ?? null,

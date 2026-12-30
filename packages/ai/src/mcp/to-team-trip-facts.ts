@@ -1,4 +1,5 @@
 import {
+  savedCancelFacts,
   shopCityFromStay,
   type ChildAgeFact,
   type TripDetail,
@@ -7,7 +8,7 @@ import {
 } from "@pureluxe/domain";
 import type { OpenRateOffer } from "@pureluxe/domain/brain";
 
-import { mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
+import { advisorCancelText, mcpMessages, mcpRateSourceLabel } from "@pureluxe/shared";
 
 import { resolveNextStep, resolveTripStage } from "../context";
 import type { TripFacts } from "../types";
@@ -24,7 +25,7 @@ function toRateFact(rate: TripRateSnapshot) {
     selected: rate.selected,
     sell_amount: rate.sell_amount,
     inclusions: rate.inclusions,
-    cancellation_policy: rate.cancellation_policy,
+    cancellation_policy: advisorCancelText(savedCancelFacts(rate)),
     payment_policy: rate.payment_policy,
     rate_ref: rate.rate_search_result_id,
     option_rank: rate.option_rank,

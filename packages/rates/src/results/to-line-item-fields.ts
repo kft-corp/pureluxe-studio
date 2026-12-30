@@ -1,3 +1,5 @@
+import { cancelTermsToday } from "@pureluxe/shared";
+
 import type { NormalizedRateOption } from "../types";
 
 /**
@@ -122,8 +124,14 @@ function complimentaryHotelLabels(
 }
 
 /** Short cancel tag so two "Twin" rates stay distinct on the quote / PDF. */
-function shortCancelTag(summary: string | null | undefined): string | null {
+function shortCancelTag(
+  summary: string | null | undefined,
+  deadline: string | null,
+): string | null {
   if (!summary?.trim()) return null;
+  if (cancelTermsToday({ summary, deadline }).state === "ended") {
+    return "Cancellation charges apply";
+  }
   if (/non[\s-]?refundable|no refund/i.test(summary)) return "Non-refund";
   const until = summary.match(/free cancel until\s+([^;]+)/i);
   if (until?.[1]) return `Free cancel until ${until[1].trim()}`;
@@ -141,7 +149,10 @@ export function toLineItemFields(
     option.room_name?.trim() ||
     `Rate (${option.rate_source_code})`;
 
-  const cancelTag = shortCancelTag(option.cancellation_summary);
+  const cancelTag = shortCancelTag(
+    option.cancellation_summary,
+    typeof option.raw?.cancel_deadline === "string" ? option.raw.cancel_deadline : null,
+  );
   const subtitleParts = [option.room_name, option.board, cancelTag].filter(
     Boolean,
   );

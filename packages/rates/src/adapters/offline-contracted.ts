@@ -10,7 +10,7 @@ import {
 import { rateMessages } from "@pureluxe/shared";
 
 import {
-  cancellationSummaryFromPolicies,
+  cancellationSummaryForStay,
   contractCancelDeadline,
   paymentSummaryFromPolicies,
 } from "../offline/contract-cancellation";
@@ -265,7 +265,10 @@ export async function searchOfflineContracted(
       cost_internal: price.cost_internal,
       rate_source_code: "offline_contracted",
       inclusions,
-      cancellation_summary: cancellationSummaryFromPolicies(contract?.policies),
+      cancellation_summary: cancellationSummaryForStay(
+        contract?.policies,
+        price.seasons,
+      ),
       payment_summary: paymentSummary,
       availability_status: "available",
       raw: {
@@ -282,6 +285,7 @@ export async function searchOfflineContracted(
         cancel_deadline: contractCancelDeadline(
           contract?.policies,
           request.check_in,
+          price.seasons,
         ),
         rate_terms: rate.notes?.trim() || null,
         room_description: rate.notes?.trim() || null,

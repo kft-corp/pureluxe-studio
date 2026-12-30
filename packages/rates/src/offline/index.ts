@@ -1,5 +1,6 @@
 export {
   cancellationLinesFromPolicies,
+  cancellationSummaryForStay,
   cancellationSummaryFromPolicies,
   contractCancelDeadline,
   paymentSummaryFromPolicies,

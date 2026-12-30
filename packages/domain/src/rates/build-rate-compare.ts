@@ -6,7 +6,7 @@ import type {
   RateCompareRoomSegment,
 } from "@pureluxe/shared";
 import type { NormalizedRateOption, RateSourceCode } from "@pureluxe/rates";
-import { rateMessages, rateSourceLabel } from "@pureluxe/shared";
+import { advisorCancelText, cancelTermsToday, rateMessages, rateSourceLabel } from "@pureluxe/shared";
 
 import { formatRoomMoney, roundMoney } from "../rate-helpers/price-math";
 
@@ -275,11 +275,14 @@ function splitRoomAndOffer(
   return { room: roomName, offer: null };
 }
 
+const CANCEL_ENDED_CHIP = "Cancellation charges apply";
+
 function cancelFamily(
   summary: string | null | undefined,
-): "non_refundable" | "refundable" | "other" | "unknown" {
+): "non_refundable" | "refundable" | "ended" | "other" | "unknown" {
   const text = summary?.trim().toLowerCase() ?? "";
   if (!text) return "unknown";
+  if (/free cancellation ended/.test(text)) return "ended";
   if (/non[\s-]?refundable|no refund|no changes|no credit/.test(text)) {
     return "non_refundable";
   }
@@ -294,6 +297,7 @@ function cancelFamilyLabel(
   summary: string | null,
 ): string | null {
   if (family === "non_refundable") return "Non-refund";
+  if (family === "ended") return CANCEL_ENDED_CHIP;
   if (family === "refundable") {
     // Prefer Sabre "Free cancel until 17 Dec 2026" over bare "Free cancel".
     const until = summary?.match(
@@ -880,12 +884,21 @@ function toRoom(
 ): RateCompareRoom {
   const teamCost = option.cost_internal;
   const nightCount = nights != null && nights > 0 ? nights : 1;
-  const cancelByAbsolute = parseCancelByDate(
-    option.cancellation_summary,
-    option.raw,
-  );
-  const cancel = shortLine(option.cancellation_summary, 140);
-  const cancelDaysFromText = parseCancelDays(option.cancellation_summary);
+  const cancelFacts = {
+    refundable:
+      typeof option.raw?.refundable === "boolean" ? option.raw.refundable : null,
+    deadline: asStringRaw(option.raw?.cancel_deadline),
+    summary: option.cancellation_summary,
+  };
+  const cancelEnded = cancelTermsToday(cancelFacts).state === "ended";
+  // A passed date is stated in the cancel text, never offered as a cancel-by date.
+  const cancelByAbsolute = cancelEnded
+    ? null
+    : parseCancelByDate(option.cancellation_summary, option.raw);
+  const cancel = shortLine(advisorCancelText(cancelFacts), 140);
+  const cancelDaysFromText = cancelEnded
+    ? null
+    : parseCancelDays(option.cancellation_summary);
   const cancelBy =
     cancelByAbsolute ??
     (cancelDaysFromText != null ? addDaysIso(checkIn, -cancelDaysFromText) : null);
@@ -935,7 +948,9 @@ function toRoom(
 
   const family = cancelFamily(option.cancellation_summary);
   let cancelBit: string | null = null;
-  if (family === "non_refundable") {
+  if (cancelEnded) {
+    cancelBit = CANCEL_ENDED_CHIP;
+  } else if (family === "non_refundable") {
     cancelBit = cancelFamilyLabel(family, option.cancellation_summary);
   } else if (family === "refundable") {
     cancelBit = cancelByAbsolute
