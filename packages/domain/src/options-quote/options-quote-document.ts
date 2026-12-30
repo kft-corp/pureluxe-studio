@@ -14,6 +14,12 @@ import {
 } from "../rates/rate-benefit-lines";
 import type { TripDetail, TripRateSnapshot, TripStaySnapshot } from "../trip/trip-detail";
 
+import {
+  clientCancellationText,
+  clientPaymentText,
+  type CostFacts,
+} from "../quotes/cost-wording";
+import { nightsBetween } from "../bookings/booking-dates";
 import { boardClientLabel, toClientLine } from "./client-wording";
 import { clientBedLabel, clientOptionChips } from "./option-chips";
 
@@ -309,6 +315,7 @@ function asSegmentGuests(value: unknown, fallback: number): number {
 function comboSegmentsForQuote(
   raw: Record<string, unknown> | null | undefined,
   season: string | null,
+  costs: CostFacts,
 ): OptionsQuoteRoomSegment[] | null {
   if (raw?.sabre_multi_occupancy !== true) return null;
   const rows = raw.sabre_occupancy_segments;
@@ -339,7 +346,7 @@ function comboSegmentsForQuote(
       rec.room_raw && typeof rec.room_raw === "object"
         ? (rec.room_raw as Record<string, unknown>)
         : null;
-    const cancellation = clientCancelForStay(cancelRaw, season, roomRaw);
+    const cancellation = clientCancelForStay(cancelRaw, season, roomRaw, costs);
     const chips = clientOptionChips({
       roomName,
       cancellation: cancellation ?? cancelRaw,
@@ -357,7 +364,7 @@ function comboSegmentsForQuote(
       board,
       chips,
       cancellation,
-      payment: clientRule(payRaw, season) ?? (payRaw ? payRaw : null),
+      payment: clientPaymentText(clientRule(payRaw, season) ?? payRaw, costs),
     });
   }
   return segments.length >= 2 ? segments : null;
@@ -413,6 +420,7 @@ function clientCancelForStay(
   policy: string | null,
   season: string | null,
   raw: Record<string, unknown> | null,
+  costs: CostFacts,
 ): string | null {
   const nights = raw?.cancel_penalty_nights;
   const facts = {
@@ -422,7 +430,7 @@ function clientCancelForStay(
     summary: policy,
     penaltyNights: typeof nights === "number" ? nights : null,
   };
-  const rule = clientRule(policy, season);
+  const rule = clientCancellationText(clientRule(policy, season), costs);
   if (!policy?.trim() || SUPPLIER_CANCEL_TEXT.test(policy)) {
     return (
       clientCancelText(facts) ??
@@ -442,6 +450,18 @@ function clientCancelForStay(
   return rule ? `${lead} ${rule}` : lead;
 }
 
+/** Our cost on a Trip Builder room, so supplier wording that repeats it stays off the PDF. */
+function costFactsOfRow(row: TripRateSnapshot, stay: TripStaySnapshot): CostFacts {
+  return {
+    cost: Number(row.cost_internal ?? 0),
+    currency: row.currency?.trim().toUpperCase() || null,
+    clientPrice: row.sell_amount == null ? null : Number(row.sell_amount),
+    clientCurrency: row.currency?.trim().toUpperCase() || null,
+    rooms: stay.rooms ?? 1,
+    nights: nightsBetween(stay.check_in, stay.check_out) ?? 1,
+  };
+}
+
 function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRoom {
   const currency = row.currency?.trim() || null;
   const raw = row.subtitle?.trim() || row.title.trim();
@@ -453,12 +473,13 @@ function roomLine(row: TripRateSnapshot, stay: TripStaySnapshot): OptionsQuoteRo
     .map((part) => expandBoardLabel(part))
     .filter(Boolean);
   const season = row.season_code?.trim() || null;
-  const segments = comboSegmentsForQuote(row.extracted_raw, season);
+  const costs = costFactsOfRow(row, stay);
+  const segments = comboSegmentsForQuote(row.extracted_raw, season, costs);
   // Joined cancel/payment on a combo is misleading when rooms differ — segments own it.
   const cancellation = segments
     ? null
-    : clientCancelForStay(row.cancellation_policy, season, row.extracted_raw);
-  const payment = segments ? null : clientRule(row.payment_policy, season);
+    : clientCancelForStay(row.cancellation_policy, season, row.extracted_raw, costs);
+  const payment = segments ? null : clientPaymentText(clientRule(row.payment_policy, season), costs);
   const comboCancelAgree =
     segments != null &&
     new Set(

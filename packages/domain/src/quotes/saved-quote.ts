@@ -30,6 +30,10 @@ import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { reopenSentQuote } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
 import { setJourneyStatus } from "../trip/set-journey-status";
+import { costShownInQuote } from "./cost-wording";
+
+/** How many places one refusal lists. The rest show on the next save. */
+const MAX_COST_NOTES = 8;
 
 type RoomInput = SavedQuoteInput["hotels"][number]["rooms"][number];
 /** A saved rate before this quote's price is put on it. */
@@ -319,6 +323,14 @@ export async function saveQuote(
     }
     const latest = await findLatestTripQuote(context.tripId);
     const next = buildQuote(input, await rateSources(input, context, latest?.rates ?? []));
+    const shown = costShownInQuote(next.quote, next.rates);
+    if (shown.length > 0) {
+      throw new AppError({
+        userMessage: `Not saved, because the client would see our cost. ${shown.slice(0, MAX_COST_NOTES).join(". ")}. Write deposits and fees as a percentage, a number of nights, or an amount of the client price, then save again.`,
+        code: "quotes.cost_shown",
+        status: 409,
+      });
+    }
     if (
       latest &&
       sameJson(next.quote, latest.quote) &&

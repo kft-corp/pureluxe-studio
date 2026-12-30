@@ -225,6 +225,18 @@ describe("saving a quote", () => {
   });
 });
 
+describe("a quote that shows our cost", () => {
+  it("is not saved, and the reply says where", async () => {
+    const payment = "Deposit JPY 500,000 at booking.";
+    await expect(save(quote([room({ payment })]))).rejects.toMatchObject({
+      code: "quotes.cost_shown",
+      userMessage: expect.stringContaining("payment, shows JPY 500,000"),
+    });
+    expect(db.quotes).toEqual([]);
+    expect(await save(quote([room({ payment: "50% deposit at booking." })]))).toMatchObject({ version: 1 });
+  });
+});
+
 describe("saving it again", () => {
   it("adds a version and leaves the earlier one as it was", async () => {
     await save(quote([room()]));
