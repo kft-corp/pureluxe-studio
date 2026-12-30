@@ -1,6 +1,6 @@
 import type { RatePriceCheck } from "@pureluxe/db";
 import {
-  isWaldorfAstoriaMaldives,
+  liveRatesOff,
   normalizeRate,
   type NormalizedRateOption,
   type RawRateInput,
@@ -133,9 +133,9 @@ export async function resolveQuoteRateByRef(input: {
     });
   }
   const live = isGds(saved);
-  if (live && isWaldorfAstoriaMaldives(ticket.hotel_name)) {
+  if (live && (await liveRatesOff({ propertyId: saved.property_id, name: ticket.hotel_name }))) {
     throw new AppError({
-      userMessage: rateMessages.error.priceCheckWaldorf,
+      userMessage: rateMessages.error.priceCheckLiveRatesOff,
       code: "rates.price_check_plan_missing",
       status: 409,
     });

@@ -76,6 +76,9 @@ export const ratesAdminMessages = {
     activeHelp: "Show or hide in rate search.",
     preferredLabel: "Preferred partner",
     preferredHelp: "Highlight as a preferred supplier.",
+    liveRatesLabel: "Live rates",
+    liveRatesHelp:
+      "Off: never searched on Sabre. Only contracted or pasted rates are used.",
     bookingNotesLabel: "Booking notes",
     bookingNotesHelp: "Internal notes for advisors.",
     bookingNotesSave: "Save notes",

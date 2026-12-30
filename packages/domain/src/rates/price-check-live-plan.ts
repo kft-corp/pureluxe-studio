@@ -4,7 +4,7 @@ import {
   shopCityFromStay,
 } from "@pureluxe/db";
 import {
-  isWaldorfAstoriaMaldives,
+  liveRatesOff,
   mapHotelDetailsToQuotes,
   normalizeRate,
   preferredShoppingSabreHotelCode,
@@ -98,7 +98,7 @@ async function resolveHotelCode(input: {
   hotelName: string;
   propertyId: string | null;
   contracted: boolean;
-  waldorf: boolean;
+  contractOnly: boolean;
 }> {
   const match = await matchPropertyByName(input.hotel, {
     destination: input.destination,
@@ -113,22 +113,19 @@ async function resolveHotelCode(input: {
     });
   }
   if (match.status === "linked" && match.property) {
-    const waldorf = isWaldorfAstoriaMaldives(
-      match.property.name,
-      match.property.aliases,
-    );
+    const contractOnly = match.property.live_rates_enabled === false;
     const contracts = await listActivePropertyContractsForProperty(match.property.id);
     const supplier = await findSupplierCode(match.property.id, "sabre");
     const hotelCode = preferredShoppingSabreHotelCode(
       supplier?.supplier_property_code,
     );
-    if (!hotelCode && (contracts.length > 0 || waldorf)) {
+    if (!hotelCode && (contracts.length > 0 || contractOnly)) {
       return {
         hotelCode: "",
         hotelName: match.property.name,
         propertyId: match.property.id,
         contracted: true,
-        waldorf,
+        contractOnly,
       };
     }
     if (!hotelCode) {
@@ -143,7 +140,7 @@ async function resolveHotelCode(input: {
       hotelName: match.property.name,
       propertyId: match.property.id,
       contracted: contracts.length > 0,
-      waldorf,
+      contractOnly,
     };
   }
   const open = await resolveOpenHotelForRates({
@@ -169,7 +166,7 @@ async function resolveHotelCode(input: {
     hotelName: open.hotelName,
     propertyId: null,
     contracted: false,
-    waldorf: isWaldorfAstoriaMaldives(open.hotelName),
+    contractOnly: await liveRatesOff({ name: open.hotelName }),
   };
 }
 
@@ -195,7 +192,7 @@ export async function priceCheckLivePlan(
     checkIn: input.checkIn,
     checkOut: input.checkOut,
   });
-  if (resolved.waldorf || resolved.contracted) {
+  if (resolved.contractOnly || resolved.contracted) {
     const header = `**Price check · ${room}** · ${resolved.hotelName}`;
     return {
       result: await contractedAvailabilityPriceCheck({

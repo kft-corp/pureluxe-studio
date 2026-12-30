@@ -8,6 +8,7 @@ vi.mock("@pureluxe/rates", async (original) => ({
 }));
 vi.mock("@pureluxe/db", async (original) => ({
   ...(await original<typeof import("@pureluxe/db")>()),
+  listPropertiesWithoutLiveRates: async () => [],
   updateRatePriceCheck: updateTicket,
 }));
 

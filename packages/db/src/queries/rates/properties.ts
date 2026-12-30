@@ -15,7 +15,7 @@ import type {
 import { logSabreHotelIdentity } from "./sabre-hotel-log";
 
 const PROPERTY_COLUMNS =
-  "id, name, destination, brand, chain, city, country, region, property_type, destination_profile_id, aliases, kb_country_id, kb_city_id, default_currency, min_markup_percent, contracting_entity_name, default_commission, commission_channel, commissionable, relationship_strength, booking_notes, vip_contact_notes, reservations_email, general_phone, preferred_partner, sabre_status, sabre_checked_at, external_key, active, created_at, updated_at";
+  "id, name, destination, brand, chain, city, country, region, property_type, destination_profile_id, aliases, kb_country_id, kb_city_id, default_currency, min_markup_percent, contracting_entity_name, default_commission, commission_channel, commissionable, relationship_strength, booking_notes, vip_contact_notes, reservations_email, general_phone, preferred_partner, live_rates_enabled, sabre_status, sabre_checked_at, external_key, active, created_at, updated_at";
 
 /** Active curated hotel by id. */
 export async function findActivePropertyById(
@@ -152,6 +152,7 @@ export type UpdatePropertyInput = {
   kb_city_id?: string | null;
   destination_profile_id?: string | null;
   preferred_partner?: boolean;
+  live_rates_enabled?: boolean;
   booking_notes?: string | null;
   default_currency?: string;
   default_commission?: number | null;
@@ -192,6 +193,18 @@ export async function updateProperty(
   }
 
   return data as Property | null;
+}
+
+/** Hotels with live rates switched off. A short list, read fresh so a change applies at once. */
+export async function listPropertiesWithoutLiveRates(): Promise<
+  Array<Pick<Property, "id" | "name" | "aliases">>
+> {
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase.from("properties").select("id, name, aliases").eq("live_rates_enabled", false),
+  );
+  if (error) throw dbQueryError(error);
+  return (data ?? []) as Array<Pick<Property, "id" | "name" | "aliases">>;
 }
 
 /** Active properties whose name contains the text (case-insensitive). */

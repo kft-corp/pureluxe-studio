@@ -47,6 +47,7 @@ export {
   updateContractedRate,
   updateContractOffer,
   updateHotelPriceTierByPropertyId,
+  listPropertiesWithoutLiveRates,
   updateProperty,
   updatePropertyAliases,
   updatePropertyContract,

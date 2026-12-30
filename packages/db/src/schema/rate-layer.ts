@@ -208,6 +208,8 @@ export type Property = {
   general_phone: string | null;
   /** Preferred-partner badge (026). */
   preferred_partner: boolean;
+  /** False: never searched or price-checked on Sabre (062). */
+  live_rates_enabled: boolean;
   /** Sabre connectivity status (047): unchecked | mapped | not_on_sabre. */
   sabre_status?: PropertySabreStatus;
   /** When Sabre connectivity was last verified (047). */

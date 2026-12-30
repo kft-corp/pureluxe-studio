@@ -1,5 +1,5 @@
 import {
-  isWaldorfAstoriaMaldives,
+  liveRatesOff,
   priceCheckSabreRate,
   type NormalizedRateOption,
   type PriceCheckSabreResult,
@@ -393,6 +393,7 @@ export async function resolveSelectedQuoteRate(
       cache: input.shopCache,
     });
 
+  const contractOnly = await liveRatesOff({ name: hotel });
   let outcomes = await shopOnce(false);
   let hotelOutcome = matchHotelOutcome(outcomes, hotel);
   let matched: NormalizedRateOption | null = null;
@@ -409,13 +410,13 @@ export async function resolveSelectedQuoteRate(
     if (
       !(cause instanceof AppError) ||
       cause.code !== "trips.quote_plan_missing" ||
-      isWaldorfAstoriaMaldives(hotel)
+      contractOnly
     ) {
       throw cause;
     }
   }
 
-  if (!matched && !isWaldorfAstoriaMaldives(hotel)) {
+  if (!matched && !contractOnly) {
     outcomes = await shopOnce(true);
     hotelOutcome = matchHotelOutcome(outcomes, hotel);
     if (!hotelOutcome) {

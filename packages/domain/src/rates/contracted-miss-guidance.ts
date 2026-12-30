@@ -1,6 +1,6 @@
 import {
   inspectContractedStayMiss,
-  isWaldorfAstoriaMaldives,
+  liveRatesOff,
   suggestContractedStayAlternatives,
   type SearchRatesRequest,
 } from "@pureluxe/rates";
@@ -123,19 +123,19 @@ export async function withContractedMissGuidance(
   };
 
   const nearby = await suggestContractedStayAlternatives({ request, miss });
-  const waldorf = isWaldorfAstoriaMaldives(outcome.hotel);
+  const contractOnly = await liveRatesOff({ propertyId });
   const liveShown =
-    !waldorf && outcome.status === "ok" && outcome.options.length > 0;
-  const liveRates: ContractMissGuidance["live_rates"] = waldorf
+    !contractOnly && outcome.status === "ok" && outcome.options.length > 0;
+  const liveRates: ContractMissGuidance["live_rates"] = contractOnly
     ? "skipped"
     : liveShown
       ? "shown"
       : "none";
   const existingNote = liveShown ? outcome.note : null;
-  const waldorfNote =
-    waldorf &&
-    !(existingNote ?? "").includes(rateMessages.warn.waldorfNoGds)
-      ? rateMessages.warn.waldorfNoGds
+  const liveRatesOffNote =
+    contractOnly &&
+    !(existingNote ?? "").includes(rateMessages.warn.liveRatesOff)
+      ? rateMessages.warn.liveRatesOff
       : null;
   const note = joinNotes(
     missNote({
@@ -145,7 +145,7 @@ export async function withContractedMissGuidance(
       liveRates: liveShown,
     }),
     existingNote,
-    waldorfNote,
+    liveRatesOffNote,
   );
   const contract_miss = contractMissKeys({
     kind: miss.kind,

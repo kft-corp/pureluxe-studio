@@ -22,6 +22,7 @@ vi.mock("@pureluxe/db", async (original) => {
   });
   return {
     ...(await original<typeof import("@pureluxe/db")>()),
+    listPropertiesWithoutLiveRates: async () => [],
     insertRatePriceChecks: vi.fn(async (rows: Array<Record<string, any>>) => {
       const saved = rows.map((row) => ({
         ...json(row),
