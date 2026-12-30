@@ -144,6 +144,7 @@ export const mcpMessages = {
     quoteLines: "Call quote_list_lines, then retry with an id from that list.",
     preview: "Save the quote with quote_save first.",
     sendStale: "Search rates again before marking the quote sent.",
+    quoteVersion: "Call quote_get and pick a version from versions.",
     quoteConflict: "Call quote_get, check what changed, then save the whole quote again.",
     undoNone: "Say there is nothing left to undo on this trip.",
     shiftDays: "Ask how many days to move the trip, earlier or later.",
@@ -281,6 +282,7 @@ function mcpNegativeNextStep(code: string, status: McpNegativeResult["status"]):
     return mcpMessages.negative.locked;
   }
   if (code === "trips.rates_stale") return mcpMessages.negative.sendStale;
+  if (code === "quotes.version_not_found") return mcpMessages.negative.quoteVersion;
   if (code === "quotes.save_conflict") return mcpMessages.negative.quoteConflict;
   if (code === "trips.undo_none") return mcpMessages.negative.undoNone;
   if (code === "trips.options_not_ready" || code === "trips.quote_file_missing") {

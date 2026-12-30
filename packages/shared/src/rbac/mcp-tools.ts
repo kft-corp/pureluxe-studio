@@ -30,6 +30,7 @@ export const TEAM_MCP_TOOL_PERMISSIONS: Record<string, string> = {
   trip_shift_dates: "trip_builder.write",
   trip_undo: "trip_builder.write",
   quote_save: "trip_builder.write",
+  quote_restore: "trip_builder.write",
   quote_get: "trip_builder.read",
   quote_send: "trip_builder.write",
   booking_record: "bookings.write",

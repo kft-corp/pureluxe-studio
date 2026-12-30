@@ -50,11 +50,13 @@ export function JourneyPage({
   journey,
   canWrite,
   canBook,
+  canRestoreQuote,
 }: {
   journey: JourneyPageModel;
   canWrite: boolean;
   /** May record a booking from the saved quote. */
   canBook: boolean;
+  canRestoreQuote: boolean;
 }) {
   const meta = [
     journey.partyLabel,
@@ -141,7 +143,7 @@ export function JourneyPage({
 
       <JourneyAdvisorPath journey={journey} />
 
-      <JourneySavedQuote journey={journey} canBook={canBook} />
+      <JourneySavedQuote journey={journey} canBook={canBook} canRestore={canRestoreQuote} />
 
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.9fr)]">
         <ContentSection

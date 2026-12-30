@@ -434,8 +434,12 @@ export {
 } from "./mcp";
 export {
   recordQuoteBookingSchema,
+  restoreQuoteSchema,
   savedQuoteInputSchema,
+  savedQuoteReadSchema,
   type RecordQuoteBookingInput,
+  type RestoreQuoteInput,
+  type SavedQuoteReadInput,
   type SavedQuoteInput,
 } from "./saved-quote";
 export {

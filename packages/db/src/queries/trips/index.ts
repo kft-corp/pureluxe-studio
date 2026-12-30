@@ -33,6 +33,7 @@ export {
 export {
   findLatestTripQuote,
   findLatestTripQuoteContent,
+  findTripQuoteVersion,
   hasTripQuote,
   listTripQuoteContents,
   insertTripQuote,

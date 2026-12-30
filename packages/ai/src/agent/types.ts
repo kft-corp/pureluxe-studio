@@ -1,4 +1,9 @@
-import type { RecordQuoteBookingInput, SavedQuoteInput } from "@pureluxe/shared";
+import type {
+  RecordQuoteBookingInput,
+  RestoreQuoteInput,
+  SavedQuoteInput,
+  SavedQuoteReadInput,
+} from "@pureluxe/shared";
 import type { DeskToolHandlers } from "../tools";
 import type { TripFacts } from "../types";
 import type { TeamRateSnapshot } from "@pureluxe/domain";
@@ -238,7 +243,9 @@ export type AgentTurnRequest =
 /** Connector-only quote actions. The quote is saved as data; Claude makes the document. */
 export type TeamQuoteHandlers = {
   saveQuote(input: SavedQuoteInput): Promise<unknown>;
-  getQuote(): Promise<unknown>;
+  getQuote(input: SavedQuoteReadInput): Promise<unknown>;
+  /** Saves a copy of an earlier version as the newest. */
+  restoreQuote(input: RestoreQuoteInput): Promise<unknown>;
   /** Records a booking made outside Studio. Books nothing. */
   recordBooking(input: RecordQuoteBookingInput): Promise<unknown>;
 };

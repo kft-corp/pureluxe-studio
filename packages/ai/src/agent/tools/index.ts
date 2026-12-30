@@ -29,7 +29,7 @@ import {
   quoteSetWordingTool,
   ratesUsePastedQuoteTool,
 } from "./quote";
-import { bookingRecordTool, quoteGetTool, quoteSaveTool } from "./quote-save";
+import { bookingRecordTool, quoteGetTool, quoteRestoreTool, quoteSaveTool } from "./quote-save";
 import {
   ratesGetSnapshotTool,
   ratesPriceCheckTool,
@@ -100,6 +100,7 @@ export const HOME_AGENT_TOOLS: readonly AgentToolSpec<ToolSchema, HomeAgentHandl
 export const CONNECTOR_AGENT_TOOLS: readonly AgentToolSpec<ToolSchema, TeamQuoteHandlers>[] = [
   quoteSaveTool,
   quoteGetTool,
+  quoteRestoreTool,
   bookingRecordTool,
 ];
 

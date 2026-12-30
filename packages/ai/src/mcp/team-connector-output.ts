@@ -453,7 +453,7 @@ const placeNotesOutputSchema = z
   })
   .passthrough();
 
-/** quote_save and quote_get. quote is client-facing; advisor_only never is. */
+/** quote_save, quote_restore, and quote_get. quote is client-facing; advisor_only never is. */
 const savedQuoteOutputSchema = z
   .object({
     ...tripAttach,
@@ -464,6 +464,7 @@ const savedQuoteOutputSchema = z
     sent_at: z.string().nullable().optional(),
     quote: z.unknown().optional(),
     advisor_only: z.unknown().optional(),
+    versions: z.array(z.unknown()).optional(),
   })
   .passthrough();
 
@@ -544,6 +545,7 @@ const OUTPUT_BY_TOOL: Record<string, ZodTypeAny> = {
   trip_get: tripGetOutputSchema,
   quote_save: savedQuoteOutputSchema,
   quote_get: savedQuoteOutputSchema,
+  quote_restore: savedQuoteOutputSchema,
   booking_record: bookingRecordOutputSchema,
 };
 

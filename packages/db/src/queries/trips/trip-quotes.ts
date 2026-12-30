@@ -20,6 +20,24 @@ export async function findLatestTripQuote(tripId: string): Promise<TripQuote | n
   return data as unknown as TripQuote | null;
 }
 
+/** One saved version, with the team-only rates behind it. */
+export async function findTripQuoteVersion(
+  tripId: string,
+  version: number,
+): Promise<TripQuote | null> {
+  const supabase = getServiceClient();
+  const { data, error } = await runSupabaseQuery(() =>
+    supabase
+      .from("trip_quotes")
+      .select(QUOTE_COLUMNS)
+      .eq("trip_id", tripId)
+      .eq("version", version)
+      .maybeSingle(),
+  );
+  if (error) throw dbQueryError(error);
+  return data as unknown as TripQuote | null;
+}
+
 /** The newest saved quote without the rates behind it, which are large. */
 export async function findLatestTripQuoteContent(
   tripId: string,
