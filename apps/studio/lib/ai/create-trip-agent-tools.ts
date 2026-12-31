@@ -12,6 +12,7 @@ import {
   editQuoteLines,
   getTeamClientBrief,
   markClientBriefOnTrip,
+  markSavedQuoteSent,
   getTripDetail,
   getTripReadiness,
   listOpenRateOffers,
@@ -539,7 +540,10 @@ export function createTripAgentTools(options: Options): TripAgentHandlers {
         actor,
         await usePastedQuote(change("rates_use_pasted_quote", input, call), input),
       ),
-    sendQuote: (call) => sendQuote(change("quote_send", {}, call)),
+    sendQuote: async (call) => {
+      const context = change("quote_send", {}, call);
+      return (await markSavedQuoteSent(context)) ?? sendQuote(context);
+    },
     selectFinal: (input, call) =>
       selectQuoteFinal(change("quote_select_final", input, call), input),
     acceptAndSelect: (input, call) =>

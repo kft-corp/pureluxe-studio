@@ -28,6 +28,25 @@ export const tripMessages = {
     roomNotOnQuote: "That room is not on the saved quote. Use a rate_ref from the saved quote.",
     bookNeedsSentQuote:
       "Mark the quote as sent first, so Studio knows which version the client accepted.",
+    quoteUnknownRate: (hotel: string, room: string) =>
+      `${room} at ${hotel}: that rate is not saved on this trip. Search rates again, then save with the new rate_ref.`,
+    quoteCostShown: (notes: string) =>
+      `Not saved, because the client would see our cost. ${notes}. Write deposits and fees as a percentage, a number of nights, or an amount of the client price, then save again.`,
+    quoteSaveConflict:
+      "Another save of this quote finished first. Read the saved quote, then save again.",
+    quoteVersionMissing: (version: number) =>
+      `This trip has no saved quote version ${version}.`,
+    quoteStayNeeded: (checkIn: string, checkOut: string) =>
+      `Say which stay this room is for. ${checkIn} to ${checkOut} does not match exactly one stay on the trip.`,
+    quoteBookedCostNeeded: (
+      quoteCurrency: string,
+      quoteCost: number,
+      checkedCurrency: string,
+      checkedCost: number,
+    ) =>
+      `The quote has our cost as ${quoteCurrency} ${quoteCost}, but the last price check found ${checkedCurrency} ${checkedCost}. Say which cost was booked, in ${quoteCurrency}.`,
+    quoteAlreadyBooked: (room: string, hotel: string, reference: string) =>
+      `${room} at ${hotel} is already recorded under ${reference}. Change it in Bookings.`,
     notFound: "We couldn't find that trip.",
     listFailed: "We couldn't load trips. Refresh and try again.",
     forbidden: "You can only open trips assigned to you.",

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { RecordBookingButton } from "@/components/trips/record-booking-button";
 import { RestoreQuoteButton } from "@/components/trips/restore-quote-button";
@@ -116,9 +117,8 @@ function QuoteContent({
 }: {
   quote: SavedQuoteContentModel;
   /** Buttons for a room. index counts rooms across the whole quote. */
-  roomAction?: (room: SavedQuoteRoomModel, index: number) => React.ReactNode;
+  roomAction?: (room: SavedQuoteRoomModel, index: number) => ReactNode;
 }) {
-  let index = -1;
   return (
     <div className="space-y-5 px-5 py-4 sm:px-6">
       <div>
@@ -130,54 +130,59 @@ function QuoteContent({
         ) : null}
       </div>
 
-      {quote.hotels.map((hotel, hotelIndex) => (
-        <div key={hotelIndex}>
-          <h3 className="wrap-break-word text-sm font-semibold text-ink">
-            {hotel.name}
-            {hotel.city ? <span className="font-normal text-ink-muted"> · {hotel.city}</span> : null}
-          </h3>
-          {[hotel.about, ...hotel.notes].filter(Boolean).map((line, lineIndex) => (
-            <p key={lineIndex} className="mt-1 whitespace-pre-line wrap-break-word text-sm text-ink-muted">
-              {line}
-            </p>
-          ))}
-          <ul className="mt-2 divide-y divide-border/70 rounded-xl border border-border/70">
-            {hotel.rooms.map((room) => {
-              index += 1;
-              return (
-                <li key={index} className="px-4 py-3">
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                    <div className="min-w-0 flex-1 basis-56">
-                      <p className="wrap-break-word text-sm font-medium text-ink">{room.name}</p>
-                      <p className="mt-0.5 wrap-break-word text-xs text-ink-muted">{room.stay}</p>
+      {quote.hotels.map((hotel, hotelIndex) => {
+        const firstRoomIndex = quote.hotels
+          .slice(0, hotelIndex)
+          .reduce((count, row) => count + row.rooms.length, 0);
+        return (
+          <div key={hotelIndex}>
+            <h3 className="wrap-break-word text-sm font-semibold text-ink">
+              {hotel.name}
+              {hotel.city ? <span className="font-normal text-ink-muted"> · {hotel.city}</span> : null}
+            </h3>
+            {[hotel.about, ...hotel.notes].filter(Boolean).map((line, lineIndex) => (
+              <p key={lineIndex} className="mt-1 whitespace-pre-line wrap-break-word text-sm text-ink-muted">
+                {line}
+              </p>
+            ))}
+            <ul className="mt-2 divide-y divide-border/70 rounded-xl border border-border/70">
+              {hotel.rooms.map((room, roomIndex) => {
+                const index = firstRoomIndex + roomIndex;
+                return (
+                  <li key={index} className="px-4 py-3">
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                      <div className="min-w-0 flex-1 basis-56">
+                        <p className="wrap-break-word text-sm font-medium text-ink">{room.name}</p>
+                        <p className="mt-0.5 wrap-break-word text-xs text-ink-muted">{room.stay}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                        <p className="text-sm font-semibold tabular-nums text-ink">{room.price}</p>
+                        {roomAction?.(room, index)}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                      <p className="text-sm font-semibold tabular-nums text-ink">{room.price}</p>
-                      {roomAction?.(room, index)}
-                    </div>
-                  </div>
-                  {room.terms.length > 0 ? (
-                    <dl className="mt-2 space-y-1.5 text-sm">
-                      {room.terms.map((term) => (
-                        <div key={term.label} className="sm:flex sm:gap-3">
-                          <dt className="shrink-0 text-ink-muted sm:w-24">{term.label}</dt>
-                          <dd className="min-w-0 text-ink">
-                            {term.lines.map((line, lineIndex) => (
-                              <p key={lineIndex} className="whitespace-pre-line wrap-break-word">
-                                {line}
-                              </p>
-                            ))}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+                    {room.terms.length > 0 ? (
+                      <dl className="mt-2 space-y-1.5 text-sm">
+                        {room.terms.map((term) => (
+                          <div key={term.label} className="sm:flex sm:gap-3">
+                            <dt className="shrink-0 text-ink-muted sm:w-24">{term.label}</dt>
+                            <dd className="min-w-0 text-ink">
+                              {term.lines.map((line, lineIndex) => (
+                                <p key={lineIndex} className="whitespace-pre-line wrap-break-word">
+                                  {line}
+                                </p>
+                              ))}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
 
       {quote.extras.length > 0 ? (
         <div>

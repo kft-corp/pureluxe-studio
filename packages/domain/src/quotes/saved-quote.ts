@@ -16,7 +16,6 @@ import {
 import {
   AppError,
   isRateShopFreshForSend,
-  rateMessages,
   tripMessages,
   type SavedQuoteInput,
 } from "@pureluxe/shared";
@@ -28,6 +27,7 @@ import {
   type TripChangeContext,
   type TripChangeResult,
 } from "../actions/with-trip-change";
+import { stayForTicket } from "../rates/quote-rate-by-ref";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { reopenSentQuote } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
@@ -157,10 +157,33 @@ function fromSupplierQuote(
 
 function unknownRate(hotel: string, room: string): AppError {
   return new AppError({
-    userMessage: `${room} at ${hotel}: ${rateMessages.error.unknownRateRef}`,
+    userMessage: tripMessages.error.quoteUnknownRate(hotel, room),
     code: "trips.unknown_rate_ref",
     status: 409,
   });
+}
+
+/** A quoted rate must still match one stay on the trip, with the same dates and party. */
+function requireQuotedRatesFitStays(
+  trip: TripDetail,
+  sources: Array<
+    Pick<RateSource, "hotel" | "check_in" | "check_out" | "rooms" | "adults" | "children">
+  >,
+): void {
+  for (const source of sources) {
+    stayForTicket(
+      {
+        hotel_name: source.hotel,
+        check_in: source.check_in,
+        check_out: source.check_out,
+        rooms: source.rooms,
+        adults: source.adults,
+        children: source.children,
+      },
+      trip.stays,
+      null,
+    );
+  }
 }
 
 /**
@@ -341,7 +364,7 @@ async function addVersion(
   const shown = costShownInQuote(next.quote, next.rates);
   if (shown.length > 0) {
     throw new AppError({
-      userMessage: `Not saved, because the client would see our cost. ${shown.slice(0, MAX_COST_NOTES).join(". ")}. Write deposits and fees as a percentage, a number of nights, or an amount of the client price, then save again.`,
+      userMessage: tripMessages.error.quoteCostShown(shown.slice(0, MAX_COST_NOTES).join(". ")),
       code: "quotes.cost_shown",
       status: 409,
     });
@@ -355,7 +378,7 @@ async function addVersion(
   });
   if (!saved) {
     throw new AppError({
-      userMessage: "Another save of this quote finished first. Read the saved quote, then save again.",
+      userMessage: tripMessages.error.quoteSaveConflict,
       code: "quotes.save_conflict",
       status: 409,
     });
@@ -402,7 +425,9 @@ export async function saveQuote(
   const change = await withTripChange(context, async (before) => {
     requireOpenQuote(before);
     const latest = await findLatestTripQuote(context.tripId);
-    const next = buildQuote(input, await rateSources(input, context, latest?.rates ?? []));
+    const sources = await rateSources(input, context, latest?.rates ?? []);
+    requireQuotedRatesFitStays(before, sources);
+    const next = buildQuote(input, sources);
     if (latest && sameContent(next, latest)) {
       saved = latest;
       return {
@@ -435,7 +460,7 @@ async function requireVersion(tripId: string, version: number): Promise<TripQuot
   const found = await findTripQuoteVersion(tripId, version);
   if (found) return found;
   throw new AppError({
-    userMessage: `This trip has no saved quote version ${version}.`,
+    userMessage: tripMessages.error.quoteVersionMissing(version),
     code: "quotes.version_not_found",
     status: 404,
   });
@@ -465,6 +490,7 @@ export async function restoreQuote(
         after: null,
       };
     }
+    requireQuotedRatesFitStays(before, target.rates);
     const added = await addVersion(context, before, latest, target);
     saved = added.saved;
     return {
@@ -489,6 +515,7 @@ export async function undoQuoteVersion(
     findLatestTripQuote(context.tripId),
   ]);
   if (latest && sameContent(target, latest)) return before;
+  requireQuotedRatesFitStays(before, target.rates);
   return (await addVersion(context, before, latest, target)).after;
 }
 

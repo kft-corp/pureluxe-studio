@@ -89,7 +89,7 @@ function stayFor(detail: TripDetail, room: SavedQuoteRoom, legId: string | undef
   if (detail.stays.length === 0) return null;
   if (legId) {
     if (detail.stays.some((stay) => stay.leg_id === legId)) return legId;
-    throw refuse("That stay is not on this trip. Pass the leg_id of one of its stays.", "quotes.stay_unknown");
+    throw refuse(tripMessages.error.stayUnknown, "quotes.stay_unknown");
   }
   const sameDates = detail.stays.filter(
     (stay) => stay.check_in === room.check_in && stay.check_out === room.check_out,
@@ -97,7 +97,7 @@ function stayFor(detail: TripDetail, room: SavedQuoteRoom, legId: string | undef
   if (sameDates.length === 1) return sameDates[0]!.leg_id;
   if (sameDates.length === 0 && detail.stays.length === 1) return detail.stays[0]!.leg_id;
   throw refuse(
-    `Say which stay this room is for. ${room.check_in} to ${room.check_out} does not match exactly one stay on the trip.`,
+    tripMessages.error.quoteStayNeeded(room.check_in, room.check_out),
     "quotes.stay_needed",
   );
 }
@@ -114,7 +114,12 @@ async function bookedCost(rate: SavedQuoteRate, given: number | undefined): Prom
     (Number(ticket.cost_today) !== rate.cost || ticket.currency !== rate.currency)
   ) {
     throw refuse(
-      `The quote has our cost as ${rate.currency} ${rate.cost}, but the last price check found ${ticket.currency} ${ticket.cost_today}. Say which cost was booked, in ${rate.currency}.`,
+      tripMessages.error.quoteBookedCostNeeded(
+        rate.currency,
+        rate.cost,
+        ticket.currency,
+        Number(ticket.cost_today),
+      ),
       "quotes.booked_cost_needed",
     );
   }
@@ -127,6 +132,11 @@ function sameRef(a: string | null, b: string): boolean {
 
 function bookedRooms(bookings: QuoteBooking[], rateRef: string): QuoteBooking | undefined {
   return bookings.find((booking) => booking.service_details.quote_rate_ref === rateRef);
+}
+
+function uniqueViolation(error: unknown): boolean {
+  if (!(error instanceof AppError)) return false;
+  return (error.cause as { code?: string } | null)?.code === "23505";
 }
 
 /**
@@ -168,7 +178,11 @@ export async function recordQuoteBooking(
     }
     if (already) {
       throw refuse(
-        `${room.room} at ${hotel.hotel} is already recorded under ${already.supplier_ref ?? "a booking"}. Change it in Bookings.`,
+        tripMessages.error.quoteAlreadyBooked(
+          room.room,
+          hotel.hotel,
+          already.supplier_ref ?? "a booking",
+        ),
         "quotes.already_booked",
       );
     }
@@ -243,22 +257,43 @@ export async function recordQuoteBooking(
       await setJourneyStatus(context.tripId, "accept", context.actor);
     }
     // A room chosen in Trip Builder leaves a pending booking on the stay. This one replaces it.
-    const booking =
-      pending && (pending.status === "pending" || pending.status === "on_hold")
-        ? await updateBooking({ id: pending.id, ...fields })
-        : await insertBooking({
-            ...fields,
-            service_type: "hotel",
-            cancelled_at: null,
-            cancellation_reason: null,
-            ticket_time_limit: null,
-            amended_from_id: null,
-            guest_visible: false,
-            guest_notes: null,
-            confirmation_file_path: null,
-            vip_flag: false,
-            special_occasion: null,
-          });
+    let booking;
+    try {
+      booking =
+        pending && (pending.status === "pending" || pending.status === "on_hold")
+          ? await updateBooking({ id: pending.id, ...fields })
+          : await insertBooking({
+              ...fields,
+              service_type: "hotel",
+              cancelled_at: null,
+              cancellation_reason: null,
+              ticket_time_limit: null,
+              amended_from_id: null,
+              guest_visible: false,
+              guest_notes: null,
+              confirmation_file_path: null,
+              vip_flag: false,
+              special_occasion: null,
+            });
+    } catch (error) {
+      if (!uniqueViolation(error)) throw error;
+      const existing = bookedRooms(await listQuoteBookings(context.tripId), rate.rate_ref);
+      if (existing && sameRef(existing.supplier_ref, reference)) {
+        return {
+          summary: `${room.room} at ${hotel.hotel} is already recorded under ${existing.supplier_ref}.`,
+          undoable: false,
+          after: null,
+        };
+      }
+      throw refuse(
+        tripMessages.error.quoteAlreadyBooked(
+          room.room,
+          hotel.hotel,
+          existing?.supplier_ref ?? "a booking",
+        ),
+        "quotes.already_booked",
+      );
+    }
     await syncBookingTravellers(booking.id, before);
     await insertBookingAuditLogs([
       {

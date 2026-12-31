@@ -1,5 +1,5 @@
 import {
-  findLatestTripQuoteContent,
+  findLatestTripQuote,
   findTripById,
   findTripDocument,
   hasTripQuote,
@@ -10,6 +10,8 @@ import {
 } from "@pureluxe/db";
 import {
   AppError,
+  isRateShopFreshForSend,
+  rateMessages,
   tripMessages,
   type JourneyStatusAction,
 } from "@pureluxe/shared";
@@ -36,6 +38,18 @@ async function updateTrip(...args: Parameters<typeof updateTripRow>) {
 
 /** Statuses where the quote is with the client, or about to be. */
 const QUOTE_STAGES = new Set<string>(["building", "quote_sent", "waiting_on_client"]);
+const LIVE_RATE_SOURCES = new Set(["gds_public", "gds_negotiated"]);
+
+/** A live quoted rate that was not price-checked recently enough to send. */
+function savedQuoteNeedsPriceCheck(
+  rates: Array<{ rate_source_code: string; price_checked_at: string | null }>,
+): boolean {
+  return rates.some(
+    (rate) =>
+      LIVE_RATE_SOURCES.has(rate.rate_source_code) &&
+      !(rate.price_checked_at && isRateShopFreshForSend(rate.price_checked_at)),
+  );
+}
 
 /** Status changes from the trip page. Does not edit the plan. */
 export async function setJourneyStatus(
@@ -100,8 +114,15 @@ export async function setJourneyStatus(
         status: 409,
       });
     }
+    const latest = saved ? await findLatestTripQuote(tripId) : null;
+    if (latest && !latest.sent_at && savedQuoteNeedsPriceCheck(latest.rates)) {
+      throw new AppError({
+        userMessage: rateMessages.error.shopTooOldToSend,
+        code: "trips.rates_stale",
+        status: 409,
+      });
+    }
     if (trip.status !== target) await updateTrip(tripId, { status: target });
-    const latest = saved ? await findLatestTripQuoteContent(tripId) : null;
     if (latest && !latest.sent_at) await markTripQuoteSent(latest.id, new Date().toISOString());
     return;
   }
