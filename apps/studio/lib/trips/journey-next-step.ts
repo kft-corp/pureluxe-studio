@@ -14,6 +14,8 @@ export function statusNextStep(input: {
   roomsChosen: boolean | null;
   /** The quote was saved from Claude, so the booking is recorded from it. */
   bookFromQuote?: boolean;
+  /** The trip changed after that quote was saved. */
+  quoteOutOfDate?: boolean;
 }): string {
   switch (input.status) {
     case "cancelled":
@@ -33,6 +35,7 @@ export function statusNextStep(input: {
       return "Follow up, then Client said yes";
     default:
       // Building: advisor delivers the PDF outside Studio, then quote_send marks sent.
+      if (input.quoteOutOfDate) return "Update the saved quote";
       if (input.quoteStale) return "Regenerate the options quote";
       return "Send the options quote";
   }

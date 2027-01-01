@@ -274,6 +274,11 @@ export type SavedQuote = {
     currency: string | null;
   }>;
   notes: string[];
+  /**
+   * The trip's cities and dates when this version was saved, to tell when it is out of
+   * date. Missing on older versions, and when a stay had no dates yet. Not quote wording.
+   */
+  trip_stays?: Array<{ city: string; check_in: string; check_out: string }>;
 };
 
 /** trip_quotes.rates: the rate behind each quoted room, in quote order. Team only. */

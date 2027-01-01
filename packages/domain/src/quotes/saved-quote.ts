@@ -31,9 +31,10 @@ import { stayForTicket } from "../rates/quote-rate-by-ref";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { reopenSentQuote } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
-import type { TripDetail } from "../trip/trip-detail";
+import { loadStaysWithParty, type TripDetail } from "../trip/trip-detail";
 import { setJourneyStatus } from "../trip/set-journey-status";
 import { costShownInQuote } from "./cost-wording";
+import { isQuoteOutOfDate, quoteTripStays, type TripNow } from "./quote-out-of-date";
 
 /** How many places one refusal lists. The rest show on the next save. */
 const MAX_COST_NOTES = 8;
@@ -70,7 +71,7 @@ export type SavedQuoteView = {
   saved_at: string;
   sent_at: string | null;
   /** Client-facing. Build the client's document from this. */
-  quote: SavedQuote;
+  quote: Omit<SavedQuote, "trip_stays">;
   advisor_only: { rooms: SavedQuoteRoomCheck[] };
 };
 
@@ -254,6 +255,7 @@ function clientRoom(room: RoomInput, rate: SavedQuoteRate): SavedQuoteRoom {
 function buildQuote(
   input: SavedQuoteInput,
   sources: RateSource[],
+  tripStays: SavedQuote["trip_stays"],
 ): { quote: SavedQuote; rates: SavedQuoteRate[] } {
   const rates: SavedQuoteRate[] = [];
   const hotels = input.hotels.map((hotel) => ({
@@ -279,6 +281,7 @@ function buildQuote(
         currency: extra.currency ?? null,
       })),
       notes: input.notes ?? [],
+      ...(tripStays ? { trip_stays: tripStays } : {}),
     },
     rates,
   };
@@ -288,11 +291,12 @@ export function savedQuoteView(saved: TripQuote, bookings: QuoteBooking[] = []):
   const named = saved.quote.hotels.flatMap((hotel) =>
     hotel.rooms.map((room) => ({ hotel: hotel.hotel, room: room.room })),
   );
+  const { trip_stays: _tripStays, ...quote } = saved.quote;
   return {
     version: saved.version,
     saved_at: saved.created_at,
     sent_at: saved.sent_at,
-    quote: saved.quote,
+    quote,
     advisor_only: {
       rooms: saved.rates.map((rate, index) => ({
         rate_ref: rate.rate_ref,
@@ -427,7 +431,7 @@ export async function saveQuote(
     const latest = await findLatestTripQuote(context.tripId);
     const sources = await rateSources(input, context, latest?.rates ?? []);
     requireQuotedRatesFitStays(before, sources);
-    const next = buildQuote(input, sources);
+    const next = buildQuote(input, sources, quoteTripStays(before.stays));
     if (latest && sameContent(next, latest)) {
       saved = latest;
       return {
@@ -493,8 +497,12 @@ export async function restoreQuote(
     requireQuotedRatesFitStays(before, target.rates);
     const added = await addVersion(context, before, latest, target);
     saved = added.saved;
+    const outOfDate = isQuoteOutOfDate(target.quote, { ...before.trip, stays: before.stays });
     return {
-      summary: `Went back to quote version ${target.version}, saved as version ${saved.version}.${added.note}`,
+      summary: [
+        `Went back to quote version ${target.version}, saved as version ${saved.version}.${added.note}`,
+        ...(outOfDate ? [tripMessages.error.savedQuoteOutOfDate] : []),
+      ].join(" "),
       ...versionUndo(latest, saved),
       after: added.after,
     };
@@ -524,15 +532,18 @@ export type SavedQuoteBrief = {
   title: string;
   saved_at: string;
   sent_at: string | null;
+  /** The trip's dates, cities, or party changed after this version was saved. */
+  out_of_date: boolean;
   rooms: Array<{ hotel: string; room: string; client_price: number; currency: string }>;
 };
 
-function quoteBrief(saved: Omit<TripQuote, "rates">): SavedQuoteBrief {
+function quoteBrief(saved: Omit<TripQuote, "rates">, trip: TripNow): SavedQuoteBrief {
   return {
     version: saved.version,
     title: saved.quote.title,
     saved_at: saved.created_at,
     sent_at: saved.sent_at,
+    out_of_date: isQuoteOutOfDate(saved.quote, trip),
     rooms: saved.quote.hotels.flatMap((hotel) =>
       hotel.rooms.map((room) => ({
         hotel: hotel.hotel,
@@ -545,9 +556,11 @@ function quoteBrief(saved: Omit<TripQuote, "rates">): SavedQuoteBrief {
 }
 
 /** The newest saved quote in a few lines, for a trip the caller already loaded. */
-export async function getSavedQuoteBrief(tripId: string): Promise<SavedQuoteBrief | null> {
-  const saved = await findLatestTripQuoteContent(tripId);
-  return saved ? quoteBrief(saved) : null;
+export async function getSavedQuoteBrief(
+  detail: Pick<TripDetail, "trip" | "stays">,
+): Promise<SavedQuoteBrief | null> {
+  const saved = await findLatestTripQuoteContent(detail.trip.id);
+  return saved ? quoteBrief(saved, { status: detail.trip.status, stays: detail.stays }) : null;
 }
 
 /**
@@ -558,14 +571,21 @@ export async function getSavedQuote(
   tripId: string,
   actor: { memberId: string },
   version?: number,
-): Promise<(SavedQuoteView & { versions: SavedQuoteBrief[] }) | null> {
-  await requireAssignedTrip(tripId, actor.memberId);
-  const [saved, versions, bookings] = await Promise.all([
+): Promise<(SavedQuoteView & { out_of_date: boolean; versions: SavedQuoteBrief[] }) | null> {
+  const { status } = await requireAssignedTrip(tripId, actor.memberId);
+  const [saved, versions, bookings, stays] = await Promise.all([
     version == null ? findLatestTripQuote(tripId) : requireVersion(tripId, version),
     listTripQuoteContents(tripId),
     listQuoteBookings(tripId),
+    loadStaysWithParty(tripId),
   ]);
-  return saved ? { ...savedQuoteView(saved, bookings), versions: versions.map(quoteBrief) } : null;
+  if (!saved) return null;
+  const trip = { status, stays };
+  return {
+    ...savedQuoteView(saved, bookings),
+    out_of_date: isQuoteOutOfDate(saved.quote, trip),
+    versions: versions.map((row) => quoteBrief(row, trip)),
+  };
 }
 
 /** Record that the client has the newest saved quote. Null when no quote was saved this way. */
@@ -573,12 +593,26 @@ export async function markSavedQuoteSent(
   context: TripChangeContext,
 ): Promise<TripChangeResult | null> {
   await requireAssignedTrip(context.tripId, context.actor.memberId);
-  const saved = await findLatestTripQuote(context.tripId);
+  const [saved, loaded] = await Promise.all([
+    findLatestTripQuote(context.tripId),
+    context.loaded ?? getTripDetail(context.tripId, context.actor),
+  ]);
   if (!saved) return null;
   return withTripChange(
-    // Each version can be sent, so a later version is not taken for a repeat.
-    { ...context, idempotencyKey: `${context.idempotencyKey}:${saved.id}` },
+    // A later version, or the same one after the trip changed and changed back, is not a repeat.
+    {
+      ...context,
+      loaded,
+      idempotencyKey: `${context.idempotencyKey}:${saved.id}:${loaded.trip.version}`,
+    },
     async (before) => {
+      if (saved.sent_at && isQuoteWithClient(before.trip.status)) {
+        return {
+          summary: `Quote version ${saved.version} is already marked as sent.`,
+          undoable: false,
+          after: null,
+        };
+      }
       await setJourneyStatus(context.tripId, "send", context.actor);
       const name = before.client?.display_name?.trim() || "the client";
       return {

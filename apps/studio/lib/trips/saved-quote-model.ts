@@ -4,7 +4,7 @@ import {
   listTripQuoteContents,
   type SavedQuote,
 } from "@pureluxe/db";
-import { savedQuoteView } from "@pureluxe/domain";
+import { isQuoteOutOfDate, loadStaysWithParty, savedQuoteView } from "@pureluxe/domain";
 
 import { formatBookingDate, formatBookingMoney } from "@/lib/bookings";
 
@@ -50,6 +50,8 @@ export type SavedQuoteModel = SavedQuoteContentModel & {
   version: number;
   savedLabel: string;
   sentLabel: string;
+  /** The trip changed after this version was saved. It needs new prices before it goes out. */
+  outOfDate: boolean;
   /** In the same order as the quote's rooms. */
   team: SavedQuoteTeamRoom[];
   /** Live bookings by rate_ref. */
@@ -129,18 +131,23 @@ export function savedQuoteContent(quote: SavedQuote): SavedQuoteContentModel {
 }
 
 /** The saved quote for the trip page, with earlier versions. Null when none was saved. */
-export async function getSavedQuoteModel(tripId: string): Promise<SavedQuoteModel | null> {
+export async function getSavedQuoteModel(
+  tripId: string,
+  status: string,
+): Promise<SavedQuoteModel | null> {
   const latest = await findLatestTripQuote(tripId);
   if (!latest) return null;
-  const [versions, bookings] = await Promise.all([
+  const [versions, bookings, stays] = await Promise.all([
     listTripQuoteContents(tripId),
     listQuoteBookings(tripId),
+    loadStaysWithParty(tripId),
   ]);
   return {
     ...savedQuoteContent(latest.quote),
     version: latest.version,
     savedLabel: stamp(latest.created_at),
     sentLabel: latest.sent_at ? `Sent ${stamp(latest.sent_at)}` : "Not marked as sent",
+    outOfDate: isQuoteOutOfDate(latest.quote, { status, stays }),
     team: savedQuoteView(latest).advisor_only.rooms.map((room) => ({
       room: room.room,
       hotel: room.hotel,

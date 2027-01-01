@@ -89,7 +89,9 @@ function statusMenuItems(
   const quoteStage = status === "building" || withClient;
   // Once sent, the PDF only goes stale from the client's own room choice.
   const canMark = status === "building" ? quote.ready : quote.file;
-  const noQuote = "Generate a current quote in Trip Builder first";
+  const noQuote = quote.saved
+    ? "The trip has changed. Save a new version of the quote with Claude first"
+    : "Generate a current quote in Trip Builder first";
 
   if (quoteStage && status !== "quote_sent") {
     items.push({

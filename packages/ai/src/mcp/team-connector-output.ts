@@ -464,6 +464,7 @@ const savedQuoteOutputSchema = z
     version: z.number().optional(),
     saved_at: z.string().optional(),
     sent_at: z.string().nullable().optional(),
+    out_of_date: z.boolean().optional(),
     quote: z.unknown().optional(),
     advisor_only: z.unknown().optional(),
     versions: z.array(z.unknown()).optional(),

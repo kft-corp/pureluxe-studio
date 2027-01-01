@@ -147,7 +147,7 @@ async function loadTripFacts(
         })
       : Promise.resolve(null),
     getTripPlanningStatus(detail),
-    getSavedQuoteBrief(tripId),
+    getSavedQuoteBrief(detail),
     listBookedQuoteRooms(tripId),
   ]);
   const facts = toTeamTripFacts(detail, readiness, childAges, openRateOffers, planningStatus);

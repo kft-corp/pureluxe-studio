@@ -19,6 +19,7 @@ export type TeamMcpTripNextAction =
   | "reshop_missing"
   | "review_pdf"
   | "review_quote"
+  | "update_quote"
   | "continue_planning";
 
 type QuoteLineEdits = Record<string, string>;
@@ -155,7 +156,9 @@ function nextAction(input: {
   pdfReady: boolean;
   status: string;
   quoteSaved: boolean;
+  quoteOutOfDate: boolean;
 }): TeamMcpTripNextAction {
+  if (input.quoteOutOfDate) return "update_quote";
   if (input.quoteSaved) {
     return input.status === "building" ? "review_quote" : "continue_planning";
   }
@@ -350,6 +353,7 @@ export function toTeamMcpTripRead(input: {
       any_shop_none: anyShopNone,
       party_matches_stays: stayRows.every((stay) => stay.party_matches_travellers !== false),
       quote_saved: Boolean(input.savedQuote),
+      quote_out_of_date: input.savedQuote?.out_of_date ?? false,
       pdf_ready: pdfReady,
       pdf_stale: planningStatus.pdf.stale,
       quote_has_file: planningStatus.pdf.has_file,
@@ -364,6 +368,7 @@ export function toTeamMcpTripRead(input: {
       pdfReady,
       status: detail.trip.status,
       quoteSaved: Boolean(input.savedQuote),
+      quoteOutOfDate: input.savedQuote?.out_of_date ?? false,
     }),
     readiness: input.readiness,
     open_rate_offers: input.openRateOffers,

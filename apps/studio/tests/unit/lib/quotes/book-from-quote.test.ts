@@ -71,6 +71,7 @@ vi.mock("../../../../../../packages/domain/src/actions/quote-undo", () => ({
 import { recordQuoteBookingSchema } from "@pureluxe/shared";
 
 import { buildAdvisorPath } from "@/lib/trips/advisor-path";
+import { statusNextStep } from "@/lib/trips/journey-next-step";
 import { savedQuoteContent } from "@/lib/trips/saved-quote-model";
 
 import { listBookedQuoteRooms, recordQuoteBooking } from "../../../../../../packages/domain/src/quotes/book-from-quote";
@@ -244,6 +245,16 @@ describe("recording a booking from the saved quote", () => {
     expect(db.bookings).toEqual([]);
   });
 
+  it("says what to do when the trip changed after the quote was saved", async () => {
+    db.trip.status = "building";
+    db.stays = [stay(LEG_1, "Kyoto", "2027-05-14", "2027-05-17")];
+    await expect(book()).rejects.toMatchObject({
+      code: "quotes.out_of_date",
+      userMessage: expect.stringMatching(/changed.*new version.*mark it as sent/i),
+    });
+    expect(db.bookings).toEqual([]);
+  });
+
   it("needs a real confirmation number", () => {
     const parse = (confirmation_number?: string) =>
       recordQuoteBookingSchema.safeParse({ rate_ref: KYOTO, confirmation_number }).success;
@@ -266,6 +277,15 @@ describe("the trip page", () => {
     ]);
     expect(path().progressLabel).toBe("Step 3 of 5 · Book hotel, then record it");
     expect(path({ staysConfirmed: true }).progressLabel).toBe("Step 4 of 5 · Record payment");
+  });
+
+  it("asks for a new version, not for Quote sent, when the saved quote is out of date", () => {
+    const step = path({ status: "building", quoteOutOfDate: true }).steps.find((row) => row.current)!;
+    expect(step.id).toBe("quote_sent");
+    expect(step.hint).toMatch(/new version/);
+    const next = { status: "building", quoteReady: false, quoteStale: false, roomsChosen: false, bookFromQuote: true } as const;
+    expect(statusNextStep({ ...next, quoteOutOfDate: true })).toBe("Update the saved quote");
+    expect(statusNextStep(next)).toBe("Send the options quote");
   });
 
   it("keeps the room step for a Trip Builder quote", () => {

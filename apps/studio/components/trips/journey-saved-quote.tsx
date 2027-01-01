@@ -63,7 +63,20 @@ export function JourneySavedQuote({
         title="Saved quote"
         description={`Version ${quote.version} · saved ${quote.savedLabel} · ${quote.sentLabel}`}
         className="min-w-0"
+        action={
+          quote.outOfDate ? (
+            <span className="inline-flex items-center rounded-full bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning-ink ring-1 ring-inset ring-warning-line">
+              Out of date: trip has changed
+            </span>
+          ) : undefined
+        }
       >
+        {quote.outOfDate ? (
+          <p className="border-b border-border/70 px-5 py-3 text-sm text-warning-ink sm:px-6">
+            The dates, cities, or guests changed after this quote was saved. Ask Claude for new
+            prices and a new version, then mark it as sent.
+          </p>
+        ) : null}
         <QuoteContent quote={quote} roomAction={roomAction} />
 
         <details className="border-t border-border/70 px-5 py-4 sm:px-6">

@@ -151,9 +151,10 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     listTripDocuments(tripId),
     listJourneyPieces(tripId),
     trip.primary_client_id ? findClientById(trip.primary_client_id) : Promise.resolve(null),
-    getSavedQuoteModel(tripId),
+    getSavedQuoteModel(tripId, trip.status),
   ]);
   const quoteSaved = savedQuote != null;
+  const quoteOutOfDate = savedQuote?.outOfDate ?? false;
 
   const [owners, tier] = await Promise.all([
     trip.relationship_owner_id
@@ -176,9 +177,10 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
   const pricingLocked = Boolean(trip.pricing_locked_at);
   const quote = documents.find((document) => document.type === "options") ?? null;
   const proposalStale = !quoteSaved && quote?.status === "stale";
-  const quoteReady =
-    quoteSaved || (quote?.status === "ready" && Boolean(quote.file_path));
-  const planDone = trip.status !== "building" || quoteReady || proposalStale;
+  const quoteReady = quoteSaved
+    ? !quoteOutOfDate
+    : quote?.status === "ready" && Boolean(quote.file_path);
+  const planDone = trip.status !== "building" || quoteReady || quoteOutOfDate || proposalStale;
   const travelPhase =
     stage.phase === "cancelled" || stage.phase === "on_trip" || stage.phase === "past";
   const roomsChosen =
@@ -209,6 +211,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
           quoteStale: proposalStale,
           roomsChosen,
           bookFromQuote: quoteSaved,
+          quoteOutOfDate,
         });
 
   const stops = buildStops(trip, legs, pieces.lineItems, pieces.bookings);
@@ -224,6 +227,7 @@ export async function getJourney(tripId: string): Promise<JourneyPageModel> {
     quoteReady,
     roomsChosen,
     bookFromQuote: quoteSaved,
+    quoteOutOfDate,
     staysConfirmed,
     paymentStatus,
     travelPrepCount: 0,

@@ -382,6 +382,32 @@ export async function loadTripStays(tripId: string): Promise<TripStaySnapshot[]>
   });
 }
 
+/**
+ * Founder #24: when the stay shell has no party counts, use travellers so PDF
+ * occupancy / option lines are not "Not set" / bare "1 villa".
+ */
+function withTravellerParty(
+  stays: TripStaySnapshot[],
+  travellers: Array<{ party_role: string }>,
+): TripStaySnapshot[] {
+  if (travellers.length === 0) return stays;
+  const adults = travellers.filter((row) => row.party_role === "adult").length;
+  const children = travellers.filter(
+    (row) => row.party_role === "child" || row.party_role === "infant",
+  ).length;
+  return stays.map((stay) => ({
+    ...stay,
+    adults: stay.adults ?? adults,
+    children: stay.children ?? children,
+  }));
+}
+
+/** The stays as a loaded trip has them, without loading the rest of the trip. */
+export async function loadStaysWithParty(tripId: string): Promise<TripStaySnapshot[]> {
+  const [stays, travellers] = await Promise.all([loadTripStays(tripId), listTripTravellers(tripId)]);
+  return withTravellerParty(stays, travellers);
+}
+
 /** First stay, or null. */
 export async function loadTripStay(
   tripId: string,
@@ -453,25 +479,7 @@ export async function buildTripDetail(trip: Trip): Promise<TripDetail> {
       family_role: member.role,
     }));
 
-  // Founder #24: when the stay shell has no party counts, use travellers so PDF
-  // occupancy / option lines are not "Not set" / bare "1 villa".
-  const fromTravellers =
-    travellers.length > 0
-      ? {
-          children: travellers.filter(
-            (row) => row.party_role === "child" || row.party_role === "infant",
-          ).length,
-          adults: travellers.filter((row) => row.party_role === "adult").length,
-        }
-      : null;
-  const staysWithParty =
-    fromTravellers == null
-      ? stays
-      : stays.map((stay) => ({
-          ...stay,
-          adults: stay.adults ?? fromTravellers.adults,
-          children: stay.children ?? fromTravellers.children,
-        }));
+  const staysWithParty = withTravellerParty(stays, travellers);
 
   return {
     trip: current,

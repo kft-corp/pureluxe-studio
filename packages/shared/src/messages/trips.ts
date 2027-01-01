@@ -28,6 +28,8 @@ export const tripMessages = {
     roomNotOnQuote: "That room is not on the saved quote. Use a rate_ref from the saved quote.",
     bookNeedsSentQuote:
       "Mark the quote as sent first, so Studio knows which version the client accepted.",
+    savedQuoteOutOfDate:
+      "This quote is out of date, because the trip's dates, cities, or guests changed after it was saved. Check prices for the new plan, save a new version, then mark it as sent.",
     quoteUnknownRate: (hotel: string, room: string) =>
       `${room} at ${hotel}: that rate is not saved on this trip. Search rates again, then save with the new rate_ref.`,
     quoteCostShown: (notes: string) =>

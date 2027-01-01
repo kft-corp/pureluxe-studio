@@ -36,6 +36,8 @@ type PathInput = {
   roomsChosen: boolean;
   /** The quote was saved from Claude: book first, then record it from the quote. */
   bookFromQuote?: boolean;
+  /** The trip changed after that quote was saved. */
+  quoteOutOfDate?: boolean;
   staysConfirmed: boolean;
   paymentStatus: string;
   travelPrepCount: number;
@@ -93,9 +95,11 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
       label: "Quote sent",
       done: sent,
       current: false,
-      hint: fromQuote
-        ? "Mark Quote sent on this page after the client has it."
-        : "Mark Quote sent on this page after you deliver the PDF.",
+      hint: input.quoteOutOfDate
+        ? "The trip has changed. Ask Claude for new prices and a new version of the quote first."
+        : fromQuote
+          ? "Mark Quote sent on this page after the client has it."
+          : "Mark Quote sent on this page after you deliver the PDF.",
       hrefKind: null,
     },
     {

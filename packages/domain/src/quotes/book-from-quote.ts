@@ -36,6 +36,7 @@ import { parseCancelByDate } from "../rates/build-rate-compare";
 import { getTripDetail } from "../trip/get-trip-detail";
 import type { TripDetail } from "../trip/trip-detail";
 import { setJourneyStatus } from "../trip/set-journey-status";
+import { isQuoteOutOfDate } from "./quote-out-of-date";
 
 export type RecordedBooking = {
   confirmation_number: string;
@@ -187,6 +188,9 @@ export async function recordQuoteBooking(
       );
     }
     if (!isQuoteAccepted(before.trip.status) && !isQuoteWithClient(before.trip.status)) {
+      if (isQuoteOutOfDate(saved.quote, { ...before.trip, stays: before.stays })) {
+        throw refuse(tripMessages.error.savedQuoteOutOfDate, "quotes.out_of_date");
+      }
       throw refuse(tripMessages.error.bookNeedsSentQuote, "quotes.not_sent");
     }
 

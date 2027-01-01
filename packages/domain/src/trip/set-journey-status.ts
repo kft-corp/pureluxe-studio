@@ -17,6 +17,8 @@ import {
 } from "@pureluxe/shared";
 
 import { isQuoteWithClient, isTripClosed } from "../access/trip-status";
+import { isQuoteOutOfDate } from "../quotes/quote-out-of-date";
+import { loadStaysWithParty } from "./trip-detail";
 
 /** A status the database check does not allow yet (migration not applied). */
 async function updateTrip(...args: Parameters<typeof updateTripRow>) {
@@ -115,6 +117,16 @@ export async function setJourneyStatus(
       });
     }
     const latest = saved ? await findLatestTripQuote(tripId) : null;
+    if (
+      latest &&
+      isQuoteOutOfDate(latest.quote, { status: trip.status, stays: await loadStaysWithParty(tripId) })
+    ) {
+      throw new AppError({
+        userMessage: tripMessages.error.savedQuoteOutOfDate,
+        code: "quotes.out_of_date",
+        status: 409,
+      });
+    }
     if (latest && !latest.sent_at && savedQuoteNeedsPriceCheck(latest.rates)) {
       throw new AppError({
         userMessage: rateMessages.error.shopTooOldToSend,
