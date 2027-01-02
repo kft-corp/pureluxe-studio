@@ -28,12 +28,12 @@ export type TripNow = {
 
 const MISMATCH = new Set(["trips.quote_stay_mismatch", "trips.quote_party_mismatch"]);
 
-/** The trip plan a quote is saved for. Undefined until every stay has dates. */
+/** The trip plan a quote is saved for. Empty before any stay is added; undefined until every stay has dates. */
 export function quoteTripStays(
   stays: Stay[],
   travellers: QuoteTraveller[] = [],
 ): SavedQuote["trip_stays"] {
-  if (stays.length === 0 || stays.some((stay) => !stay.check_in || !stay.check_out)) {
+  if (stays.some((stay) => !stay.check_in || !stay.check_out)) {
     return undefined;
   }
   return stays.map((stay) => ({
@@ -55,18 +55,27 @@ export function quoteTripStays(
  */
 export function isQuoteOutOfDate(quote: SavedQuote, trip: TripNow): boolean {
   if (isQuoteAccepted(trip.status) || isTripClosed(trip.status)) return false;
-  if (quote.hotels.some((hotel) => hotel.rooms.length > 0) && trip.stays.length === 0) {
-    return true;
+  const saved = quote.trip_stays;
+  if (trip.stays.length === 0) {
+    // Saved before the trip had any stays: still as it was.
+    return saved?.length !== 0 && quote.hotels.some((hotel) => hotel.rooms.length > 0);
   }
-  if (quote.trip_stays && !sameSavedPlan(quote.trip_stays, trip)) return true;
-  // Older quotes have no stay list. A dated stay with no quoted rooms means the plan grew.
+  if (saved?.length && !sameSavedPlan(saved, trip)) return true;
+  // Older quotes, and ones saved before any stay, have no stay list. A dated stay with no quoted rooms means the plan grew.
   if (
-    !quote.trip_stays &&
+    !saved?.length &&
     trip.stays.some((stay) => stayHasDates(stay) && !stayCoveredByQuote(quote, stay))
   ) {
     return true;
   }
-  if (trip.stays.some((stay) => stayHotelDiffersFromQuote(quote, stay))) return true;
+  // The quote may offer other hotels than the one the stay named when it was saved.
+  if (
+    trip.stays.some(
+      (stay) => !hotelAsSaved(saved ?? [], stay) && stayHotelDiffersFromQuote(quote, stay),
+    )
+  ) {
+    return true;
+  }
   return quote.hotels.some((hotel) =>
     hotel.rooms.some((room) => !quotedRoomFitsStay(quote, hotel.hotel, room, trip.stays)),
   );
@@ -99,11 +108,18 @@ function sameStayFacts(saved: QuoteStay, live: QuoteStay, checkAges: boolean): b
   if (saved.rooms !== undefined && differs(live.rooms, saved.rooms)) return false;
   if (saved.adults !== undefined && differs(live.adults, saved.adults)) return false;
   if (saved.children !== undefined && differs(live.children, saved.children)) return false;
-  if (saved.hotel && live.hotel && !namesLooselyMatch(saved.hotel, live.hotel)) return false;
   if (checkAges && saved.child_ages && !sameAges(saved.child_ages, live.child_ages ?? [])) {
     return false;
   }
   return true;
+}
+
+function hotelAsSaved(saved: QuoteStay[], stay: Stay): boolean {
+  const hotel = stay.property_name?.trim();
+  return saved.some(
+    (row) =>
+      hotel && row.hotel && planKey(row) === planKey(stay) && namesLooselyMatch(row.hotel, hotel),
+  );
 }
 
 function stayCoveredByQuote(quote: SavedQuote, stay: Stay): boolean {
