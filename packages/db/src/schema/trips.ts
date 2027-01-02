@@ -275,10 +275,20 @@ export type SavedQuote = {
   }>;
   notes: string[];
   /**
-   * The trip's cities and dates when this version was saved, to tell when it is out of
-   * date. Missing on older versions, and when a stay had no dates yet. Not quote wording.
+   * The trip plan this version was saved for, to tell when it is out of date.
+   * Missing on older versions, and when a stay had no dates yet. Not quote wording.
+   * Older rows may have only city and dates.
    */
-  trip_stays?: Array<{ city: string; check_in: string; check_out: string }>;
+  trip_stays?: Array<{
+    city: string;
+    check_in: string;
+    check_out: string;
+    rooms?: number | null;
+    adults?: number | null;
+    children?: number | null;
+    hotel?: string | null;
+    child_ages?: number[];
+  }>;
 };
 
 /** trip_quotes.rates: the rate behind each quoted room, in quote order. Team only. */

@@ -310,7 +310,6 @@ export function createTeamMcpHandlers(options: HandlerOptions): TeamMcpHandlers 
     searchClients: (input) =>
       searchTeamClients({
         query: input.query,
-        limit: input.limit,
         tier: input.tier,
         householdId: input.householdId,
         householdName: input.householdName,

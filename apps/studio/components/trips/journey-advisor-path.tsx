@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { LuCheck, LuCircle } from "react-icons/lu";
 
 import { ContentSection } from "@/components/ui";
+import { tripDetailCopy } from "@/config/page-copy";
 import { getTripBuilderReadiness } from "@/lib/api";
 import {
   buildAdvisorPath,
@@ -23,9 +24,9 @@ function stepHref(
     return pageRoutes.tripBuilderTrip(tripId);
   }
   if (step.hrefKind === "bookings") return pageRoutes.bookings;
-  if (step.hrefKind === "saved_quote") return `${pageRoutes.trip(tripId)}#saved-quote`;
+  if (step.hrefKind === "saved_quote") return pageRoutes.tripTab(tripId, "quote");
   if (step.hrefKind === "trip_payment") {
-    return `${pageRoutes.trip(tripId)}#client-payment`;
+    return pageRoutes.tripTab(tripId, "payment");
   }
   return null;
 }
@@ -54,6 +55,7 @@ export function JourneyAdvisorPath({
             quoteReady: journey.quoteReady,
             roomsChosen: journey.advisorPath.roomsChosen,
             bookFromQuote: journey.quoteSaved,
+            quoteOutOfDate: journey.savedQuote?.outOfDate ?? false,
             staysConfirmed: journey.advisorPath.staysConfirmed,
             paymentStatus: journey.paymentStatus,
             travelPrepCount: response.data.readiness.length,
@@ -71,13 +73,24 @@ export function JourneyAdvisorPath({
     journey.status,
     journey.quoteFile,
     journey.quoteSaved,
+    journey.savedQuote?.outOfDate,
     journey.quoteReady,
     journey.paymentStatus,
     journey.advisorPath.roomsChosen,
     journey.advisorPath.staysConfirmed,
   ]);
 
-  if (path.steps.length === 0) return null;
+  if (path.steps.length === 0) {
+    return (
+      <ContentSection
+        title="Advisor path"
+        description="Follow these steps in order. One current step at a time."
+        className="min-w-0"
+      >
+        <p className="px-5 py-8 text-sm text-ink-muted sm:px-6">{tripDetailCopy.pathEmpty}</p>
+      </ContentSection>
+    );
+  }
 
   return (
     <ContentSection

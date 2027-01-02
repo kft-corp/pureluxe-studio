@@ -404,8 +404,27 @@ function withTravellerParty(
 
 /** The stays as a loaded trip has them, without loading the rest of the trip. */
 export async function loadStaysWithParty(tripId: string): Promise<TripStaySnapshot[]> {
+  return (await loadQuoteTripFacts(tripId)).stays;
+}
+
+/** Stays and travellers used to tell whether a saved quote is still current. */
+export async function loadQuoteTripFacts(tripId: string): Promise<{
+  stays: TripStaySnapshot[];
+  travellers: Array<{
+    party_role: string;
+    stated_age: number | null;
+    date_of_birth: string | null;
+  }>;
+}> {
   const [stays, travellers] = await Promise.all([loadTripStays(tripId), listTripTravellers(tripId)]);
-  return withTravellerParty(stays, travellers);
+  return {
+    stays: withTravellerParty(stays, travellers),
+    travellers: travellers.map((row) => ({
+      party_role: row.party_role,
+      stated_age: row.stated_age,
+      date_of_birth: row.date_of_birth,
+    })),
+  };
 }
 
 /** First stay, or null. */

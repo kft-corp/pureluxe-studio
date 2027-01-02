@@ -76,7 +76,7 @@ export * from "./actions/trip-shape";
 export * from "./actions/quote-undo";
 export * from "./actions/with-trip-change";
 export * from "./quotes/cost-wording";
-export { loadStaysWithParty } from "./trip/trip-detail";
+export { loadQuoteTripFacts, loadStaysWithParty } from "./trip/trip-detail";
 export * from "./quotes/quote-out-of-date";
 export * from "./quotes/saved-quote";
 export * from "./quotes/book-from-quote";

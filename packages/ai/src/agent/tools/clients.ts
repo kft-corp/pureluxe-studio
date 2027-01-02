@@ -48,8 +48,8 @@ export const clientSearchTool = defineDeskTool({
     "Optional filters: tier, owner mine, city, company, nationality (ISO country), household_id, or household_name (family name).",
     "Pass query alone, or city / company / household_name without a name when that is all they gave.",
     "Do not use for the lead client already on the trip (use client_get with no id).",
-    "Returns candidates: name, email, phone, tier, review status, household_id, company, city_of_residence, agency_client_code.",
-    "Present by match count: 0 = no Studio match, ask for another crumb, never invent, never client_get (offer one looser retry if filters may be too tight); 1 = client_get that person; 2 or 2+ = markdown table(s) Name | Contact | Tier (+ Client code when present), group 2+ by household_id as Household 1 / 2 without inventing a family name, ask which one before client_get.",
+    "Returns up to 10 candidates: name, email, phone, tier, review status, household_id, company, city_of_residence, agency_client_code. Exact name, phone, email, or client code come first. Also total, shown, and truncated. Do not pass a limit.",
+    "Present by match count: 0 = no Studio match, ask for another crumb, never invent, never client_get (offer one looser retry if filters may be too tight); 1 = client_get that person; 2 or 2+ and truncated false = markdown table(s) Name | Contact | Tier (+ Client code when present), group 2+ by household_id as Household 1 / 2 without inventing a family name, ask which one before client_get. If truncated is true, show the short table, say the real total, and ask for first name, phone, email, or client code. Do not treat the shown list as every match.",
     "When several different people match, a button for each appears under your reply.",
   ].join(" "),
   schema: z
@@ -63,7 +63,6 @@ export const clientSearchTool = defineDeskTool({
         .describe(
           "Name, email, phone, WhatsApp, company, city, or desk client code fragment.",
         ),
-      limit: z.number().int().min(1).max(10).optional().describe("Max results, 1–10. Default 8."),
       tier: z
         .enum(["regular", "vip", "vvip"])
         .optional()
@@ -126,7 +125,6 @@ export const clientSearchTool = defineDeskTool({
   run: (input, handlers) =>
     handlers.searchClients({
       query: input.query,
-      limit: input.limit,
       tier: input.tier,
       householdId: input.household_id,
       householdName: input.household_name,

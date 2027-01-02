@@ -361,7 +361,78 @@ export async function listClients(
   };
 }
 
-/** Autocomplete — max 10 for Trip Builder / mid-call. */
+type ClientSearchRow = Pick<
+  Client,
+  | "id"
+  | "display_name"
+  | "email"
+  | "phone"
+  | "tier_id"
+  | "review_status"
+  | "company"
+  | "city_of_residence"
+  | "agency_client_code"
+> & { tier: ClientTierSummary; family_id: string | null };
+
+const EMPTY_CLIENT_SEARCH = { clients: [] as ClientSearchRow[], total: 0 };
+/** Rank on this many matches, then keep `limit`. Exact name/contact must not be cut by A–Z. */
+const CLIENT_SEARCH_RANK_SCAN = 1000;
+
+function normalizeSearchText(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+/** Lower is better: exact name, then phone/email/code, then name starts with, then the rest. */
+function clientSearchRank(
+  q: string,
+  row: {
+    display_name: string;
+    first_name: string | null;
+    last_name: string | null;
+    legal_name: string | null;
+    email: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+    agency_client_code: string | null;
+  },
+): number {
+  const query = normalizeSearchText(q);
+  const display = normalizeSearchText(row.display_name);
+  const legal = row.legal_name ? normalizeSearchText(row.legal_name) : "";
+  const fullName = [row.first_name, row.last_name]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" ");
+  const joined = fullName ? normalizeSearchText(fullName) : "";
+
+  if (display === query || legal === query || joined === query) return 0;
+
+  const email = row.email ? normalizeSearchText(row.email) : "";
+  const code = row.agency_client_code ? normalizeSearchText(row.agency_client_code) : "";
+  if (email === query || code === query) return 1;
+
+  const queryDigits = digitsOnly(q);
+  if (queryDigits.length >= 6) {
+    const phoneDigits = row.phone ? digitsOnly(row.phone) : "";
+    const whatsappDigits = row.whatsapp ? digitsOnly(row.whatsapp) : "";
+    if (
+      phoneDigits === queryDigits ||
+      whatsappDigits === queryDigits ||
+      phoneDigits.endsWith(queryDigits) ||
+      whatsappDigits.endsWith(queryDigits)
+    ) {
+      return 1;
+    }
+  }
+
+  if (display.startsWith(query)) return 2;
+  return 3;
+}
+
+/** Autocomplete — max 10 for Trip Builder / mid-call. `total` is every match, not only the page. */
 export async function searchClients(input: {
   /** Free-text crumb; optional when city / company / householdName is set. */
   q?: string;
@@ -382,22 +453,7 @@ export async function searchClients(input: {
   company?: string;
   /** ISO 3166-1 alpha-2 nationality. */
   nationality?: string;
-}): Promise<
-  Array<
-    Pick<
-      Client,
-      | "id"
-      | "display_name"
-      | "email"
-      | "phone"
-      | "tier_id"
-      | "review_status"
-      | "company"
-      | "city_of_residence"
-      | "agency_client_code"
-    > & { tier: ClientTierSummary; family_id: string | null }
-  >
-> {
+}): Promise<{ clients: ClientSearchRow[]; total: number }> {
   const supabase = getServiceClient();
   const tierRow = input.tier ? await findClientTierBySlug(input.tier) : null;
   const q = input.q?.trim() ?? "";
@@ -409,7 +465,7 @@ export async function searchClients(input: {
     !input.city?.trim() &&
     !input.company?.trim()
   ) {
-    return [];
+    return EMPTY_CLIENT_SEARCH;
   }
 
   let householdIds: string[] | null = null;
@@ -418,7 +474,7 @@ export async function searchClients(input: {
   } else if (input.householdName?.trim()) {
     const families = await searchFamilies(input.householdName.trim());
     if (families.length === 0) {
-      return [];
+      return EMPTY_CLIENT_SEARCH;
     }
     householdIds = families.map((family) => family.family_id);
   }
@@ -428,9 +484,10 @@ export async function searchClients(input: {
   let query = supabase
     .from("clients")
     .select(
-      `id, display_name, email, phone, tier_id, review_status, company, city_of_residence, agency_client_code, ${TIER_EMBED}, family_members${
+      `id, display_name, first_name, last_name, legal_name, email, phone, whatsapp, tier_id, review_status, company, city_of_residence, agency_client_code, ${TIER_EMBED}, family_members${
         needsFamilyInner ? "!inner" : ""
       }(family_id)`,
+      { count: "exact" },
     )
     .eq("active", true);
 
@@ -462,22 +519,24 @@ export async function searchClients(input: {
     query = query.eq("nationality", input.nationality.trim().toUpperCase());
   }
 
-  const { data, error } = await runSupabaseQuery(() =>
-    query.order("display_name", { ascending: true }).limit(input.limit),
+  const { data, error, count } = await runSupabaseQuery(() =>
+    query
+      .order("display_name", { ascending: true })
+      .limit(q ? CLIENT_SEARCH_RANK_SCAN : input.limit),
   );
 
   if (error) {
     throw dbQueryError(error);
   }
 
-  return ((data as Record<string, unknown>[] | null) ?? []).map((row) => {
+  const ranked = ((data as Record<string, unknown>[] | null) ?? []).map((row) => {
     const tier = parseTierEmbed(row.client_tiers);
     const memberships = row.family_members as
       | Array<{ family_id: string }>
       | null
       | undefined;
     const familyId = memberships?.[0]?.family_id ?? null;
-    return {
+    const client = {
       id: row.id as string,
       display_name: row.display_name as string,
       email: (row.email as string | null) ?? null,
@@ -490,7 +549,32 @@ export async function searchClients(input: {
       agency_client_code: (row.agency_client_code as string | null) ?? null,
       family_id: familyId,
     };
+    return {
+      client,
+      rank: q
+        ? clientSearchRank(q, {
+            display_name: client.display_name,
+            first_name: (row.first_name as string | null) ?? null,
+            last_name: (row.last_name as string | null) ?? null,
+            legal_name: (row.legal_name as string | null) ?? null,
+            email: client.email,
+            phone: client.phone,
+            whatsapp: (row.whatsapp as string | null) ?? null,
+            agency_client_code: client.agency_client_code,
+          })
+        : 3,
+    };
   });
+
+  ranked.sort((left, right) => {
+    if (left.rank !== right.rank) return left.rank - right.rank;
+    return left.client.display_name.localeCompare(right.client.display_name);
+  });
+
+  return {
+    clients: ranked.slice(0, input.limit).map((row) => row.client),
+    total: count ?? ranked.length,
+  };
 }
 
 /** Insert a client row. */

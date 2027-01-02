@@ -235,6 +235,8 @@ export const rateMessages = {
       "The rate search timed out. Try again, or paste a supplier quote.",
     sabreAuthFailed:
       "Live rates aren't signing in right now. Ask an admin to check credentials, or paste a supplier quote.",
+    sabreFirewallBlocked:
+      "Live rates are blocked right now. Try again shortly, or paste a supplier quote.",
     sabreUnavailable:
       "Live rates are temporarily unavailable. Try again shortly, or paste a supplier quote.",
     sabreBadRequest:
@@ -347,6 +349,12 @@ export const rateMessages = {
       party: { rooms: number; adults: number; children: number },
     ) =>
       `That ${hotel} rate was searched for ${party.rooms} room(s), ${party.adults} adult(s) and ${party.children} child(ren), which is not what that stay has saved. Correct the stay's rooms and guests, or search rates again for the stay.`,
+    quoteMixedPlanSeparate: (hotel: string) =>
+      `${hotel}: these rooms have different plans. Search rates again and save each room with its own rate_ref.`,
+    quoteOccupancyRoomsIncomplete: (hotel: string) =>
+      `${hotel}: rooms with different guests need each room's own rate, covering every room, adult, and child on the stay. Do not mix those room rates with one combined stay rate.`,
+    quoteOccupancyRateTwice: (hotel: string) =>
+      `${hotel}: each room needs its own rate_ref. Do not reuse one room's rate for another room.`,
     quoteStayAmbiguous: (hotel: string) =>
       `Which stay is ${hotel} for? Pass leg_id from trip facts, or name the stay dates. This trip has more than one matching stay.`,
     quoteOptionAmbiguous: (hotel: string, room: string) =>
@@ -387,7 +395,7 @@ export const rateMessages = {
     sabreChildPricingIgnored:
       "Child pricing may not have been applied. Rates shown are likely adult-priced — confirm with the hotel before quoting. Use the returned room price as cost (do not invent a child add-on).",
     sabreMultiOccupancyShopped:
-      "Mixed guest setups were priced as separate rooms and combined below — booking may be two room reservations on one trip.",
+      "Mixed guest setups were priced as separate rooms. Same-plan stays are combined; each room also has its own rates when plans can differ. Booking may be two room reservations on one trip.",
     sabreShopWarning: (text: string) => `Shop note: ${text}`,
     contractedSeasonGap:
       "No contracted rate covers these dates. This is a season or data gap, not sold out. Ask to compare live rates, try other dates, or paste a supplier quote.",

@@ -158,6 +158,7 @@ async function discoverHitsForName(
       maxResults: 5,
     });
     searched = searched || discovered.searched;
+    if (discovered.skipReason === "error") break;
     for (const hit of discovered.hits) {
       const code = hit.hotelCode.trim();
       if (!code || byCode.has(code)) continue;

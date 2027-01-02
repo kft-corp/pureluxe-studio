@@ -78,6 +78,47 @@ export const sidebarCopy = {
   deskTag: "Travel desk",
 } as const;
 
+/** Trip detail section headings. */
+export const tripDetailCopy = {
+  tabsAria: "Trip sections",
+  tabs: {
+    path: "Advisor path",
+    quote: "Saved quote",
+    itinerary: "Itinerary",
+    travellers: "Travellers",
+    price: "Price",
+    payment: "Payment",
+  },
+  pathEmpty: "The advisor path starts once this trip has a quote.",
+  quoteEmpty: "No saved quote yet. Save one from Claude.",
+  savedQuote: {
+    title: "Saved quote",
+    description: "What the client reads. Cost and markup stay on the team side.",
+    clientEyebrow: "Client quote",
+    saved: "Saved",
+    sent: "Sent",
+    notSent: "Not marked as sent",
+    booked: "Booked",
+    extras: "Extras",
+    notes: "Notes",
+    quoteTotal: "Quote total",
+    teamTitle: "Team only: cost and markup",
+    teamHint: "Our cost, markup, and last price check.",
+    teamRoom: "Room",
+    teamCost: "Cost",
+    teamMarkup: "Markup",
+    teamSell: "Client price",
+    teamPlan: "Rate plan",
+    teamCheck: "Price check",
+    earlierTitle: "Earlier versions",
+    earlierHint: "Open a version to read it. Restoring saves a copy as the newest.",
+    version: "Version",
+    outOfDate: "Out of date: trip has changed",
+    outOfDateHint:
+      "The dates, cities, guests, child ages, hotel, or stays changed after this quote was saved. Ask Claude for new prices and a new version, then mark it as sent.",
+  },
+} as const;
+
 /** Directory list section headings (unfiltered state). */
 export const listSectionCopy = {
   clients: {

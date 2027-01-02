@@ -2,6 +2,8 @@ import type { RatePriceCheck } from "@pureluxe/db";
 import {
   liveRatesOff,
   normalizeRate,
+  occupancyRoomStayFromRaw,
+  type OccupancyRoomStay,
   type NormalizedRateOption,
   type RawRateInput,
 } from "@pureluxe/rates";
@@ -16,6 +18,23 @@ import type { TripDetail } from "../trip/trip-detail";
 import { confirmSelectedGdsRate, isGds } from "./save-selected-quote-rate";
 
 type Stay = TripDetail["stays"][number];
+
+/** Nested supplier raw on a saved rate, or the object itself. */
+export function rateOptionRaw(
+  rateOption: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  if (!rateOption || typeof rateOption !== "object") return {};
+  const raw = rateOption.raw;
+  return raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : rateOption;
+}
+
+export function occupancyStayOfRateOption(
+  rateOption: Record<string, unknown> | null | undefined,
+): OccupancyRoomStay | null {
+  return occupancyRoomStayFromRaw(rateOptionRaw(rateOption));
+}
 
 /** The rate exactly as rates_search saved it. Null on tickets saved before migration 060. */
 function savedOption(ticket: RatePriceCheck): NormalizedRateOption | null {
@@ -37,7 +56,7 @@ export function stayForTicket(
   ticket: Pick<
     RatePriceCheck,
     "hotel_name" | "check_in" | "check_out" | "rooms" | "adults" | "children"
-  >,
+  > & { rate_option?: Record<string, unknown> | null },
   stays: Stay[],
   named: Stay | null,
 ): Stay | null {
@@ -67,17 +86,17 @@ export function stayForTicket(
   }
   const differs = (saved: number | null | undefined, searched: number) =>
     saved != null && saved !== searched;
+  const occupancy = occupancyStayOfRateOption(ticket.rate_option);
+  const party = occupancy
+    ? { rooms: occupancy.stayRooms, adults: occupancy.stayAdults, children: occupancy.stayChildren }
+    : { rooms: ticket.rooms, adults: ticket.adults, children: ticket.children };
   if (
-    differs(stay.rooms, ticket.rooms) ||
-    differs(stay.adults, ticket.adults) ||
-    differs(stay.children, ticket.children)
+    differs(stay.rooms, party.rooms) ||
+    differs(stay.adults, party.adults) ||
+    differs(stay.children, party.children)
   ) {
     throw new AppError({
-      userMessage: rateMessages.error.quoteRateOtherParty(ticket.hotel_name, {
-        rooms: ticket.rooms,
-        adults: ticket.adults,
-        children: ticket.children,
-      }),
+      userMessage: rateMessages.error.quoteRateOtherParty(ticket.hotel_name, party),
       code: "trips.quote_party_mismatch",
       status: 409,
     });
@@ -140,7 +159,11 @@ export async function resolveQuoteRateByRef(input: {
     });
   }
 
-  const stay = stayForTicket(ticket, input.stays, input.namedStay);
+  const stay = stayForTicket(
+    { ...ticket, rate_option: ticket.rate_option },
+    input.stays,
+    input.namedStay,
+  );
   const option: NormalizedRateOption = {
     ...saved,
     raw: {

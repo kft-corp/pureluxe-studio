@@ -4,7 +4,7 @@ import {
   listTripQuoteContents,
   type SavedQuote,
 } from "@pureluxe/db";
-import { isQuoteOutOfDate, loadStaysWithParty, savedQuoteView } from "@pureluxe/domain";
+import { isQuoteOutOfDate, loadQuoteTripFacts, savedQuoteView } from "@pureluxe/domain";
 
 import { formatBookingDate, formatBookingMoney } from "@/lib/bookings";
 
@@ -32,6 +32,8 @@ export type SavedQuoteContentModel = {
   }>;
   extras: Array<{ title: string; details: string | null; price: string | null }>;
   notes: string[];
+  /** Sum of room and extra client prices when every priced line shares one currency. */
+  totalLabel: string | null;
 };
 
 /** Our side of one room. Never shown to a client. */
@@ -42,6 +44,7 @@ export type SavedQuoteTeamRoom = {
   currency: string;
   costLabel: string;
   markupLabel: string;
+  sellLabel: string;
   ratePlan: string | null;
   checkLabel: string;
 };
@@ -52,13 +55,19 @@ export type SavedQuoteModel = SavedQuoteContentModel & {
   sentLabel: string;
   /** The trip changed after this version was saved. It needs new prices before it goes out. */
   outOfDate: boolean;
+  sent: boolean;
   /** In the same order as the quote's rooms. */
   team: SavedQuoteTeamRoom[];
   /** Live bookings by rate_ref. */
   booked: Record<string, { bookingId: string; reference: string | null }>;
   /** Earlier versions, newest first. Client side only. */
   earlier: Array<
-    SavedQuoteContentModel & { version: number; savedLabel: string; sentLabel: string }
+    SavedQuoteContentModel & {
+      version: number;
+      savedLabel: string;
+      sentLabel: string;
+      sent: boolean;
+    }
   >;
 };
 
@@ -81,6 +90,32 @@ function count(value: number, one: string, many = `${one}s`): string {
 
 function money(amount: number, currency: string): string {
   return formatBookingMoney(amount, currency) ?? `${currency} ${amount}`;
+}
+
+/** Quote total only when every room and extra is priced in the same currency. */
+function quoteTotalLabel(quote: SavedQuote): string | null {
+  const lines: Array<{ amount: number; currency: string }> = [];
+  for (const hotel of quote.hotels) {
+    for (const room of hotel.rooms) {
+      if (!Number.isFinite(room.client_price) || !room.currency.trim()) return null;
+      lines.push({ amount: room.client_price, currency: room.currency.trim().toUpperCase() });
+    }
+  }
+  for (const extra of quote.extras) {
+    if (extra.client_price == null || !extra.currency?.trim()) return null;
+    if (!Number.isFinite(extra.client_price)) return null;
+    lines.push({
+      amount: extra.client_price,
+      currency: extra.currency.trim().toUpperCase(),
+    });
+  }
+  if (lines.length === 0) return null;
+  const currency = lines[0]!.currency;
+  if (lines.some((line) => line.currency !== currency)) return null;
+  return money(
+    lines.reduce((sum, line) => sum + line.amount, 0),
+    currency,
+  );
 }
 
 export function savedQuoteContent(quote: SavedQuote): SavedQuoteContentModel {
@@ -127,6 +162,7 @@ export function savedQuoteContent(quote: SavedQuote): SavedQuoteContentModel {
           : money(extra.client_price, extra.currency),
     })),
     notes: quote.notes,
+    totalLabel: quoteTotalLabel(quote),
   };
 }
 
@@ -137,17 +173,22 @@ export async function getSavedQuoteModel(
 ): Promise<SavedQuoteModel | null> {
   const latest = await findLatestTripQuote(tripId);
   if (!latest) return null;
-  const [versions, bookings, stays] = await Promise.all([
+  const [versions, bookings, facts] = await Promise.all([
     listTripQuoteContents(tripId),
     listQuoteBookings(tripId),
-    loadStaysWithParty(tripId),
+    loadQuoteTripFacts(tripId),
   ]);
   return {
     ...savedQuoteContent(latest.quote),
     version: latest.version,
     savedLabel: stamp(latest.created_at),
     sentLabel: latest.sent_at ? `Sent ${stamp(latest.sent_at)}` : "Not marked as sent",
-    outOfDate: isQuoteOutOfDate(latest.quote, { status, stays }),
+    outOfDate: isQuoteOutOfDate(latest.quote, {
+      status,
+      stays: facts.stays,
+      travellers: facts.travellers,
+    }),
+    sent: Boolean(latest.sent_at),
     team: savedQuoteView(latest).advisor_only.rooms.map((room) => ({
       room: room.room,
       hotel: room.hotel,
@@ -155,6 +196,7 @@ export async function getSavedQuoteModel(
       currency: room.cost_currency,
       costLabel: money(room.cost, room.cost_currency),
       markupLabel: room.markup_percent == null ? "Own price" : `${room.markup_percent}%`,
+      sellLabel: money(room.client_price, room.client_currency),
       ratePlan: room.rate_plan,
       checkLabel: room.price_checked_at
         ? `Price checked ${stamp(room.price_checked_at)}`
@@ -175,6 +217,7 @@ export async function getSavedQuoteModel(
         version: row.version,
         savedLabel: stamp(row.created_at),
         sentLabel: row.sent_at ? `Sent ${stamp(row.sent_at)}` : "Not sent",
+        sent: Boolean(row.sent_at),
       })),
   };
 }

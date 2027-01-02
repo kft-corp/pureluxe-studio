@@ -10,6 +10,7 @@ export const mcpMessages = {
     pingSabreNotConfigured: "Sabre is not configured.",
     pingSabreTimeout: "Sabre authentication timed out.",
     pingSabreFailed: "Sabre authentication failed.",
+    pingSabreBlocked: "Sabre live connection is blocked right now.",
     signedIn: "You are signed in to the PureLuxe connector.",
     metricsReady:
       "Baseline connector numbers for this window. First-week figures can be noisy.",

@@ -77,7 +77,7 @@ import {
   type StructuredPlaceNotes,
 } from "../stays/place-notes";
 
-const CLIENT_MATCHES = 8;
+const CLIENT_MATCHES = 10;
 const HOTEL_MATCHES = 3;
 /** Live Sabre content for non-contracted hotel_get. Cap keeps a fuzzy name match from opening many shops. */
 const LIVE_HOTEL_TIME_LOOKUPS = 3;
@@ -303,10 +303,9 @@ async function requireActiveBooking(bookingId: string): Promise<Booking> {
   return booking;
 }
 
-/** Client autocomplete for team doors. */
+/** Client autocomplete for team doors. Always 10; the tool does not choose the cap. */
 export async function searchTeamClients(input: {
   query?: string;
-  limit?: number;
   tier?: "regular" | "vip" | "vvip";
   householdId?: string;
   householdName?: string;
@@ -315,10 +314,15 @@ export async function searchTeamClients(input: {
   city?: string;
   company?: string;
   nationality?: string;
-}): Promise<{ clients: TeamClientSearchHit[] }> {
-  const clients = await searchClients({
+}): Promise<{
+  clients: TeamClientSearchHit[];
+  total: number;
+  shown: number;
+  truncated: boolean;
+}> {
+  const { clients, total } = await searchClients({
     q: input.query,
-    limit: input.limit ?? CLIENT_MATCHES,
+    limit: CLIENT_MATCHES,
     tier: input.tier,
     householdId: input.householdId,
     householdName: input.householdName,
@@ -328,19 +332,23 @@ export async function searchTeamClients(input: {
     company: input.company,
     nationality: input.nationality,
   });
+  const hits = clients.map((client) => ({
+    id: client.id,
+    display_name: client.display_name,
+    email: client.email,
+    phone: client.phone,
+    tier: { slug: client.tier.slug, label: client.tier.label },
+    review_status: client.review_status,
+    household_id: client.family_id,
+    company: client.company,
+    city_of_residence: client.city_of_residence,
+    agency_client_code: client.agency_client_code,
+  }));
   return {
-    clients: clients.map((client) => ({
-      id: client.id,
-      display_name: client.display_name,
-      email: client.email,
-      phone: client.phone,
-      tier: { slug: client.tier.slug, label: client.tier.label },
-      review_status: client.review_status,
-      household_id: client.family_id,
-      company: client.company,
-      city_of_residence: client.city_of_residence,
-      agency_client_code: client.agency_client_code,
-    })),
+    clients: hits,
+    total,
+    shown: hits.length,
+    truncated: total > hits.length,
   };
 }
 

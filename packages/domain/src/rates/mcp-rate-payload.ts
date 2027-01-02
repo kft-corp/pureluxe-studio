@@ -1,5 +1,6 @@
 import {
   occupancyRoomLabel,
+  occupancyRoomStayFromRaw,
   occupancyRoomsOf,
   perRoomText,
   textIndicatesBreakfastIncluded,
@@ -130,6 +131,12 @@ export type TeamRateOption = {
   advance_purchase: boolean | null;
   occupancy_adults: number | null;
   occupancy_children: number | null;
+  /** True when this rate is one room (or one guest layout) of a mixed stay. */
+  occupancy_room: boolean | null;
+  occupancy_guests: string | null;
+  occupancy_party_rooms: number | null;
+  occupancy_party_adults: number | null;
+  occupancy_party_children: number | null;
   max_occupancy: number | null;
   supplier_currency: string | null;
   supplier_amount_after_tax: number | null;
@@ -199,6 +206,8 @@ export type TeamRateRoomGroup = {
   rates: Array<{
     rate_ref: string | null;
     stay_leg_id?: string | null;
+    occupancy_room?: boolean | null;
+    occupancy_guests?: string | null;
     room_name: string | null;
     board: string | null;
     meal: string | null;
@@ -659,6 +668,9 @@ function groupKey(option: TeamRateOption): string {
     (option.bed ?? "").trim().toLowerCase(),
     (option.view ?? "").trim().toLowerCase(),
     (option.room_size ?? "").trim().toLowerCase(),
+    option.occupancy_room
+      ? `${option.occupancy_party_rooms ?? ""}|${option.occupancy_party_adults ?? ""}|${option.occupancy_party_children ?? ""}`
+      : "",
   ].join("|");
 }
 
@@ -712,6 +724,14 @@ export function teamRateOptionFromNormalized(
 ): TeamRateOption {
   const raw = rawOf(option);
   const roomRates = teamRoomRates(option);
+  const occupancyRoom = occupancyRoomStayFromRaw(raw);
+  const occupancyGuests = occupancyRoom
+    ? occupancyRoomLabel({
+        adults: Math.max(1, Math.round(occupancyRoom.adults / occupancyRoom.rooms)),
+        children: Math.max(0, Math.round(occupancyRoom.children / occupancyRoom.rooms)),
+        rooms: occupancyRoom.rooms,
+      })
+    : null;
   // Keep Sabre RoomType separate from the returned room name.
   const roomType = asRawString(raw.room_type);
   const bed = shownBedChoice(asRawString(raw.bed_type));
@@ -764,10 +784,12 @@ export function teamRateOptionFromNormalized(
     property_id: option.property_id,
     property_name: option.property_name,
     room_name: roomName,
-    room_label: teamRateRoomLabel({
-      room_name: roomName,
-      room_type: roomType,
-    }),
+    room_label: occupancyGuests
+      ? `${teamRateRoomLabel({ room_name: roomName, room_type: roomType })} · ${occupancyGuests}`
+      : teamRateRoomLabel({
+          room_name: roomName,
+          room_type: roomType,
+        }),
     room_type: roomType,
     bed,
     view,
@@ -866,6 +888,11 @@ export function teamRateOptionFromNormalized(
     advance_purchase: asRawBool(raw.advance_purchase),
     occupancy_adults: asRawNumber(raw.occupancy_adults),
     occupancy_children: asRawNumber(raw.occupancy_children),
+    occupancy_room: occupancyRoom ? true : null,
+    occupancy_guests: occupancyGuests,
+    occupancy_party_rooms: occupancyRoom?.rooms ?? null,
+    occupancy_party_adults: occupancyRoom?.adults ?? null,
+    occupancy_party_children: occupancyRoom?.children ?? null,
     max_occupancy: asRawNumber(raw.max_occupancy),
     supplier_currency: asRawString(raw.supplier_currency),
     supplier_amount_after_tax: asRawNumber(raw.supplier_amount_after_tax),
@@ -911,10 +938,15 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
     const categoryName = base.room_name?.trim() || base.room_type;
     return {
       room_name: categoryName,
-      room_label: teamRateRoomLabel({
-        room_name: categoryName,
-        room_type: base.room_type,
-      }),
+      room_label: base.occupancy_guests
+        ? `${teamRateRoomLabel({
+            room_name: categoryName,
+            room_type: base.room_type,
+          })} · ${base.occupancy_guests}`
+        : teamRateRoomLabel({
+            room_name: categoryName,
+            room_type: base.room_type,
+          }),
       room_type: base.room_type,
       bed: base.bed,
       view: base.view,
@@ -929,6 +961,8 @@ export function groupTeamRateRooms(options: TeamRateOption[]): TeamRateRoomGroup
       rates: ordered.map((row) => ({
         rate_ref: row.rate_ref,
         stay_leg_id: row.stay_leg_id ?? null,
+        occupancy_room: row.occupancy_room,
+        occupancy_guests: row.occupancy_guests,
         room_name: categoryName ?? row.room_name,
         board: row.board,
         meal: row.meal,
@@ -1462,6 +1496,11 @@ function shownMcpRoomRate(
     room_size: roomSize,
     rate_ref: rate.rate_ref,
     stay_leg_id: rate.stay_leg_id,
+    occupancy_room: rate.occupancy_room === true ? true : group.occupancy_room === true ? true : null,
+    occupancy_guests:
+      (typeof rate.occupancy_guests === "string" && rate.occupancy_guests.trim()) ||
+      (typeof group.occupancy_guests === "string" && group.occupancy_guests.trim()) ||
+      null,
     stay_total: stayTotal,
     average_nightly: averageNightly,
     currency: rate.currency ?? group.currency ?? null,

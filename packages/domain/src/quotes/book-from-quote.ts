@@ -188,7 +188,13 @@ export async function recordQuoteBooking(
       );
     }
     if (!isQuoteAccepted(before.trip.status) && !isQuoteWithClient(before.trip.status)) {
-      if (isQuoteOutOfDate(saved.quote, { ...before.trip, stays: before.stays })) {
+      if (
+        isQuoteOutOfDate(saved.quote, {
+          status: before.trip.status,
+          stays: before.stays,
+          travellers: before.travellers,
+        })
+      ) {
         throw refuse(tripMessages.error.savedQuoteOutOfDate, "quotes.out_of_date");
       }
       throw refuse(tripMessages.error.bookNeedsSentQuote, "quotes.not_sent");

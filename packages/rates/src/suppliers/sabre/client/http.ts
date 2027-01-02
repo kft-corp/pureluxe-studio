@@ -1,4 +1,12 @@
 import { getConfig, type SabreConfig } from "../config";
+import {
+  logPureluxeError,
+  logSabreError,
+  rawErrorText,
+  sabreErrorCause,
+  sabreIncidentIdFromBody,
+  sabreLogBodySnippet,
+} from "../helpers/log";
 import { clearAccessTokenCache, getAccessToken } from "./auth";
 
 export class SabreHttpError extends Error {
@@ -82,13 +90,36 @@ async function requestJsonWithConfig<T>(
         typeof (parsed as { message: unknown }).message === "string"
           ? (parsed as { message: string }).message
           : `Sabre HTTP ${response.status}`;
+      logSabreError({
+        event: "http_failed",
+        message: `Sabre ${options.path} returned HTTP ${response.status}`,
+        error: sabreLogBodySnippet(text) || message,
+        path: options.path,
+        status: response.status,
+        incident_id: sabreIncidentIdFromBody(text),
+      });
       throw new SabreHttpError(message, response.status, parsed);
     }
 
     return parsed as T;
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
+      logPureluxeError({
+        event: "http_timeout",
+        message: "Sabre request timed out",
+        error: "Sabre request timed out",
+        path: options.path,
+      });
       throw new Error("Sabre request timed out");
+    }
+    if (!(err instanceof SabreHttpError)) {
+      logPureluxeError({
+        event: "http_unreachable",
+        message: "MCP server could not complete Sabre request",
+        error: rawErrorText(err),
+        path: options.path,
+        cause: sabreErrorCause(err),
+      });
     }
     throw err;
   } finally {

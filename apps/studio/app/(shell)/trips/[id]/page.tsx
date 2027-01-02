@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { isQuoteAccepted, isTripClosed } from "@pureluxe/domain";
 import { hasPermission } from "@pureluxe/shared";
@@ -32,12 +33,14 @@ export default async function TripPage({ params }: TripPageProps) {
 
   return (
     <ShellModulePage module="trips" {...pageCopy.trip}>
-      <JourneyPage
-        journey={journey}
-        canWrite={canWrite}
-        canBook={canBook}
-        canRestoreQuote={canRestoreQuote}
-      />
+      <Suspense fallback={null}>
+        <JourneyPage
+          journey={journey}
+          canWrite={canWrite}
+          canBook={canBook}
+          canRestoreQuote={canRestoreQuote}
+        />
+      </Suspense>
     </ShellModulePage>
   );
 }

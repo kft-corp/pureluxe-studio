@@ -640,7 +640,8 @@ function emptyReasonFromNote(
   if (
     text === rateMessages.error.sabreUnavailable ||
     text === rateMessages.error.liveRatesUnavailable ||
-    /temporarily unavailable/i.test(text)
+    text === rateMessages.error.sabreFirewallBlocked ||
+    /temporarily unavailable|blocked right now/i.test(text)
   ) {
     return "unavailable";
   }

@@ -188,7 +188,6 @@ export type ClientListRow = {
 export type ClientToolHandlers = {
   searchClients: (input: {
     query?: string;
-    limit?: number;
     tier?: "regular" | "vip" | "vvip";
     householdId?: string;
     householdName?: string;
@@ -196,7 +195,12 @@ export type ClientToolHandlers = {
     city?: string;
     company?: string;
     nationality?: string;
-  }) => Promise<{ clients: ClientSearchHit[] }>;
+  }) => Promise<{
+    clients: ClientSearchHit[];
+    total: number;
+    shown: number;
+    truncated: boolean;
+  }>;
   getClient: (input: {
     clientId?: string;
     onDate?: string;

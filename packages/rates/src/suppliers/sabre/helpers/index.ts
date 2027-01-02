@@ -17,8 +17,11 @@ export {
   type MergeOccupancyShopResult,
   combineOccupancyRooms,
   occupancyRoomLabel,
+  occupancyRoomStayFromRaw,
   occupancyRoomsOf,
+  mixedPlanComboFromRaw,
   type OccupancyRoomRate,
+  type OccupancyRoomStay,
   perRoomText,
   strictestCancelFacts,
 } from "./merge-occupancy-shops";
@@ -39,13 +42,31 @@ export {
   type SabreErrorKind,
 } from "./classify-error";
 export { defaultDiscoverStayDates } from "./discover-stay";
+export {
+  isSabreFirewallBlockedMessage,
+  isSabreFirewallResponse,
+  sabreFirewallBlockedError,
+  SABRE_FIREWALL_BLOCKED_PREFIX,
+} from "./firewall";
 export { asArray, asNumber, asRecord, asString } from "./json";
 export {
   isShortSabreHotelCode,
   preferredShoppingSabreHotelCode,
   shoppingSabreHotelCode,
 } from "./shopping-hotel-code";
-export { sabreLog } from "./log";
+export {
+  logPureluxeError,
+  logPureluxeWarn,
+  logSabreError,
+  rawErrorText,
+  sabreErrorCause,
+  sabreIncidentIdFromBody,
+  sabreLog,
+  sabreLogBodySnippet,
+  type LogLevel,
+  type LogSource,
+  type StructuredLogInput,
+} from "./log";
 export {
   ratePlanMatchesRequested,
   SABRE_MAX_RATE_PLAN_CODES,

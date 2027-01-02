@@ -13,9 +13,11 @@ import {
   type SavedQuoteRoom,
   type TripQuote,
 } from "@pureluxe/db";
+import { mixedPlanComboFromRaw } from "@pureluxe/rates";
 import {
   AppError,
   isRateShopFreshForSend,
+  rateMessages,
   tripMessages,
   type SavedQuoteInput,
 } from "@pureluxe/shared";
@@ -27,11 +29,15 @@ import {
   type TripChangeContext,
   type TripChangeResult,
 } from "../actions/with-trip-change";
-import { stayForTicket } from "../rates/quote-rate-by-ref";
+import {
+  occupancyStayOfRateOption,
+  rateOptionRaw,
+  stayForTicket,
+} from "../rates/quote-rate-by-ref";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { reopenSentQuote } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
-import { loadStaysWithParty, type TripDetail } from "../trip/trip-detail";
+import { loadQuoteTripFacts, type TripDetail } from "../trip/trip-detail";
 import { setJourneyStatus } from "../trip/set-journey-status";
 import { costShownInQuote } from "./cost-wording";
 import { isQuoteOutOfDate, quoteTripStays, type TripNow } from "./quote-out-of-date";
@@ -168,11 +174,21 @@ function unknownRate(hotel: string, room: string): AppError {
 function requireQuotedRatesFitStays(
   trip: TripDetail,
   sources: Array<
-    Pick<RateSource, "hotel" | "check_in" | "check_out" | "rooms" | "adults" | "children">
+    Pick<
+      RateSource,
+      "hotel" | "check_in" | "check_out" | "rooms" | "adults" | "children" | "rate_option" | "rate_ref"
+    >
   >,
 ): void {
-  for (const source of sources) {
-    stayForTicket(
+  const fitted = sources.map((source) => {
+    if (mixedPlanComboFromRaw(rateOptionRaw(source.rate_option))) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteMixedPlanSeparate(source.hotel),
+        code: "trips.quote_mixed_plan",
+        status: 409,
+      });
+    }
+    const stay = stayForTicket(
       {
         hotel_name: source.hotel,
         check_in: source.check_in,
@@ -180,10 +196,70 @@ function requireQuotedRatesFitStays(
         rooms: source.rooms,
         adults: source.adults,
         children: source.children,
+        rate_option: source.rate_option,
       },
       trip.stays,
       null,
     );
+    return {
+      source,
+      stay,
+      occupancy: occupancyStayOfRateOption(source.rate_option),
+    };
+  });
+
+  const groups = new Map<string, typeof fitted>();
+  for (const row of fitted) {
+    const key = [
+      row.stay?.leg_id ?? "",
+      row.source.hotel.trim().toLowerCase(),
+      row.source.check_in,
+      row.source.check_out,
+    ].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+
+  for (const rows of groups.values()) {
+    const occupancyRows = rows.filter((row) => row.occupancy);
+    if (occupancyRows.length === 0) continue;
+    const hotel = rows[0]!.source.hotel;
+    const stay = rows[0]!.stay;
+    if (occupancyRows.length !== rows.length || !stay) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteOccupancyRoomsIncomplete(hotel),
+        code: "trips.quote_occupancy_incomplete",
+        status: 409,
+      });
+    }
+    const refs = occupancyRows.map((row) => row.source.rate_ref);
+    if (new Set(refs).size !== refs.length) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteOccupancyRateTwice(hotel),
+        code: "trips.quote_occupancy_duplicate",
+        status: 409,
+      });
+    }
+    const sum = occupancyRows.reduce(
+      (total, row) => ({
+        rooms: total.rooms + row.source.rooms,
+        adults: total.adults + row.source.adults,
+        children: total.children + row.source.children,
+      }),
+      { rooms: 0, adults: 0, children: 0 },
+    );
+    if (
+      (stay.rooms != null && sum.rooms !== stay.rooms) ||
+      (stay.adults != null && sum.adults !== stay.adults) ||
+      (stay.children != null && sum.children !== stay.children)
+    ) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteOccupancyRoomsIncomplete(hotel),
+        code: "trips.quote_occupancy_incomplete",
+        status: 409,
+      });
+    }
   }
 }
 
@@ -431,7 +507,7 @@ export async function saveQuote(
     const latest = await findLatestTripQuote(context.tripId);
     const sources = await rateSources(input, context, latest?.rates ?? []);
     requireQuotedRatesFitStays(before, sources);
-    const next = buildQuote(input, sources, quoteTripStays(before.stays));
+    const next = buildQuote(input, sources, quoteTripStays(before.stays, before.travellers));
     if (latest && sameContent(next, latest)) {
       saved = latest;
       return {
@@ -497,7 +573,11 @@ export async function restoreQuote(
     requireQuotedRatesFitStays(before, target.rates);
     const added = await addVersion(context, before, latest, target);
     saved = added.saved;
-    const outOfDate = isQuoteOutOfDate(target.quote, { ...before.trip, stays: before.stays });
+    const outOfDate = isQuoteOutOfDate(target.quote, {
+      status: before.trip.status,
+      stays: before.stays,
+      travellers: before.travellers,
+    });
     return {
       summary: [
         `Went back to quote version ${target.version}, saved as version ${saved.version}.${added.note}`,
@@ -557,10 +637,16 @@ function quoteBrief(saved: Omit<TripQuote, "rates">, trip: TripNow): SavedQuoteB
 
 /** The newest saved quote in a few lines, for a trip the caller already loaded. */
 export async function getSavedQuoteBrief(
-  detail: Pick<TripDetail, "trip" | "stays">,
+  detail: Pick<TripDetail, "trip" | "stays"> & Partial<Pick<TripDetail, "travellers">>,
 ): Promise<SavedQuoteBrief | null> {
   const saved = await findLatestTripQuoteContent(detail.trip.id);
-  return saved ? quoteBrief(saved, { status: detail.trip.status, stays: detail.stays }) : null;
+  return saved
+    ? quoteBrief(saved, {
+        status: detail.trip.status,
+        stays: detail.stays,
+        travellers: detail.travellers,
+      })
+    : null;
 }
 
 /**
@@ -573,14 +659,14 @@ export async function getSavedQuote(
   version?: number,
 ): Promise<(SavedQuoteView & { out_of_date: boolean; versions: SavedQuoteBrief[] }) | null> {
   const { status } = await requireAssignedTrip(tripId, actor.memberId);
-  const [saved, versions, bookings, stays] = await Promise.all([
+  const [saved, versions, bookings, facts] = await Promise.all([
     version == null ? findLatestTripQuote(tripId) : requireVersion(tripId, version),
     listTripQuoteContents(tripId),
     listQuoteBookings(tripId),
-    loadStaysWithParty(tripId),
+    loadQuoteTripFacts(tripId),
   ]);
   if (!saved) return null;
-  const trip = { status, stays };
+  const trip = { status, stays: facts.stays, travellers: facts.travellers };
   return {
     ...savedQuoteView(saved, bookings),
     out_of_date: isQuoteOutOfDate(saved.quote, trip),
