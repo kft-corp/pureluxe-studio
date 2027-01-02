@@ -12,6 +12,10 @@ const db = vi.hoisted(() => ({
   undo: [] as Array<Record<string, unknown>>,
 }));
 const setTrip = vi.hoisted(() => vi.fn());
+/** The stays as a loaded trip has them. */
+const staysNow = vi.hoisted(() => () =>
+  db.stays.map(({ hotel, ...stay }) => ({ ...stay, property_id: null, property_name: hotel ?? null })),
+);
 
 vi.mock("@pureluxe/db", async (original) => ({
   ...(await original<typeof import("@pureluxe/db")>()),
@@ -51,6 +55,8 @@ vi.mock("@pureluxe/db", async (original) => ({
     db.stays.map(({ leg_id, city, ...stay }) => ({ ...stay, id: leg_id, destination: city })),
   findSelectedAccommodationLineItem: async () => null,
   findStayShellLineItem: async (_trip: string, legId: string) => ({
+    property_id: null,
+    property_name: db.stays.find((stay) => stay.leg_id === legId)?.hotel ?? null,
     extracted_json: db.stays.find((stay) => stay.leg_id === legId),
   }),
   listTripTravellers: async () => [],
@@ -70,7 +76,7 @@ vi.mock("../../../../../../packages/domain/src/trip/get-trip-detail", () => ({
     trip: { id: "trip", version: db.version, status: db.trip.status },
     pricing_locked: db.locked,
     client: { display_name: "Demo Client" },
-    stays: structuredClone(db.stays), stay: null, travellers: [], rates: { candidates: [] },
+    stays: staysNow(), stay: null, travellers: [], rates: { candidates: [] },
   }),
 }));
 vi.mock("../../../../../../packages/domain/src/actions/quote-undo", () => ({
@@ -437,7 +443,7 @@ describe("when the trip changes after the quote was saved", () => {
     db.trip.status = "building";
     db.version += 1;
   };
-  const outOfDate = async () => (await getSavedQuoteBrief({ trip: { ...db.trip, id: "trip" }, stays: db.stays } as never))!.out_of_date;
+  const outOfDate = async () => (await getSavedQuoteBrief({ trip: { ...db.trip, id: "trip" }, stays: staysNow() } as never))!.out_of_date;
 
   beforeEach(async () => {
     db.stays = [KYOTO_STAY];
@@ -518,6 +524,34 @@ describe("when the trip changes after the quote was saved", () => {
     await save(quote([room({ markup_percent: 20 })]));
     changeStays(KYOTO_STAY);
     expect(await outOfDate()).toBe(false);
+  });
+
+  it("can be sent when the stay already named a hotel that is not in the quote", async () => {
+    // For example, the named hotel is full, so the quote offers others.
+    changeStays({ ...KYOTO_STAY, hotel: "Aman Kyoto" });
+    await save(quote([room({ markup_percent: 20 })]));
+    expect(await outOfDate()).toBe(false);
+    await send();
+    expect(db.trip.status).toBe("quote_sent");
+  });
+
+  it("stays valid when the stay moves to another hotel in the quote, not to one outside it", async () => {
+    changeStays({ ...KYOTO_STAY, hotel: "Aman Kyoto" });
+    await save(quote([room({ markup_percent: 20 })]));
+    changeStays({ ...KYOTO_STAY, hotel: "Park Hyatt Kyoto" });
+    expect(await outOfDate()).toBe(false);
+    changeStays({ ...KYOTO_STAY, hotel: "Hoshinoya Kyoto" });
+    expect(await outOfDate()).toBe(true);
+  });
+
+  it("can be sent from a trip with no stays yet, and fits the stays added for it", async () => {
+    changeStays();
+    await save(quote([room({ markup_percent: 20 })]));
+    expect(await outOfDate()).toBe(false);
+    changeStays(KYOTO_STAY);
+    expect(await outOfDate()).toBe(false);
+    changeStays(KYOTO_STAY, stay("Osaka", "2027-05-16", "2027-05-18"));
+    expect(await outOfDate()).toBe(true);
   });
 
   it("leaves a quote the client accepted alone", async () => {
