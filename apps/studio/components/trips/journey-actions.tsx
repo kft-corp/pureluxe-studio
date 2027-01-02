@@ -22,10 +22,8 @@ import {
   ToolbarMenu,
   type ToolbarMenuItem,
 } from "@/components/ui";
-import { TripBuilderButton } from "@/components/trip-builder/trip-builder-button";
 import { getJourneyQuoteUrl, setJourneyStatus } from "@/lib/api/trips";
 import { showApiError, showSuccessToast } from "@/lib/feedback/toast";
-import { pageRoutes } from "@/lib/routes";
 import { isQuoteWithClient } from "@pureluxe/domain/trip-status";
 import { formatTripStatus } from "@/lib/trips/journey-format";
 import { cn } from "@/lib/utils/cn";
@@ -39,7 +37,7 @@ const CONFIRM: Record<
   send: {
     title: "Quote sent?",
     description:
-      "Marks the quote as delivered. If the plan changes in Trip Builder, the trip goes back to building.",
+      "Marks the quote as delivered. If the plan changes, the trip goes back to building.",
     confirmLabel: "Quote sent",
   },
   waiting: {
@@ -51,7 +49,7 @@ const CONFIRM: Record<
   accept: {
     title: "Client said yes?",
     description:
-      "Locks the price and moves to booking. Next: open Trip Builder and tap This is their room for each stay.",
+      "Locks the price and moves to booking. Next: book the hotel, then record it.",
     confirmLabel: "Client said yes",
   },
   reopen: {
@@ -68,7 +66,7 @@ const CONFIRM: Record<
   },
   cancel: {
     title: "Cancel this trip?",
-    description: "The trip leaves the active list. The plan stays in Trip Builder.",
+    description: "The trip leaves the active list.",
     confirmLabel: "Cancel trip",
     destructive: true,
   },
@@ -79,7 +77,7 @@ const ICON = "h-3.5 w-3.5";
 /** Status steps the trip can take from here. Unavailable steps stay visible with the reason. */
 function statusMenuItems(
   status: TripStatus,
-  quote: { ready: boolean; file: boolean; saved: boolean },
+  quote: { ready: boolean; file: boolean; saved: boolean; priceCheckNeeded: boolean },
   choose: (action: StatusAction) => void,
   gates: { staysConfirmed: boolean; paymentStatus: string },
 ): ToolbarMenuItem[] {
@@ -88,10 +86,14 @@ function statusMenuItems(
   const withClient = isQuoteWithClient(status);
   const quoteStage = status === "building" || withClient;
   // Once sent, the PDF only goes stale from the client's own room choice.
-  const canMark = status === "building" ? quote.ready : quote.file;
-  const noQuote = quote.saved
-    ? "The trip has changed. Save a new version of the quote with Claude first"
-    : "Generate a current quote in Trip Builder first";
+  const canMark =
+    status === "building" ? quote.ready && !quote.priceCheckNeeded : quote.file;
+  const noQuote =
+    quote.ready && quote.priceCheckNeeded
+      ? "Check today's hotel prices, then save the quote again"
+      : quote.saved
+        ? "The trip has changed. Save a new version of the quote with Claude first"
+        : "Save a current quote first";
 
   if (quoteStage && status !== "quote_sent") {
     items.push({
@@ -124,7 +126,7 @@ function statusMenuItems(
       hint: ready
         ? quote.saved
           ? "Locks the price. Then book the hotel"
-          : "Locks the price — then record their room in Trip Builder"
+          : "Locks the price. Then book the hotel"
         : "Mark Quote sent first",
       disabled: !ready,
       onClick: () => choose("accept"),
@@ -160,7 +162,7 @@ function statusMenuItems(
     key: "cancel",
     label: "Cancel trip",
     icon: <LuBan className={ICON} aria-hidden />,
-    hint: "Leaves the active list. The plan stays in Trip Builder",
+    hint: "Leaves the active list",
     danger: true,
     divider: items.length > 0,
     onClick: () => choose("cancel"),
@@ -169,13 +171,14 @@ function statusMenuItems(
   return items;
 }
 
-/** Hero actions: Trip Builder, and one menu for the status steps. */
+/** Hero actions: quote file buttons and one menu for the status steps. */
 export function JourneyHeroActions({
   tripId,
   status,
   quoteReady,
   quoteFile,
   quoteSaved = false,
+  quotePriceCheckNeeded = false,
   canWrite,
   staysConfirmed = false,
   paymentStatus = "not_started",
@@ -184,8 +187,9 @@ export function JourneyHeroActions({
   status: TripStatus;
   quoteReady: boolean;
   quoteFile: boolean;
-  /** The quote was saved from Claude, not made in Trip Builder. */
+  /** The quote was saved from the MCP connector. */
   quoteSaved?: boolean;
+  quotePriceCheckNeeded?: boolean;
   canWrite: boolean;
   staysConfirmed?: boolean;
   paymentStatus?: string;
@@ -198,7 +202,12 @@ export function JourneyHeroActions({
     canWrite && status !== "cancelled"
       ? statusMenuItems(
           status,
-          { ready: quoteReady, file: quoteFile, saved: quoteSaved },
+          {
+            ready: quoteReady,
+            file: quoteFile,
+            saved: quoteSaved,
+            priceCheckNeeded: quotePriceCheckNeeded,
+          },
           setPending,
           { staysConfirmed, paymentStatus },
         )
@@ -239,10 +248,10 @@ export function JourneyHeroActions({
 
   return (
     <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-end lg:w-auto lg:shrink-0">
-      <TripBuilderButton href={pageRoutes.tripBuilderTrip(tripId)} label="Open in Trip Builder" />
       <ToolbarMenu
         heading={`${formatTripStatus(status)} · move to`}
-        menuClassName="w-72 max-w-[calc(100vw-2rem)]"
+        menuClassName="w-56 max-w-[calc(100vw-2rem)]"
+        hintAsTooltip
         items={items}
         trigger={({ open, toggle }) => (
           <button

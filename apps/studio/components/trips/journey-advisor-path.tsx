@@ -1,17 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { LuCheck, LuCircle } from "react-icons/lu";
 
 import { ContentSection } from "@/components/ui";
 import { tripDetailCopy } from "@/config/page-copy";
-import { getTripBuilderReadiness } from "@/lib/api";
-import {
-  buildAdvisorPath,
-  type AdvisorPath,
-  type AdvisorPathStep,
-} from "@/lib/trips/advisor-path";
+import type { AdvisorPathStep } from "@/lib/trips/advisor-path";
 import type { JourneyPageModel } from "@/lib/trips/get-journey";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
@@ -20,9 +14,6 @@ function stepHref(
   step: AdvisorPathStep,
   tripId: string,
 ): string | null {
-  if (step.hrefKind === "trip_builder") {
-    return pageRoutes.tripBuilderTrip(tripId);
-  }
   if (step.hrefKind === "bookings") return pageRoutes.bookings;
   if (step.hrefKind === "saved_quote") return pageRoutes.tripTab(tripId, "quote");
   if (step.hrefKind === "trip_payment") {
@@ -37,48 +28,7 @@ export function JourneyAdvisorPath({
 }: {
   journey: JourneyPageModel;
 }) {
-  const [path, setPath] = useState<AdvisorPath>(journey.advisorPath);
-
-  useEffect(() => {
-    setPath(journey.advisorPath);
-  }, [journey.advisorPath]);
-
-  useEffect(() => {
-    let live = true;
-    void getTripBuilderReadiness(journey.id)
-      .then((response) => {
-        if (!live) return;
-        setPath(
-          buildAdvisorPath({
-            status: journey.status,
-            quoteFile: journey.quoteFile || journey.quoteSaved,
-            quoteReady: journey.quoteReady,
-            roomsChosen: journey.advisorPath.roomsChosen,
-            bookFromQuote: journey.quoteSaved,
-            quoteOutOfDate: journey.savedQuote?.outOfDate ?? false,
-            staysConfirmed: journey.advisorPath.staysConfirmed,
-            paymentStatus: journey.paymentStatus,
-            travelPrepCount: response.data.readiness.length,
-          }),
-        );
-      })
-      .catch(() => {
-        /* keep server path */
-      });
-    return () => {
-      live = false;
-    };
-  }, [
-    journey.id,
-    journey.status,
-    journey.quoteFile,
-    journey.quoteSaved,
-    journey.savedQuote?.outOfDate,
-    journey.quoteReady,
-    journey.paymentStatus,
-    journey.advisorPath.roomsChosen,
-    journey.advisorPath.staysConfirmed,
-  ]);
+  const path = journey.advisorPath;
 
   if (path.steps.length === 0) {
     return (
@@ -87,7 +37,11 @@ export function JourneyAdvisorPath({
         description="Follow these steps in order. One current step at a time."
         className="min-w-0"
       >
-        <p className="px-5 py-8 text-sm text-ink-muted sm:px-6">{tripDetailCopy.pathEmpty}</p>
+        <p className="px-5 py-8 text-sm text-ink-muted sm:px-6">
+          {journey.status === "cancelled"
+            ? tripDetailCopy.pathEmptyCancelled
+            : tripDetailCopy.pathEmpty}
+        </p>
       </ContentSection>
     );
   }
@@ -149,13 +103,11 @@ export function JourneyAdvisorPath({
                     href={href}
                     className="mt-1 inline-flex text-xs font-semibold text-ink underline-offset-2 hover:underline"
                   >
-                    {step.hrefKind === "trip_builder"
-                      ? "Open Trip Builder"
-                      : step.hrefKind === "bookings"
-                        ? "Open Bookings"
-                        : step.hrefKind === "saved_quote"
-                          ? "Go to the saved quote"
-                          : "Record payment"}
+                    {step.hrefKind === "bookings"
+                      ? "Open Bookings"
+                      : step.hrefKind === "saved_quote"
+                        ? "Go to the saved quote"
+                        : "Record payment"}
                   </Link>
                 ) : null}
               </div>

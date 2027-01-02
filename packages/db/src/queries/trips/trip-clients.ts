@@ -114,10 +114,9 @@ export async function listTripTravellers(tripId: string): Promise<TripTravellerR
         }[]
       | null;
     const linked = Array.isArray(client) ? client[0] : client;
+    const statedAge = Number(row.stated_age);
     const stated =
-      typeof row.stated_age === "number" && Number.isFinite(row.stated_age)
-        ? row.stated_age
-        : null;
+      row.stated_age != null && Number.isFinite(statedAge) ? statedAge : null;
     return {
       id: String(row.id),
       trip_id: String(row.trip_id),

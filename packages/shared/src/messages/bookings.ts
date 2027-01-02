@@ -37,11 +37,11 @@ export const bookingMessages = {
     cannotCancel: "This booking can’t be cancelled in its current status.",
     cannotAmend: "Only active bookings can be amended.",
     tripBuilderOwned:
-      "This stay is still planned in Trip Builder. Confirm the booking before changing the hotel, dates, guests, cost, client price, or cancellation policy.",
+      "This stay is still planned on the trip. Confirm the booking before changing the hotel, dates, guests, cost, client price, or cancellation policy.",
     pricingLocked:
       "The client accepted this quote, so the currency stays as it is. After you confirm the stay, you can correct the client price here — the trip total updates to match.",
     tripLinkOwned:
-      "This booking was created from Trip Builder. Keep it linked until the booking is confirmed.",
+      "This booking was created from the trip. Keep it linked until the booking is confirmed.",
     confirmNeedsRef:
       "Add the hotel confirmation / PNR before confirming. Book offline, then enter the reference here.",
   },

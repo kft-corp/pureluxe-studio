@@ -17,6 +17,7 @@ import {
   LuUserCog,
 } from "react-icons/lu";
 
+import { TRIP_BUILDER_ENABLED } from "@/config/features";
 import { pageRoutes } from "@/lib/routes";
 import {
   hasPermission,
@@ -277,8 +278,10 @@ function toNavNodes(flat: ShellNavItem[]): ShellNavNode[] {
 
 /** Sidebar model for one person: their permitted items (live and soon), grouped and ordered. */
 export function buildShellNavigation(permissions: readonly string[]): ShellNavigation {
-  const visible = shellNavItems.filter((item) =>
-    hasPermission(permissions, item.permission),
+  const visible = shellNavItems.filter(
+    (item) =>
+      hasPermission(permissions, item.permission) &&
+      (TRIP_BUILDER_ENABLED || item.id !== "trip-builder"),
   );
 
   function sections(placement: ShellNavGroup["placement"]): ShellNavSection[] {

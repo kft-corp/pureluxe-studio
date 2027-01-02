@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils/cn";
 
 import { JourneyPhasePill } from "./journey-phase-pill";
 
-const COLUMNS = ["Trip", "Dates", "Client", "Stage", "Sell", "Payment", "Owner", ""];
+const COLUMNS = ["Trip", "Dates", "Client", "Stage", "Client price", "Payment", "Owner", ""];
 const MIN_WIDTH = "min-w-[58rem]";
 
 function paymentLabel(status: string | null | undefined): string {
@@ -58,7 +58,6 @@ type TripsTableProps = {
   loading: boolean;
   hasActiveFilters?: boolean;
   searchQuery?: string;
-  canStartTrip?: boolean;
   onShowAll?: () => void;
 };
 
@@ -70,7 +69,7 @@ function emptyMessage(hasActiveFilters: boolean, searchQuery: string): string {
   if (hasActiveFilters) {
     return "No trips match these filters. Clear them or try a different search.";
   }
-  return "No trips on your list yet. Turn off Mine to see the whole team, or start one in Trip Builder.";
+  return "No trips on your list yet. Turn off Mine to see the whole team.";
 }
 
 function whenLabel(journey: JourneyCardItem): string {
@@ -204,7 +203,6 @@ export function TripsTable({
   loading,
   hasActiveFilters = false,
   searchQuery = "",
-  canStartTrip = false,
   onShowAll,
 }: TripsTableProps) {
   if (loading && journeys.length === 0) {
@@ -238,17 +236,6 @@ export function TripsTable({
               >
                 Show all trips
               </button>
-            ) : null}
-            {canStartTrip ? (
-              <Link
-                href={pageRoutes.tripBuilder}
-                className={cn(
-                  studioButtonClass("primary", "sm"),
-                  "w-full justify-center sm:w-auto",
-                )}
-              >
-                New trip
-              </Link>
             ) : null}
           </div>
         ) : null}

@@ -66,6 +66,7 @@ export function JourneyDetailTabs({
       value={activeTab}
       onChange={onTabChange}
       ariaLabel={tripDetailCopy.tabsAria}
+      idPrefix="journey-tab"
     />
   );
 }

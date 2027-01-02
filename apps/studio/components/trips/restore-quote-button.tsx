@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Modal, ModalButton, studioButtonClass } from "@/components/ui";
+import { tripDetailCopy } from "@/config/page-copy";
 import { restoreQuote } from "@/lib/api/trips";
 import { showApiError, showSuccessToast } from "@/lib/feedback/toast";
 
@@ -41,7 +42,7 @@ export function RestoreQuoteButton({ tripId, version }: { tripId: string; versio
           open
           onClose={() => setOpen(false)}
           title={`Go back to version ${version}?`}
-          description="Studio saves a copy of it as the newest version. The current version stays in the list. Prices are the ones saved then, so check them again before sending."
+          description={`Studio saves a copy of it as the newest version. The current version stays in the list. Prices are the ones saved then, so check them again before sending. ${tripDetailCopy.restoreReopens}`}
           footer={
             <>
               <ModalButton onClick={() => setOpen(false)} disabled={loading}>

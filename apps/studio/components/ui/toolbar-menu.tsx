@@ -40,11 +40,14 @@ export function ToolbarMenu({
   items,
   heading,
   menuClassName = "min-w-[10rem]",
+  hintAsTooltip = false,
 }: {
   trigger: (args: { open: boolean; toggle: () => void }) => ReactNode;
   items: ToolbarMenuItem[];
   heading?: string;
   menuClassName?: string;
+  /** Show each hint as a hover/focus tooltip instead of a second line. */
+  hintAsTooltip?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<MenuPosition | null>(null);
@@ -132,9 +135,12 @@ export function ToolbarMenu({
                   <button
                     type="button"
                     role="menuitem"
-                    disabled={item.disabled}
+                    title={hintAsTooltip ? item.hint : undefined}
+                    aria-disabled={item.disabled || undefined}
+                    aria-describedby={item.hint ? `menu-${item.key}-hint` : undefined}
                     className={cn(
-                      "flex w-full items-start gap-2.5 px-3 py-2 text-left text-sm",
+                      "flex w-full gap-2.5 px-3 py-2 text-left text-sm",
+                      hintAsTooltip ? "items-center" : "items-start",
                       item.disabled
                         ? "cursor-not-allowed opacity-50"
                         : item.danger
@@ -149,14 +155,21 @@ export function ToolbarMenu({
                       item.onClick();
                     }}
                   >
-                    {item.icon ? <span className="mt-0.5 shrink-0">{item.icon}</span> : null}
+                    {item.icon ? (
+                      <span className={cn("shrink-0", hintAsTooltip ? null : "mt-0.5")}>{item.icon}</span>
+                    ) : null}
                     <span className="min-w-0">
-                      <span className={cn("block", item.hint && "font-medium")}>{item.label}</span>
+                      <span className={cn("block", item.hint && !hintAsTooltip && "font-medium")}>
+                        {item.label}
+                      </span>
                       {item.hint ? (
                         <span
+                          id={`menu-${item.key}-hint`}
                           className={cn(
-                            "mt-0.5 block text-xs font-normal",
-                            item.danger ? "text-danger-ink/85" : "text-ink-muted",
+                            hintAsTooltip
+                              ? "sr-only"
+                              : "mt-0.5 block text-xs font-normal",
+                            !hintAsTooltip && (item.danger ? "text-danger-ink/85" : "text-ink-muted"),
                           )}
                         >
                           {item.hint}

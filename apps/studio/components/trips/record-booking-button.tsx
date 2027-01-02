@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 
 import { Modal, ModalButton, modalFieldClassName, studioButtonClass } from "@/components/ui";
+import { tripDetailCopy } from "@/config/page-copy";
 import { recordQuoteBooking } from "@/lib/api/trips";
 import { showApiError, showSuccessToast } from "@/lib/feedback/toast";
 import type { JourneyPageModel } from "@/lib/trips/get-journey";
@@ -15,7 +16,14 @@ type RecordBookingButtonProps = {
   room: string;
   cost: number;
   currency: string;
+  /** Last live check, when it found a different cost than the quote. */
+  checkedCost: number | null;
+  checkedCurrency: string | null;
+  /** True while the quote is with the client, so saving also accepts it. */
+  marksYes: boolean;
   stays: JourneyPageModel["stayOptions"];
+  /** True when dates do not match exactly one stay. */
+  stayNeeded: boolean;
   /** Empty when the dates do not decide the stay. */
   defaultStayId: string;
 };
@@ -43,14 +51,19 @@ function RecordBookingDialog({
   room,
   cost,
   currency,
+  checkedCost,
+  checkedCurrency,
+  marksYes,
   stays,
+  stayNeeded,
   defaultStayId,
   onClose,
 }: RecordBookingButtonProps & { onClose: () => void }) {
   const router = useRouter();
   const formId = useId();
+  const costMustBeEntered = checkedCost != null;
   const [reference, setReference] = useState("");
-  const [booked, setBooked] = useState(String(cost));
+  const [booked, setBooked] = useState(costMustBeEntered ? "" : String(cost));
   const [deadline, setDeadline] = useState("");
   const [stayId, setStayId] = useState(defaultStayId);
   const [loading, setLoading] = useState(false);
@@ -60,19 +73,20 @@ function RecordBookingDialog({
     reference.trim() !== "" &&
     Number.isFinite(amount) &&
     amount > 0 &&
-    (stays.length === 0 || stayId !== "");
+    (!stayNeeded || stayId !== "");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!ready) return;
     setLoading(true);
     try {
+      const sendCost = costMustBeEntered || amount !== cost;
       const response = await recordQuoteBooking(tripId, {
         rate_ref: rateRef,
         confirmation_number: reference.trim(),
-        cost: amount,
+        ...(sendCost ? { cost: amount } : {}),
         ...(deadline ? { cancellation_deadline: deadline } : {}),
-        ...(stayId ? { leg_id: stayId } : {}),
+        ...(stayNeeded && stayId ? { leg_id: stayId } : {}),
       });
       showSuccessToast(response.message ?? "Booking recorded.");
       onClose();
@@ -89,7 +103,9 @@ function RecordBookingDialog({
       open
       onClose={onClose}
       title="Record booking"
-      description={`${room}. Book it with the hotel or in Sabre first. This only saves the record.`}
+      description={`${room}. Book it with the hotel or in Sabre first. This only saves the record.${
+        marksYes ? ` ${tripDetailCopy.recordMarksYes}` : ""
+      }`}
       footer={
         <>
           <ModalButton onClick={onClose} disabled={loading}>
@@ -123,6 +139,12 @@ function RecordBookingDialog({
             className={modalFieldClassName}
           />
         </label>
+        {costMustBeEntered ? (
+          <p className="text-xs text-warning-ink">
+            The quote has {currency} {cost}. The last price check found {checkedCurrency ?? currency}{" "}
+            {checkedCost}. Type the cost you booked.
+          </p>
+        ) : null}
         <label className="block text-sm font-medium text-ink">
           Free cancellation until (if different from the quote)
           <input
@@ -132,7 +154,7 @@ function RecordBookingDialog({
             className={modalFieldClassName}
           />
         </label>
-        {stays.length > 1 ? (
+        {stayNeeded ? (
           <label className="block text-sm font-medium text-ink">
             Stay
             <select

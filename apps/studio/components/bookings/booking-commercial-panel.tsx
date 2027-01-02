@@ -159,7 +159,7 @@ export function BookingCommercialPanel({
               ? "Tax is not set on this stay. Trip margin is the trip client price minus hotel net."
               : "Tax is the stored percent on top of this stay's hotel net. Trip margin subtracts tax only when every priced stay has a tax percent."}
             {tripBuilderOwnsStay(booking)
-              ? " Confirm after you book offline — hotel, dates, cost and client price stay with Trip Builder until then. Add the confirmation / PNR when you have it."
+              ? " Confirm after you book offline — hotel, dates, cost and client price stay on the trip until then. Add the confirmation / PNR when you have it."
               : " Edit this stay's client price here to keep the trip total in step. Plan change: reopen quote; hotel booked: amend in Bookings."}
             {trip.pricing_locked
               ? " The quote was accepted; currency stays fixed."

@@ -1,6 +1,7 @@
 import type { TripStatus } from "@pureluxe/db";
 
 import { isQuoteAccepted, isQuoteWithClient } from "@pureluxe/domain/trip-status";
+import { tripDetailCopy } from "@/config/page-copy";
 
 export type AdvisorPathStepId =
   | "quote_sent"
@@ -34,11 +35,21 @@ type PathInput = {
   quoteFile: boolean;
   quoteReady: boolean;
   roomsChosen: boolean;
-  /** The quote was saved from Claude: book first, then record it from the quote. */
+  /** The quote was saved with the host: book first, then record it from the quote. */
   bookFromQuote?: boolean;
   /** The trip changed after that quote was saved. */
   quoteOutOfDate?: boolean;
+  /** A live saved-quote rate was not price-checked recently enough to send. */
+  quotePriceCheckNeeded?: boolean;
+  /** Trip Builder PDF no longer matches the trip. */
+  quoteStale?: boolean;
+  /** Status is Building again after a version the client already had. */
+  clientHasEarlierQuote?: boolean;
+  /** Saved quote has at least one live GDS room. Null when that is not known. */
+  hasLiveRates?: boolean | null;
   staysConfirmed: boolean;
+  /** At least one hotel stay still has a confirmed booking. */
+  someStayBooked?: boolean;
   paymentStatus: string;
   travelPrepCount: number;
 };
@@ -70,24 +81,58 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
 
   const sent = isQuoteWithClient(status) || isQuoteAccepted(status);
   const accepted = isQuoteAccepted(status);
-  const tripReady = status === "confirmed" || status === "completed";
-  const paymentDone =
-    paymentStatus === "paid" || paymentStatus === "partial";
+  const waiting = status === "waiting_on_client";
+  const tripConfirmed = status === "confirmed" || status === "completed";
+  // A later cancel in Bookings can leave the trip confirmed with a stay unbooked.
+  const tripReady = tripConfirmed && staysConfirmed;
+  const paymentDone = paymentStatus === "paid";
+  const copy = tripDetailCopy.path;
+  const prepSuffix =
+    travelPrepCount > 0 ? ` ${copy.travelPrep(travelPrepCount)}` : "";
+  const amendSuffix = input.someStayBooked === true ? ` ${copy.amendBooked}` : "";
 
   const prepHint =
     travelPrepCount > 0
-      ? `For live GDS rooms, recheck today's price in Trip Builder (automatic after room choice, or ask anytime). Clear travel prep (${travelPrepCount} item${travelPrepCount === 1 ? "" : "s"}), book offline, then confirm each stay in Bookings with the PNR.`
-      : "For live GDS rooms, recheck today's price in Trip Builder (automatic after room choice, or ask anytime). Contracted rates skip live recheck. Book offline, then confirm each stay in Bookings with the PNR.";
+      ? `For live GDS rooms, recheck today's price. Clear travel prep (${travelPrepCount} item${travelPrepCount === 1 ? "" : "s"}), book offline, then confirm each stay in Bookings with the PNR.`
+      : "For live GDS rooms, recheck today's price. Contracted rates skip live recheck. Book offline, then confirm each stay in Bookings with the PNR.";
 
   const fromQuote = input.bookFromQuote === true;
+  const priceCheckNeeded = input.quotePriceCheckNeeded === true;
   const roomStep: AdvisorPathStep = {
     id: "their_room",
     label: "Record their room",
     done: roomsChosen,
     current: false,
-    hint: "In Trip Builder, tap This is their room for each stay.",
-    hrefKind: "trip_builder",
+    hint: "Record the client's chosen room, then book.",
+    hrefKind: null,
   };
+
+  const quoteSentHint = input.quoteOutOfDate
+    ? copy.quoteOutOfDate
+    : priceCheckNeeded
+      ? copy.quotePriceCheck
+      : input.quoteStale
+        ? copy.quoteStale
+        : input.clientHasEarlierQuote
+          ? copy.quoteResend
+          : fromQuote
+            ? copy.quoteSentSaved
+            : copy.quoteSentPdf;
+
+  const clientYesHint = waiting
+    ? fromQuote
+      ? copy.clientWaitingSaved
+      : copy.clientWaitingPdf
+    : fromQuote
+      ? copy.clientYesSaved
+      : copy.clientYesPdf;
+
+  const bookFromQuoteHint =
+    input.hasLiveRates === true
+      ? copy.bookLive
+      : input.hasLiveRates === false
+        ? copy.bookContracted
+        : copy.bookUnknown;
 
   const steps: AdvisorPathStep[] = [
     {
@@ -95,11 +140,7 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
       label: "Quote sent",
       done: sent,
       current: false,
-      hint: input.quoteOutOfDate
-        ? "The trip has changed. Ask Claude for new prices and a new version of the quote first."
-        : fromQuote
-          ? "Mark Quote sent on this page after the client has it."
-          : "Mark Quote sent on this page after you deliver the PDF.",
+      hint: quoteSentHint,
       hrefKind: null,
     },
     {
@@ -107,9 +148,7 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
       label: "Client said yes",
       done: accepted,
       current: false,
-      hint: fromQuote
-        ? "When they agree, mark Client said yes here, then book their hotel."
-        : "When they agree, mark Client said yes here — then record their room.",
+      hint: clientYesHint,
       hrefKind: null,
     },
     ...(fromQuote ? [] : [roomStep]),
@@ -119,18 +158,14 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
       done: staysConfirmed,
       current: false,
       hint: fromQuote
-        ? `Recheck the live price with Claude, then book with the hotel or in Sabre. Enter the confirmation number under Saved quote, or give it to Claude.${
-            travelPrepCount > 0
-              ? ` Clear travel prep first (${travelPrepCount} item${travelPrepCount === 1 ? "" : "s"}).`
-              : ""
-          }`
-        : prepHint,
+        ? `${bookFromQuoteHint}${prepSuffix}${amendSuffix}`
+        : `${prepHint}${amendSuffix}`,
       hrefKind: fromQuote ? "saved_quote" : "bookings",
     },
     {
       id: "payment",
       label: "Record payment",
-      done: paymentDone || tripReady,
+      done: paymentDone,
       current: false,
       hint: "Collection is offline. Enter what you took and what’s still due on this trip.",
       hrefKind: "trip_payment",
@@ -145,9 +180,12 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
     },
   ];
 
-  // Trip confirmed/completed: no step is "current"; progressLabel is "Trip ready for travel".
+  // Confirmed/completed with every stay booked: payment stays current until it is paid.
+  // A cancelled booking sends the path back to Book hotel, even if the trip was already confirmed.
   // While building, nothing is current until there is a quote to send.
-  if (!tripReady && (sent || quoteFile || input.quoteReady)) {
+  if (tripReady && !paymentDone) {
+    steps.find((step) => step.id === "payment")!.current = true;
+  } else if (!tripReady && (sent || quoteFile || input.quoteReady || tripConfirmed)) {
     const next = !sent
       ? "quote_sent"
       : !accepted
@@ -163,9 +201,24 @@ export function buildAdvisorPath(input: PathInput): AdvisorPath {
   }
 
   const currentIndex = steps.findIndex((step) => step.current);
+  const current = currentIndex >= 0 ? steps[currentIndex] : null;
+  const currentAction =
+    current?.id === "quote_sent" && !current.done
+      ? input.quoteOutOfDate
+        ? copy.updateQuote
+        : priceCheckNeeded
+          ? copy.checkPrices
+          : input.quoteStale
+            ? copy.regenerateQuote
+            : input.clientHasEarlierQuote
+              ? copy.sendThisVersion
+              : current.label
+      : current?.id === "client_said_yes" && waiting
+        ? copy.followUp
+        : current?.label ?? null;
   const progressLabel =
-    currentIndex >= 0
-      ? `Step ${currentIndex + 1} of ${steps.length} · ${steps[currentIndex]!.label}`
+    currentIndex >= 0 && currentAction
+      ? `Step ${currentIndex + 1} of ${steps.length} · ${currentAction}`
       : tripReady
         ? "Trip ready for travel"
         : null;

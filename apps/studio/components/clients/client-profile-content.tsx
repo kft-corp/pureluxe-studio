@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LuArrowLeft, LuCheck, LuEllipsis, LuPencil } from "react-icons/lu";
 
@@ -23,7 +22,6 @@ import {
 import { listCompletenessHints } from "@/lib/clients/profile-completeness";
 import type { ClientProfile } from "@/lib/clients/client-profile";
 import type { RelationshipOwnerOption } from "@/lib/clients/client-filters";
-import { TripBuilderButton } from "@/components/trip-builder/trip-builder-button";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 
@@ -236,7 +234,6 @@ export function ClientProfileContent({
                   Edit contact
                 </button>
               ) : null}
-              <TripBuilderButton label="Start trip in Trip Builder (coming soon)" />
               {canWrite ? <MoreMenu onDeactivate={profilePage.requestDeactivate} /> : null}
             </div>
           </div>

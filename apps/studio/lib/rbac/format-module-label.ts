@@ -1,7 +1,7 @@
 /** Human-readable label from a permission module key. */
 const MODULE_LABELS: Record<string, string> = {
   home: "Home",
-  trip_builder: "Trip Builder",
+  trip_builder: "Trip planning",
   bookings: "Bookings",
   clients: "Clients",
   trips: "Trips",

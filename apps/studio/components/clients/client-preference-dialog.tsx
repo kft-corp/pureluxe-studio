@@ -157,7 +157,7 @@ export function ClientPreferenceDialog({
             onChange={(event) => setNotes(event.target.value)}
             rows={3}
             maxLength={2000}
-            placeholder="Optional context for Trip Builder"
+            placeholder="Optional notes for this stay"
             className={cn(modalFieldClassName, "mt-1.5 resize-y")}
           />
         </label>

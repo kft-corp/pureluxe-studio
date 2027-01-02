@@ -4,7 +4,7 @@ import loginHeroImage from "@/assets/login-hero.jpg";
 
 const FEATURES = [
   { label: "Queue", icon: QueueIcon },
-  { label: "Trip Builder", icon: MapIcon },
+  { label: "Trips", icon: MapIcon },
   { label: "Bookings & Clients", icon: UsersIcon },
 ] as const;
 
@@ -39,7 +39,7 @@ export function LoginHeroPanel() {
           </h2>
 
           <p className="max-w-md text-sm leading-relaxed text-white/85 xl:text-[15px]">
-            Queue, Trip Builder, bookings, and clients — one shared workspace.
+            Queue, trips, bookings, and clients — one shared workspace.
           </p>
 
           <hr

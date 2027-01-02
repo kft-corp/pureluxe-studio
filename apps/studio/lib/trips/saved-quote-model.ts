@@ -1,12 +1,17 @@
 import {
   findLatestTripQuote,
+  findRatePriceChecksForQuote,
   listQuoteBookings,
   listTripQuoteContents,
   type SavedQuote,
 } from "@pureluxe/db";
 import { isQuoteOutOfDate, loadQuoteTripFacts, savedQuoteView } from "@pureluxe/domain";
+import { rateSourceLabel } from "@pureluxe/shared";
 
 import { formatBookingDate, formatBookingMoney } from "@/lib/bookings";
+
+/** Saved-quote term label used on the client quote and the Payment tab. */
+export const SAVED_QUOTE_PAYMENT_TERM = "Payment";
 
 export type SavedQuoteRoomModel = {
   rateRef: string;
@@ -34,10 +39,13 @@ export type SavedQuoteContentModel = {
   notes: string[];
   /** Sum of room and extra client prices when every priced line shares one currency. */
   totalLabel: string | null;
+  /** True when priced lines use more than one currency. */
+  mixedCurrency: boolean;
 };
 
 /** Our side of one room. Never shown to a client. */
 export type SavedQuoteTeamRoom = {
+  rateRef: string;
   room: string;
   hotel: string;
   cost: number;
@@ -46,7 +54,17 @@ export type SavedQuoteTeamRoom = {
   markupLabel: string;
   sellLabel: string;
   ratePlan: string | null;
+  sourceLabel: string;
   checkLabel: string;
+  /** Today's checked cost, when the last live check differed from the quote. */
+  checkedCostLabel: string | null;
+  /** A live GDS rate. Contracted and pasted rates are false. */
+  liveRate: boolean;
+  /** A live rate that was not price-checked recently enough to send. */
+  priceCheckNeeded: boolean;
+  /** Last live check, when it found a different cost than the quote. */
+  checkedCost: number | null;
+  checkedCurrency: string | null;
 };
 
 export type SavedQuoteModel = SavedQuoteContentModel & {
@@ -118,6 +136,21 @@ function quoteTotalLabel(quote: SavedQuote): string | null {
   );
 }
 
+function quoteHasMixedCurrency(quote: SavedQuote): boolean {
+  const currencies = new Set<string>();
+  for (const hotel of quote.hotels) {
+    for (const room of hotel.rooms) {
+      if (room.currency.trim()) currencies.add(room.currency.trim().toUpperCase());
+    }
+  }
+  for (const extra of quote.extras) {
+    if (extra.client_price != null && extra.currency?.trim()) {
+      currencies.add(extra.currency.trim().toUpperCase());
+    }
+  }
+  return currencies.size > 1;
+}
+
 export function savedQuoteContent(quote: SavedQuote): SavedQuoteContentModel {
   return {
     title: quote.title,
@@ -147,7 +180,7 @@ export function savedQuoteContent(quote: SavedQuote): SavedQuoteContentModel {
           { label: "Meals", lines: room.meal ? [room.meal] : [] },
           { label: "Included", lines: room.inclusions },
           { label: "Cancellation", lines: room.cancellation ? [room.cancellation] : [] },
-          { label: "Payment", lines: room.payment ? [room.payment] : [] },
+          { label: SAVED_QUOTE_PAYMENT_TERM, lines: room.payment ? [room.payment] : [] },
           { label: "Notes", lines: room.notes },
         ].filter((term) => term.lines.length > 0),
         price: money(room.client_price, room.currency),
@@ -163,6 +196,7 @@ export function savedQuoteContent(quote: SavedQuote): SavedQuoteContentModel {
     })),
     notes: quote.notes,
     totalLabel: quoteTotalLabel(quote),
+    mixedCurrency: quoteHasMixedCurrency(quote),
   };
 }
 
@@ -173,11 +207,13 @@ export async function getSavedQuoteModel(
 ): Promise<SavedQuoteModel | null> {
   const latest = await findLatestTripQuote(tripId);
   if (!latest) return null;
-  const [versions, bookings, facts] = await Promise.all([
+  const [versions, bookings, facts, tickets] = await Promise.all([
     listTripQuoteContents(tripId),
     listQuoteBookings(tripId),
     loadQuoteTripFacts(tripId),
+    findRatePriceChecksForQuote(latest.rates.map((rate) => rate.rate_ref)),
   ]);
+  const ticketByRef = new Map(tickets.map((ticket) => [ticket.id, ticket]));
   return {
     ...savedQuoteContent(latest.quote),
     version: latest.version,
@@ -189,21 +225,46 @@ export async function getSavedQuoteModel(
       travellers: facts.travellers,
     }),
     sent: Boolean(latest.sent_at),
-    team: savedQuoteView(latest).advisor_only.rooms.map((room) => ({
-      room: room.room,
-      hotel: room.hotel,
-      cost: room.cost,
-      currency: room.cost_currency,
-      costLabel: money(room.cost, room.cost_currency),
-      markupLabel: room.markup_percent == null ? "Own price" : `${room.markup_percent}%`,
-      sellLabel: money(room.client_price, room.client_currency),
-      ratePlan: room.rate_plan,
-      checkLabel: room.price_checked_at
-        ? `Price checked ${stamp(room.price_checked_at)}`
-        : room.price_check_needed
-          ? "Price not checked live"
-          : "No live check for this rate",
-    })),
+    team: savedQuoteView(latest).advisor_only.rooms.map((room, index) => {
+      const rate = latest.rates[index];
+      const ticket = rate ? ticketByRef.get(rate.rate_ref) : undefined;
+      const checkedCost =
+        ticket?.cost_today != null && Number.isFinite(Number(ticket.cost_today))
+          ? Number(ticket.cost_today)
+          : null;
+      const checkedCurrency = ticket?.currency?.trim() || null;
+      const costChanged =
+        checkedCost != null &&
+        (checkedCost !== room.cost ||
+          (checkedCurrency != null && checkedCurrency !== room.cost_currency));
+      return {
+        rateRef: room.rate_ref,
+        room: room.room,
+        hotel: room.hotel,
+        cost: room.cost,
+        currency: room.cost_currency,
+        costLabel: money(room.cost, room.cost_currency),
+        markupLabel: room.markup_percent == null ? "Own price" : `${room.markup_percent}%`,
+        sellLabel: money(room.client_price, room.client_currency),
+        ratePlan: room.rate_plan,
+        sourceLabel: rateSourceLabel(rate?.rate_source_code),
+        checkLabel: room.price_checked_at
+          ? `Price checked ${stamp(room.price_checked_at)}`
+          : room.price_check_needed
+            ? "Price not checked live"
+            : "No live check for this rate",
+        checkedCostLabel:
+          costChanged && checkedCost != null
+            ? money(checkedCost, checkedCurrency ?? room.cost_currency)
+            : null,
+        liveRate:
+          rate?.rate_source_code === "gds_public" ||
+          rate?.rate_source_code === "gds_negotiated",
+        priceCheckNeeded: room.price_check_needed,
+        checkedCost: costChanged ? checkedCost : null,
+        checkedCurrency: costChanged ? checkedCurrency : null,
+      };
+    }),
     booked: Object.fromEntries(
       bookings.map((row) => [
         String(row.service_details.quote_rate_ref),

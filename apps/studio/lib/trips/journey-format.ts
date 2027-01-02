@@ -74,9 +74,9 @@ export function formatJourneySell(
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: code,
-      maximumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(amount);
   } catch {
-    return `${code} ${amount.toFixed(0)}`;
+    return `${code} ${amount.toFixed(2)}`;
   }
 }

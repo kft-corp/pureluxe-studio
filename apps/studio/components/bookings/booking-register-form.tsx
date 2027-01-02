@@ -509,7 +509,7 @@ export function BookingRegisterForm({
 
       <ContentSection
         title="Log booking"
-        description="Capture offline or orphan inventory from a supplier confirmation. Prefer Trip Builder Book when the stay is already planned."
+        description="Capture offline or orphan inventory from a supplier confirmation. Record a saved-quote booking from the trip when the stay is already planned."
         className="min-w-0"
       >
         <form

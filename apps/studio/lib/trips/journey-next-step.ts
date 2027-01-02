@@ -16,6 +16,8 @@ export function statusNextStep(input: {
   bookFromQuote?: boolean;
   /** The trip changed after that quote was saved. */
   quoteOutOfDate?: boolean;
+  /** A live saved-quote rate was not price-checked recently enough to send. */
+  quotePriceCheckNeeded?: boolean;
 }): string {
   switch (input.status) {
     case "cancelled":
@@ -25,7 +27,7 @@ export function statusNextStep(input: {
     case "booking":
       if (input.bookFromQuote) return "Book the hotel, then record it";
       return input.roomsChosen === false
-        ? "Record their room in Trip Builder"
+        ? "Record their room, then book"
         : "Book offline & confirm hotel in Bookings";
     case "confirmed":
       return "Trip ready — record payment on the trip if needed";
@@ -37,6 +39,7 @@ export function statusNextStep(input: {
       // Building: advisor delivers the PDF outside Studio, then quote_send marks sent.
       if (input.quoteOutOfDate) return "Update the saved quote";
       if (input.quoteStale) return "Regenerate the options quote";
+      if (input.quotePriceCheckNeeded) return "Check live prices before sending";
       return "Send the options quote";
   }
 }

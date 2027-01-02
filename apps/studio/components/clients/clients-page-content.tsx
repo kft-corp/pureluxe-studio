@@ -125,17 +125,6 @@ export function ClientsPageContent({
           </div>
         </PageToolbar>
 
-        <p className="text-[13px] leading-relaxed text-ink-muted">
-          Planning a stay?{" "}
-          <Link
-            href={pageRoutes.tripBuilder}
-            className="font-semibold text-ink underline-offset-2 hover:underline"
-          >
-            Open Trip Builder
-          </Link>{" "}
-          with a guest in mind.
-        </p>
-
         <ContentSection
           title={listSectionCopy.clients.title}
           description={sectionDescription}

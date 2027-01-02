@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils/cn";
 
 const copy = tripDetailCopy.savedQuote;
 
-/** The quote Claude saved: what the client reads, then our side, then earlier versions. */
+/** The saved quote: what the client reads, then our side, then earlier versions. */
 export function JourneySavedQuote({
   journey,
   canBook,
@@ -36,6 +36,16 @@ export function JourneySavedQuote({
     );
   }
   const canRecord = canBook && !["building", "cancelled"].includes(journey.status);
+  const marksYes = journey.status === "quote_sent" || journey.status === "waiting_on_client";
+  const priceCheckNeeded = quote.team.some((row) => row.priceCheckNeeded);
+  const rooms = quote.hotels.flatMap((hotel) => hotel.rooms);
+  const unbooked = rooms.some((room) => !quote.booked[room.rateRef]);
+  const recordHint =
+    unbooked && journey.status === "building"
+      ? copy.recordNeedsSent
+      : unbooked && !canBook && journey.status !== "cancelled"
+        ? copy.recordOwnerOnly
+        : null;
 
   function roomAction(room: SavedQuoteRoomModel, index: number) {
     const booked = quote!.booked[room.rateRef];
@@ -59,16 +69,19 @@ export function JourneySavedQuote({
         room={`${room.name}, ${team.hotel}`}
         cost={team.cost}
         currency={team.currency}
+        checkedCost={team.checkedCost}
+        checkedCurrency={team.checkedCurrency}
+        marksYes={marksYes}
         stays={journey.stayOptions}
-        defaultStayId={
-          journey.stayOptions.length === 1
-            ? journey.stayOptions[0]!.id
-            : onlyMatch(
-                journey.stayOptions.filter(
-                  (stay) => stay.checkIn === room.checkIn && stay.checkOut === room.checkOut,
-                ),
-              )
+        stayNeeded={
+          journey.stayOptions.length > 0 &&
+          onlyMatch(
+            journey.stayOptions.filter(
+              (stay) => stay.checkIn === room.checkIn && stay.checkOut === room.checkOut,
+            ),
+          ) === ""
         }
+        defaultStayId=""
       />
     );
   }
@@ -80,30 +93,26 @@ export function JourneySavedQuote({
         description={copy.description}
         className="min-w-0"
         action={
-          <>
-            <QuotePill tone="neutral">
-              {copy.version} {quote.version}
-            </QuotePill>
-            <QuotePill tone={quote.sent ? "success" : "warning"}>
-              {quote.sent ? copy.sent : copy.notSent}
-            </QuotePill>
-            {quote.outOfDate ? (
-              <QuotePill tone="warning">{copy.outOfDate}</QuotePill>
-            ) : null}
-          </>
+          <p className="wrap-break-word text-xs text-ink-muted">
+            {copy.version} {quote.version} · {quote.sent ? quote.sentLabel : copy.notSent}
+          </p>
         }
       >
         {quote.outOfDate ? (
           <p className="border-b border-border/70 px-5 py-3 text-sm text-warning-ink sm:px-6">
             {copy.outOfDateHint}
           </p>
+        ) : priceCheckNeeded ? (
+          <p className="border-b border-border/70 px-5 py-3 text-sm text-warning-ink sm:px-6">
+            {tripDetailCopy.priceCheckNeeded}
+          </p>
         ) : null}
-        <QuoteContent
-          quote={quote}
-          savedLabel={quote.savedLabel}
-          sentLabel={quote.sentLabel}
-          roomAction={roomAction}
-        />
+        {recordHint ? (
+          <p className="border-b border-border/70 px-5 py-3 text-sm text-ink-muted sm:px-6">
+            {recordHint}
+          </p>
+        ) : null}
+        <QuoteContent quote={quote} roomAction={roomAction} />
 
         <QuoteFold
           title={
@@ -121,33 +130,58 @@ export function JourneySavedQuote({
           }
         >
           <div className="overflow-x-auto px-5 pb-5 sm:px-6">
-            <table className="w-full min-w-[40rem] text-left text-sm">
+            <table className="w-full min-w-[48rem] text-left text-sm">
               <thead>
                 <tr className="border-b border-border/70 text-xs font-semibold tracking-wide text-ink-muted">
                   <th className="py-2.5 pr-4 font-semibold">{copy.teamRoom}</th>
+                  <th className="py-2.5 pr-4 font-semibold">{copy.teamSource}</th>
                   <th className="py-2.5 pr-4 font-semibold">{copy.teamCost}</th>
                   <th className="py-2.5 pr-4 font-semibold">{copy.teamMarkup}</th>
                   <th className="py-2.5 pr-4 font-semibold">{copy.teamSell}</th>
                   <th className="py-2.5 pr-4 font-semibold">{copy.teamPlan}</th>
-                  <th className="py-2.5 font-semibold">{copy.teamCheck}</th>
+                  <th className="py-2.5 pr-4 font-semibold">{copy.teamCheck}</th>
+                  <th className="py-2.5 font-semibold">{copy.teamBooked}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70">
-                {quote.team.map((row, index) => (
-                  <tr key={index} className="align-top">
-                    <td className="py-3 pr-4">
-                      <p className="wrap-break-word font-medium text-ink">{row.room}</p>
-                      <p className="mt-0.5 wrap-break-word text-xs text-ink-muted">{row.hotel}</p>
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums text-ink">{row.costLabel}</td>
-                    <td className="py-3 pr-4 text-ink">{row.markupLabel}</td>
-                    <td className="py-3 pr-4 tabular-nums font-medium text-ink">{row.sellLabel}</td>
-                    <td className="py-3 pr-4 wrap-break-word text-ink-muted">
-                      {row.ratePlan ?? "—"}
-                    </td>
-                    <td className="py-3 wrap-break-word text-ink-muted">{row.checkLabel}</td>
-                  </tr>
-                ))}
+                {quote.team.map((row) => {
+                  const booked = quote.booked[row.rateRef];
+                  return (
+                    <tr key={row.rateRef} className="align-top">
+                      <td className="py-3 pr-4">
+                        <p className="wrap-break-word font-medium text-ink">{row.room}</p>
+                        <p className="mt-0.5 wrap-break-word text-xs text-ink-muted">{row.hotel}</p>
+                      </td>
+                      <td className="py-3 pr-4 wrap-break-word text-ink-muted">{row.sourceLabel}</td>
+                      <td className="py-3 pr-4 tabular-nums text-ink">{row.costLabel}</td>
+                      <td className="py-3 pr-4 text-ink">{row.markupLabel}</td>
+                      <td className="py-3 pr-4 tabular-nums font-medium text-ink">{row.sellLabel}</td>
+                      <td className="py-3 pr-4 wrap-break-word text-ink-muted">
+                        {row.ratePlan ?? "—"}
+                      </td>
+                      <td className="py-3 pr-4 wrap-break-word text-ink-muted">
+                        {row.checkLabel}
+                        {row.checkedCostLabel ? (
+                          <span className="mt-0.5 block text-warning-ink">
+                            {copy.checkedToday} {row.checkedCostLabel}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-3 wrap-break-word text-ink-muted">
+                        {booked ? (
+                          <Link
+                            href={pageRoutes.booking(booked.bookingId)}
+                            className="font-medium text-ink underline-offset-2 hover:underline"
+                          >
+                            {booked.reference ?? copy.booked}
+                          </Link>
+                        ) : (
+                          copy.notBooked
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -180,6 +214,7 @@ export function JourneySavedQuote({
                   quote={version}
                   savedLabel={version.savedLabel}
                   sentLabel={version.sentLabel}
+                  showStamp
                 />
                 {canRestore ? (
                   <div className="px-5 pb-4 sm:px-6">
@@ -203,11 +238,13 @@ function QuoteContent({
   quote,
   savedLabel,
   sentLabel,
+  showStamp = false,
   roomAction,
 }: {
   quote: SavedQuoteContentModel;
-  savedLabel: string;
-  sentLabel: string;
+  savedLabel?: string;
+  sentLabel?: string;
+  showStamp?: boolean;
   /** Buttons for a room. index counts rooms across the whole quote. */
   roomAction?: (room: SavedQuoteRoomModel, index: number) => ReactNode;
 }) {
@@ -215,11 +252,12 @@ function QuoteContent({
     <div className="px-5 py-5 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <p className="studio-type-eyebrow text-ink-subtle">{copy.clientEyebrow}</p>
-          <h3 className="studio-type-section mt-1 wrap-break-word text-ink">{quote.title}</h3>
-          <p className="studio-type-meta mt-2 wrap-break-word text-ink-muted">
-            {copy.saved} {savedLabel} · {sentLabel}
-          </p>
+          <h3 className="studio-type-section wrap-break-word text-ink">{quote.title}</h3>
+          {showStamp && savedLabel && sentLabel ? (
+            <p className="studio-type-meta mt-2 wrap-break-word text-ink-muted">
+              {copy.saved} {savedLabel} · {sentLabel}
+            </p>
+          ) : null}
           {quote.intro ? (
             <p className="mt-3 max-w-3xl whitespace-pre-line wrap-break-word text-sm leading-relaxed text-ink">
               {quote.intro}
@@ -231,6 +269,8 @@ function QuoteContent({
             <p className="studio-type-eyebrow text-ink-subtle">{copy.quoteTotal}</p>
             <p className="mt-1 text-sm font-semibold tabular-nums text-ink">{quote.totalLabel}</p>
           </div>
+        ) : quote.mixedCurrency ? (
+          <p className="max-w-xs text-xs leading-relaxed text-ink-muted">{copy.mixedCurrency}</p>
         ) : null}
       </div>
 

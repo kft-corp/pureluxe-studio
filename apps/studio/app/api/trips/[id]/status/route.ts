@@ -1,3 +1,4 @@
+import { hasTripQuote } from "@pureluxe/db";
 import { journeyStatusActionSchema, tripIdSchema, tripMessages } from "@pureluxe/shared";
 
 import { apiSuccess } from "@/lib/api";
@@ -20,6 +21,10 @@ export const POST = apiRoute<{ id: string }>(
     const tripId = tripIdSchema.parse(params.id);
     const body = journeyStatusActionSchema.parse(await request.json());
     await setJourneyStatus(tripId, body.action, { memberId: session.memberId });
-    return apiSuccess({ ok: true }, { message: SUCCESS[body.action] });
+    const message =
+      body.action === "accept" && (await hasTripQuote(tripId))
+        ? tripMessages.success.quoteAcceptedFromSavedQuote
+        : SUCCESS[body.action];
+    return apiSuccess({ ok: true }, { message });
   },
 );

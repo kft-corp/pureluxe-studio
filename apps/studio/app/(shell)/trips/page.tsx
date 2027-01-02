@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { hasPermission } from "@pureluxe/shared";
 
 import { TripsPageContent } from "@/components/trips";
 import { ShellModulePage } from "@/components/shell";
@@ -31,7 +30,6 @@ type TripsPageProps = {
 
 export default async function TripsPage({ searchParams }: TripsPageProps) {
   const session = await requireActiveStudioSession();
-  const canStartTrip = hasPermission(session.permissions, "trip_builder.write");
   const params = await searchParams;
   const directoryState = parseTripDirectoryUrlState(toURLSearchParams(params));
   const directoryQuery = tripDirectoryUrlStateToListQuery(directoryState);
@@ -58,7 +56,6 @@ export default async function TripsPage({ searchParams }: TripsPageProps) {
         <TripsPageContent
           initialDirectory={initialDirectory}
           ownerOptions={ownerOptions}
-          canStartTrip={canStartTrip}
         />
       </Suspense>
     </ShellModulePage>

@@ -88,7 +88,7 @@ function QuickFindDialog({
           {
             id: "new-trip",
             label: "New trip",
-            hint: "Start planning in Trip Builder",
+            hint: "Start planning a trip",
             href: pageRoutes.tripBuilder,
             icon: LuPlus,
           },

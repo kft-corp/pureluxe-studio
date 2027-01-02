@@ -1,11 +1,14 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
 import { hasPermission } from "@pureluxe/shared";
 
 import { ShellModulePage } from "@/components/shell";
 import { TripBuilderPageContent, TripBuilderSkeleton } from "@/components/trip-builder";
+import { TRIP_BUILDER_ENABLED } from "@/config/features";
 import { pageCopy } from "@/config/page-copy";
 import { requireActiveStudioSession } from "@/lib/auth/session-with-permissions";
+import { pageRoutes } from "@/lib/routes";
 import {
   getTripDetail,
   listTripBuilderTrips,
@@ -25,6 +28,9 @@ export default async function TripBuilderPage({
   const session = await requireActiveStudioSession();
   const canWrite = hasPermission(session.permissions, "trip_builder.write");
   const params = await searchParams;
+  if (!TRIP_BUILDER_ENABLED) {
+    redirect(params.trip ? pageRoutes.trip(params.trip) : pageRoutes.trips);
+  }
 
   let initialTrips: TripListItem[] = [];
   let initialDetail: TripDetail | null = null;

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { LuMenu, LuSearch } from "react-icons/lu";
 
 import { studioFocusRing } from "@/components/ui";
+import { TRIP_BUILDER_ENABLED } from "@/config/features";
 import { buildShellNavigation, liveNavItems } from "@/config/navigation";
 import { cn } from "@/lib/utils/cn";
 
@@ -45,7 +46,8 @@ export function AppShell({ user, children }: AppShellProps) {
     [user.permissions],
   );
   const pages = useMemo(() => liveNavItems(navigation), [navigation]);
-  const canCreateTrip = hasPermission(user.permissions, "trip_builder.write");
+  const canCreateTrip =
+    TRIP_BUILDER_ENABLED && hasPermission(user.permissions, "trip_builder.write");
   const canSearchClients = hasPermission(user.permissions, moduleReadPermission("clients"));
 
   useEffect(() => {

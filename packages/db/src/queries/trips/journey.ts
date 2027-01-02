@@ -32,6 +32,8 @@ const BOOKING_COLUMNS = [
   "start_date",
   "end_date",
   "status",
+  "supplier_ref",
+  "service_details",
 ].join(", ");
 
 export type JourneyLineItemRow = {
@@ -59,6 +61,8 @@ export type JourneyBookingRow = {
   start_date: string | null;
   end_date: string | null;
   status: BookingStatus;
+  supplier_ref: string | null;
+  service_details: Record<string, unknown> | null;
 };
 
 /** Selected plan rows and linked inventory for one journey page. */

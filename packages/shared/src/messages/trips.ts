@@ -16,7 +16,9 @@ export const tripMessages = {
     waitingOnClient: "Trip marked waiting for a reply.",
     quoteReopened: "Quote reopened. The price is unlocked and the trip is back to building.",
     quoteAccepted:
-      "Client said yes. The price is locked — record their room in Trip Builder.",
+      "Client said yes. The price is locked — book the hotel, then record it.",
+    quoteAcceptedFromSavedQuote:
+      "Client said yes. The price is locked — book the hotel, then record it under Saved quote.",
     tripConfirmed: "Trip ready for travel.",
     tripCancelled: "Trip cancelled.",
     paymentUpdated: "Client payment recorded.",

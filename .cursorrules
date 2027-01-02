@@ -10,6 +10,7 @@
 - NEVER run test commands (`npm test`, `jest`, `vitest`, `playwright`, etc.).
 - Focus on production code: types, edge cases, clear APIs, and small diffs so my tests are easy to write.
 - Terminal: only builds/linters when I ask; no test loops.
+- Do not start the Studio server. Do not open or run the UI from Cursor (no browser, computer-use, or localhost checks). See `.cursor/rules/no-server-or-ui.mdc`.
 - Stop once the implementation edits are done.
 
 ## 3. Communication

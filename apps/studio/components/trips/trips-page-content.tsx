@@ -2,7 +2,6 @@
 
 import { LuListFilter } from "react-icons/lu";
 
-import { TripBuilderButton } from "@/components/trip-builder/trip-builder-button";
 import {
   ContentSection,
   PageStack,
@@ -11,7 +10,6 @@ import {
 } from "@/components/ui";
 import { listSectionCopy } from "@/config/page-copy";
 import type { JourneyDirectoryData } from "@/lib/api/trips";
-import { pageRoutes } from "@/lib/routes";
 import type { TripOwnerFilterOption } from "@/lib/trips/journey-filters";
 
 import { TripFiltersDialog } from "./trip-filters-panel";
@@ -24,14 +22,12 @@ import { useTripsDirectory } from "./use-trips-directory";
 type TripsPageContentProps = {
   initialDirectory: JourneyDirectoryData;
   ownerOptions: TripOwnerFilterOption[];
-  canStartTrip: boolean;
 };
 
 /** Directory — search, quick chips, more filters; a row opens the trip page. */
 export function TripsPageContent({
   initialDirectory,
   ownerOptions,
-  canStartTrip,
 }: TripsPageContentProps) {
   const directory = useTripsDirectory({ initialDirectory });
 
@@ -51,13 +47,6 @@ export function TripsPageContent({
               className="w-full"
             />
           </div>
-          {canStartTrip ? (
-            <TripBuilderButton
-              href={pageRoutes.tripBuilder}
-              label="New trip in Trip Builder"
-              className="self-end"
-            />
-          ) : null}
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border/50 pt-4 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
@@ -114,7 +103,6 @@ export function TripsPageContent({
           loading={directory.loading}
           hasActiveFilters={directory.hasActiveFilters}
           searchQuery={directory.search}
-          canStartTrip={canStartTrip}
           onShowAll={() => directory.setQuickFilters([])}
         />
         {directory.total > 0 || !directory.loading ? (

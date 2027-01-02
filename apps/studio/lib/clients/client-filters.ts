@@ -44,7 +44,6 @@ const STATIC_REVIEW: ClientFilterOption[] = [
 
 const STATIC_SOURCES: ClientFilterOption[] = [
   { value: "studio", label: "Studio" },
-  { value: "trip_builder", label: "Trip Builder" },
   { value: "client_app", label: "Client App" },
   { value: "import", label: "Import" },
 ];

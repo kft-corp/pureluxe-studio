@@ -216,7 +216,7 @@ export function BookingOverviewPanel({
           title="Reservation"
           description={
             tripBuilderOwnsStay(booking)
-              ? "Hotel, dates, and guests come from Trip Builder until this booking is confirmed."
+              ? "Hotel, dates, and guests stay on the trip until this booking is confirmed."
               : "Core service details for this booking."
           }
           className="min-w-0"

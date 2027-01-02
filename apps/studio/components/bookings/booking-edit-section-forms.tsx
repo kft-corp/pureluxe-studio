@@ -556,7 +556,7 @@ export function CommercialForm({
       {ownedByTripBuilder || currencyLocked ? (
         <p className="text-xs leading-5 text-ink-muted">
           {ownedByTripBuilder
-            ? "Hotel, dates, guests, cost, client price and currency stay with Trip Builder until you confirm. Add the confirmation / PNR here, book offline, then confirm."
+            ? "Hotel, dates, guests, cost, client price and currency stay on the trip until you confirm. Add the confirmation / PNR here, book offline, then confirm."
             : "Currency stays fixed after the quote was accepted. You can correct this stay's client price — the trip total updates to match. Plan changes: reopen the quote; hotel already booked: amend in Bookings."}
         </p>
       ) : null}
@@ -1574,8 +1574,8 @@ export function ContextForm({
         htmlFor="edit-trip-id"
         hint={
           booking.trip_id
-            ? "Linked from Trip Builder. Not editable here."
-            : "Not linked. Create or open the stay from Trip Builder to attach a trip."
+            ? "Linked from the trip. Not editable here."
+            : "Not linked. Record the booking from the trip to attach it."
         }
       >
         {booking.trip_id ? (

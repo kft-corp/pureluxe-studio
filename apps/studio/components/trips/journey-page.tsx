@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import type { IconType } from "react-icons";
 import {
   LuArrowLeft,
@@ -13,7 +13,6 @@ import {
   LuHotel,
   LuLuggage,
   LuMinus,
-  LuPercent,
   LuPlane,
 } from "react-icons/lu";
 
@@ -38,6 +37,7 @@ import {
   studioButtonClass,
 } from "@/components/ui";
 import type { JourneyPageModel, JourneyStop, JourneyStopKind } from "@/lib/trips/get-journey";
+import { tripDetailCopy } from "@/config/page-copy";
 import { pageRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 
@@ -70,9 +70,7 @@ export function JourneyPage({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [tab, setTabState] = useState<JourneyDetailTab>(() =>
-    parseJourneyDetailTab(searchParams.get("tab")),
-  );
+  const tab = parseJourneyDetailTab(searchParams.get("tab"));
 
   const meta = [
     journey.partyLabel,
@@ -81,7 +79,6 @@ export function JourneyPage({
 
   const setTab = useCallback(
     (next: JourneyDetailTab) => {
-      setTabState(next);
       const params = new URLSearchParams(searchParams.toString());
       if (next === "path") {
         params.delete("tab");
@@ -97,14 +94,9 @@ export function JourneyPage({
   );
 
   useEffect(() => {
-    const next = parseJourneyDetailTab(
-      searchParams.get("tab"),
-      window.location.hash,
-    );
-    setTabState(next);
-    if (!searchParams.get("tab") && (next === "quote" || next === "payment")) {
-      setTab(next);
-    }
+    if (searchParams.get("tab")) return;
+    const next = parseJourneyDetailTab(null, window.location.hash);
+    if (next === "quote" || next === "payment") setTab(next);
   }, [searchParams, setTab]);
 
   return (
@@ -160,6 +152,7 @@ export function JourneyPage({
             quoteReady={journey.quoteReady}
             quoteFile={journey.quoteFile || journey.quoteSaved}
             quoteSaved={journey.quoteSaved}
+            quotePriceCheckNeeded={journey.quotePriceCheckNeeded}
             canWrite={canWrite}
             staysConfirmed={journey.advisorPath.staysConfirmed}
             paymentStatus={journey.paymentStatus}
@@ -170,7 +163,7 @@ export function JourneyPage({
           <SnapshotCard
             label="Travel dates"
             value={journey.datesLabel ?? "Not set"}
-            hint={journey.nightsLabel ?? "Set the trip dates in Trip Builder"}
+            hint={journey.nightsLabel ?? tripDetailCopy.datesUnset}
           />
           <SnapshotCard label="Stage" value={journey.stageLabel} hint={journey.travelLabel} />
           <SnapshotCard
@@ -180,8 +173,13 @@ export function JourneyPage({
               journey.nextStep
             }
             hint={journey.advisorPath.progressLabel ?? "What to do next"}
+            wrap
           />
-          <SnapshotCard label="Sell price" value={journey.sellLabel} hint={journey.priceHint} />
+          <SnapshotCard
+            label={journey.clientPriceCardLabel}
+            value={journey.sellLabel}
+            hint={journey.priceHint}
+          />
         </div>
       </PageToolbar>
 
@@ -191,7 +189,12 @@ export function JourneyPage({
         travellerCount={journey.travellers.length}
       />
 
-      <div role="tabpanel" aria-label={`${tab} section`} className="min-w-0">
+      <div
+        role="tabpanel"
+        id="journey-tab-panel"
+        aria-labelledby={`journey-tab-${tab}`}
+        className="min-w-0"
+      >
         {tab === "path" ? <JourneyAdvisorPath journey={journey} /> : null}
         {tab === "quote" ? (
           <div className="grid min-w-0 gap-5">
@@ -200,18 +203,20 @@ export function JourneyPage({
               canBook={canBook}
               canRestore={canRestoreQuote}
             />
-            <DocumentsSection journey={journey} />
+            {journey.documents.length > 0 || !journey.quoteSaved ? (
+              <DocumentsSection journey={journey} />
+            ) : null}
           </div>
         ) : null}
         {tab === "itinerary" ? (
           <ContentSection
-            title="Itinerary"
-            description="Flights, hotels, and transfers in the order the guest travels."
+            title={tripDetailCopy.itinerary.title}
+            description={tripDetailCopy.itinerary.description}
             className="min-w-0"
           >
             {journey.stops.length === 0 ? (
               <p className="px-5 py-8 text-sm text-ink-muted sm:px-6">
-                No flights, hotels, or transfers yet. Plan them in Trip Builder.
+                {tripDetailCopy.itinerary.empty}
               </p>
             ) : (
               <ol>
@@ -227,25 +232,110 @@ export function JourneyPage({
           </ContentSection>
         ) : null}
         {tab === "travellers" ? (
-          <SideList
-            title="Travellers"
-            description="People named on this trip."
-            empty="No travellers yet."
-            rows={journey.travellers.map((person) => ({
-              id: person.id,
-              primary: person.name,
-              secondary: person.roleLabel,
-              href: person.id ? pageRoutes.client(person.id) : null,
-            }))}
-          />
+          <ContentSection
+            title={tripDetailCopy.travellers.title}
+            description={tripDetailCopy.travellers.description}
+            count={journey.travellers.length || undefined}
+          >
+            {journey.travellers.length === 0 ? (
+              <div className="px-5 py-8 sm:px-6">
+                <p className="text-sm text-ink-muted">{tripDetailCopy.travellers.empty}</p>
+              </div>
+            ) : (
+              <>
+                {journey.partySummary || journey.stayPartyHint ? (
+                  <div className="border-b border-border/70 px-5 py-3 sm:px-6">
+                    {journey.partySummary ? (
+                      <p className="text-sm text-ink-muted">{journey.partySummary}</p>
+                    ) : null}
+                    {journey.stayPartyHint ? (
+                      <p className="mt-1 text-sm text-warning-ink">{journey.stayPartyHint}</p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <ul className="divide-y divide-border/70">
+                  {journey.travellers.map((person) => (
+                    <li
+                      key={person.id}
+                      className="flex items-baseline justify-between gap-3 px-5 py-3.5 sm:px-6"
+                    >
+                      {person.id ? (
+                        <Link
+                          href={pageRoutes.client(person.id)}
+                          className="min-w-0 wrap-break-word text-sm font-medium text-ink underline-offset-2 transition hover:underline"
+                        >
+                          {person.name}
+                        </Link>
+                      ) : (
+                        <span className="min-w-0 wrap-break-word text-sm font-medium text-ink">
+                          {person.name}
+                        </span>
+                      )}
+                      <span className="shrink-0 text-xs text-ink-muted">
+                        {[person.roleLabel, person.familyLabel, person.ageLabel]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </ContentSection>
         ) : null}
         {tab === "price" ? (
-          <ContentSection title="Price" description="Team figures. Guests never see cost or margin.">
+          <ContentSection
+            title={tripDetailCopy.price.title}
+            description={tripDetailCopy.price.description}
+          >
             <div className="divide-y divide-border/70">
-              <DetailField icon={LuBanknote} label="Sell" value={journey.sellLabel} />
-              <DetailField icon={LuCoins} label="Cost" value={journey.costLabel ?? "—"} />
-              <DetailField icon={LuPercent} label="Margin" value={journey.marginLabel ?? "—"} />
+              <DetailField
+                icon={LuBanknote}
+                label={tripDetailCopy.price.clientPrice}
+                value={journey.clientPriceLabel}
+              />
+              {journey.quoteTotalLabel ? (
+                <DetailField
+                  icon={LuBanknote}
+                  label={tripDetailCopy.price.quoteTotal}
+                  value={journey.quoteTotalLabel}
+                />
+              ) : null}
+              <DetailField
+                icon={LuCoins}
+                label={tripDetailCopy.price.supplierCost}
+                value={journey.costLabel ?? "—"}
+              />
+              <DetailField
+                icon={LuBanknote}
+                label={tripDetailCopy.price.tripMargin}
+                value={journey.marginLabel ?? "—"}
+              />
+              <DetailField
+                icon={LuCoins}
+                label={tripDetailCopy.price.tax}
+                value={journey.taxLabel ?? "—"}
+              />
+              <DetailField
+                icon={LuBanknote}
+                label={tripDetailCopy.price.currency}
+                value={journey.currencyLabel ?? tripDetailCopy.price.notSet}
+              />
+              <DetailField
+                icon={LuFileText}
+                label={tripDetailCopy.price.pricing}
+                value={journey.pricingLabel}
+              />
             </div>
+            {journey.priceNotes.length > 0 ? (
+              <ul className="space-y-1 px-5 py-4 sm:px-6">
+                {journey.priceNotes.map((note) => (
+                  <li key={note} className="text-sm text-ink-muted">
+                    {note}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </ContentSection>
         ) : null}
         {tab === "payment" ? (
@@ -259,14 +349,12 @@ export function JourneyPage({
 function DocumentsSection({ journey }: { journey: JourneyPageModel }) {
   return (
     <ContentSection
-      title="Documents"
-      description="Quote PDFs generated in Trip Builder."
+      title={tripDetailCopy.documentsTitle}
+      description={tripDetailCopy.documentsDescription}
     >
       {journey.documents.length === 0 ? (
         <p className="px-5 py-4 text-sm text-ink-muted sm:px-6">
-          {journey.quoteSaved
-            ? "No Trip Builder PDF. The quote saved from Claude is on this page."
-            : "No quote yet. Generate it in Trip Builder."}
+          {tripDetailCopy.documentsEmpty}
         </p>
       ) : (
         <ul className="divide-y divide-border/70">
@@ -278,7 +366,7 @@ function DocumentsSection({ journey }: { journey: JourneyPageModel }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink">{document.label}</p>
                 {document.stale && journey.status === "building" ? (
-                  <p className="text-xs text-warning-ink">Out of date · regenerate in Trip Builder</p>
+                  <p className="text-xs text-warning-ink">{tripDetailCopy.documentStale}</p>
                 ) : (
                   <p className="text-xs text-ink-muted">
                     {journey.status === "building" || journey.status === "cancelled"
@@ -331,16 +419,34 @@ function JourneyStopRow({ stop, last }: { stop: JourneyStop; last: boolean }) {
           {stop.detail ? (
             <p className="mt-0.5 wrap-break-word text-sm text-ink-muted">{stop.detail}</p>
           ) : null}
+          {stop.rooms.length > 0 ? (
+            <ul className="mt-2 space-y-1">
+              {stop.rooms.map((room, roomIndex) => (
+                <li key={`${stop.id}-room-${roomIndex}`} className="wrap-break-word text-sm text-ink">
+                  {room.bookingId ? (
+                    <Link
+                      href={pageRoutes.booking(room.bookingId)}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {room.label}
+                    </Link>
+                  ) : (
+                    room.label
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
-        {stop.status || stop.bookingId ? (
+        {stop.status || (stop.bookingId && stop.rooms.length === 0) ? (
           <div className="flex shrink-0 flex-col items-end gap-2">
             {stop.status ? <StopStatus status={stop.status} /> : null}
-            {stop.bookingId ? (
+            {stop.bookingId && stop.rooms.length === 0 ? (
               <Link
                 href={pageRoutes.booking(stop.bookingId)}
                 className={studioButtonClass("secondary", "sm")}
               >
-                Booking
+                {tripDetailCopy.itinerary.booking}
               </Link>
             ) : null}
           </div>
@@ -365,40 +471,3 @@ function StopStatus({ status }: { status: NonNullable<JourneyStop["status"]> }) 
   );
 }
 
-function SideList({
-  title,
-  description,
-  empty,
-  rows,
-}: {
-  title: string;
-  description: string;
-  empty: string;
-  rows: Array<{ id: string; primary: string; secondary: string; href?: string | null }>;
-}) {
-  return (
-    <ContentSection title={title} description={description} count={rows.length || undefined}>
-      {rows.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-ink-muted sm:px-6">{empty}</p>
-      ) : (
-        <ul className="divide-y divide-border/70">
-          {rows.map((row) => (
-            <li key={row.id} className="flex items-baseline justify-between gap-3 px-5 py-3.5 sm:px-6">
-              {row.href ? (
-                <Link
-                  href={row.href}
-                  className="truncate text-sm font-medium text-ink underline-offset-2 transition hover:underline"
-                >
-                  {row.primary}
-                </Link>
-              ) : (
-                <span className="truncate text-sm font-medium text-ink">{row.primary}</span>
-              )}
-              <span className="shrink-0 text-xs text-ink-muted">{row.secondary}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </ContentSection>
-  );
-}

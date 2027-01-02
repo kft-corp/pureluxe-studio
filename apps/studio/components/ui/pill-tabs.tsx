@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef, type KeyboardEvent } from "react";
+
 import { cn } from "@/lib/utils/cn";
 
 import { studioFocusRing } from "./studio-control";
@@ -16,6 +18,8 @@ type PillTabsProps<T extends string> = {
   onChange: (value: T) => void;
   ariaLabel: string;
   className?: string;
+  /** Prefix for tab ids. Pair with a panel `aria-labelledby`. */
+  idPrefix?: string;
 };
 
 /** Horizontal pill tab list — used for page sections and role pickers. */
@@ -25,7 +29,33 @@ export function PillTabs<T extends string>({
   onChange,
   ariaLabel,
   className,
+  idPrefix,
 }: PillTabsProps<T>) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function moveTab(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") {
+      return;
+    }
+    const enabled = items.filter((item) => !item.disabled);
+    if (enabled.length === 0) return;
+    const current = enabled.findIndex((item) => item.id === value);
+    const nextIndex =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? enabled.length - 1
+          : event.key === "ArrowRight"
+            ? (current + 1) % enabled.length
+            : (current - 1 + enabled.length) % enabled.length;
+    const next = enabled[nextIndex];
+    if (!next) return;
+    event.preventDefault();
+    onChange(next.id);
+    const tab = listRef.current?.querySelector<HTMLButtonElement>(`[data-tab-id="${next.id}"]`);
+    tab?.focus();
+  }
+
   return (
     <div
       className={cn(
@@ -37,22 +67,30 @@ export function PillTabs<T extends string>({
       )}
     >
       <div
+        ref={listRef}
         role="tablist"
         aria-label={ariaLabel}
+        onKeyDown={moveTab}
         className="flex gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-surface p-1 scroll-smooth scroll-px-1 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
         {items.map((item) => {
           const isActive = item.id === value;
           const isDisabled = Boolean(item.disabled);
+          const tabId = idPrefix ? `${idPrefix}-${item.id}` : undefined;
+          const panelId = idPrefix ? `${idPrefix}-panel` : undefined;
 
           return (
             <button
               key={item.id}
               type="button"
               role="tab"
+              id={tabId}
+              data-tab-id={item.id}
               aria-selected={isActive}
+              aria-controls={isActive ? panelId : undefined}
               aria-disabled={isDisabled}
               disabled={isDisabled}
+              tabIndex={isActive ? 0 : -1}
               title={isDisabled ? "Coming soon" : undefined}
               onClick={() => {
                 if (!isDisabled) onChange(item.id);

@@ -36,7 +36,6 @@ import {
   LuScrollText,
   LuShieldAlert,
   LuSmartphone,
-  LuSparkles,
   LuTimer,
   LuUser,
   LuUserCheck,
@@ -71,7 +70,7 @@ export const bookingDetailIcons = {
   trip: LuRoute,
   accountOwner: LuUserCheck,
   bookedBy: LuUserPen,
-  sourceTripBuilder: LuSparkles,
+  sourceTrip: LuRoute,
   sourceManual: LuPenLine,
   sourceImport: LuImport,
   sourceClientApp: LuSmartphone,
@@ -131,7 +130,8 @@ export function serviceTimingIcon(
 export function bookingSourceIcon(source: string): IconType {
   switch (source) {
     case "trip_builder":
-      return bookingDetailIcons.sourceTripBuilder;
+    case "saved_quote":
+      return bookingDetailIcons.sourceTrip;
     case "manual":
       return bookingDetailIcons.sourceManual;
     case "import":

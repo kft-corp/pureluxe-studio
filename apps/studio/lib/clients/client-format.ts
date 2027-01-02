@@ -214,7 +214,7 @@ export function formatDietaryLine(
 }
 
 export function formatClientSource(source: string | null | undefined): string {
-  if (source === "trip_builder") return "Trip Builder";
+  if (source === "trip_builder") return "Studio";
   if (source === "client_app") return "Client App";
   if (source === "import") return "Import";
   if (source === "studio") return "Studio";

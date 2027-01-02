@@ -17,7 +17,8 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
-  trip_builder: "Trip Builder",
+  trip_builder: "Trip",
+  saved_quote: "Saved quote",
   manual: "Manual",
   client_app: "Client app",
   import: "Import",
