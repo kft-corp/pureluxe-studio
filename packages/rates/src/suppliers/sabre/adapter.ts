@@ -398,7 +398,7 @@ function stayForOccupancyGroup(
  * Sabre GDS adapter (Stage 3 + Stage 7 error / child heads-up):
  * - gds_public: Avail then Details (full rooms) when inventory exists
  * - gds_negotiated: same + RatePlanCandidates from active DB codes
- * - Uneven room_occupancies: separate uniform-pax shops, then merge totals
+ * - Uneven room_occupancies: separate uniform-pax shops, then same-plan stay totals plus each room's own rates
  * - Shortlist before return so UI/LLM never see the full Sabre dump
  */
 export async function searchSabre(

@@ -375,12 +375,20 @@ export type MergeOccupancyShopResult =
 
 type RoomShop = { group: SabreOccupancyShopGroup; quotes: RawRateInput[] };
 
+function prepaidOf(quote: RawRateInput): string {
+  const raw = quote.raw ?? {};
+  if (raw.prepaid === true) return "prepaid";
+  if (raw.prepaid === false) return "not-prepaid";
+  return textOf(raw.payment_timing);
+}
+
 function planKey(quote: RawRateInput): string {
   const raw = quote.raw ?? {};
   return [
     textOf(raw.rate_plan_name) || textOf(raw.rate_plan_code),
     quote.board,
     raw.refundable === true ? "refundable" : raw.refundable === false ? "non-refundable" : "",
+    prepaidOf(quote),
   ]
     .map((part) => textOf(part).toLowerCase())
     .join("|");
@@ -395,27 +403,125 @@ function roomKey(quote: RawRateInput): string {
 
 /**
  * The rate for another room that best goes with this one: same room and plan, then the
- * same plan, then the same refund rule. Quotes are cheapest first, so ties take the lowest.
+ * same plan. Null when that room has no matching plan, so mixed plans stay separate.
+ * Quotes are cheapest first, so ties take the lowest.
  */
-function partnerFor(quote: RawRateInput, quotes: RawRateInput[]): RawRateInput {
+function partnerFor(quote: RawRateInput, quotes: RawRateInput[]): RawRateInput | null {
   const samePlan = quotes.filter((row) => planKey(row) === planKey(quote));
-  return (
-    samePlan.find((row) => roomKey(row) === roomKey(quote)) ??
-    samePlan[0] ??
-    quotes.find(
-      (row) =>
-        (row.raw?.refundable ?? null) === (quote.raw?.refundable ?? null) &&
-        roomKey(row) === roomKey(quote),
-    ) ??
-    quotes.find((row) => (row.raw?.refundable ?? null) === (quote.raw?.refundable ?? null)) ??
-    quotes[0]!
+  return samePlan.find((row) => roomKey(row) === roomKey(quote)) ?? samePlan[0] ?? null;
+}
+
+function count(value: unknown, least: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(least, Math.floor(value)) : least;
+}
+
+function agesOf(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((age): age is number => typeof age === "number" && Number.isFinite(age) && age >= 0)
+    .map((age) => Math.floor(age));
+}
+
+function stayPartyFromGroups(groups: Array<Pick<SabreOccupancyShopGroup, "adults" | "children" | "rooms">>): {
+  rooms: number;
+  adults: number;
+  children: number;
+} {
+  return groups.reduce(
+    (sum, group) => ({
+      rooms: sum.rooms + Math.max(1, group.rooms),
+      adults: sum.adults + Math.max(1, group.adults) * Math.max(1, group.rooms),
+      children: sum.children + Math.max(0, group.children) * Math.max(1, group.rooms),
+    }),
+    { rooms: 0, adults: 0, children: 0 },
   );
+}
+
+/** Party on one occupancy shop, and the full stay it belongs to. */
+export type OccupancyRoomStay = {
+  rooms: number;
+  adults: number;
+  children: number;
+  childAges: number[];
+  stayRooms: number;
+  stayAdults: number;
+  stayChildren: number;
+};
+
+/** Read the occupancy-room stamp saved on a rate. Null for an ordinary stay rate. */
+export function occupancyRoomStayFromRaw(
+  raw: Record<string, unknown> | null | undefined,
+): OccupancyRoomStay | null {
+  if (!raw || raw.sabre_occupancy_room !== true) return null;
+  const stayRooms = count(raw.occupancy_stay_rooms, 0);
+  const stayAdults = count(raw.occupancy_stay_adults, 0);
+  if (stayRooms < 1 || stayAdults < 1) return null;
+  return {
+    rooms: Math.max(1, count(raw.occupancy_party_rooms, 1)),
+    adults: Math.max(1, count(raw.occupancy_party_adults, 1)),
+    children: Math.max(0, count(raw.occupancy_party_children, 0)),
+    childAges: agesOf(raw.occupancy_party_child_ages),
+    stayRooms,
+    stayAdults,
+    stayChildren: Math.max(0, count(raw.occupancy_stay_children, 0)),
+  };
+}
+
+/** True when a combined stay rate has different plans on its rooms. */
+export function mixedPlanComboFromRaw(
+  raw: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!raw || raw.sabre_multi_occupancy !== true) return false;
+  const rows = raw.sabre_occupancy_segments;
+  if (!Array.isArray(rows) || rows.length < 2) return false;
+  const keys = rows.map((value) => {
+    const row = (value ?? {}) as Record<string, unknown>;
+    const own = (row.room_raw ?? {}) as Record<string, unknown>;
+    const refundable = own.refundable ?? row.refundable;
+    const prepaid = own.prepaid ?? row.prepaid;
+    return [
+      textOf(own.rate_plan_name) ||
+        textOf(row.rate_plan_name) ||
+        textOf(row.rate_plan_code) ||
+        textOf(own.rate_plan_code),
+      textOf(row.board) || textOf(own.board),
+      refundable === true ? "refundable" : refundable === false ? "non-refundable" : "",
+      prepaid === true ? "prepaid" : prepaid === false ? "not-prepaid" : textOf(row.payment_timing) || textOf(own.payment_timing),
+    ]
+      .join("|")
+      .toLowerCase();
+  });
+  return new Set(keys).size > 1;
+}
+
+/** One occupancy shop's own rate, ready to price-check and save on its own. */
+function occupancyRoomQuote(
+  group: SabreOccupancyShopGroup,
+  quote: RawRateInput,
+  stay: { rooms: number; adults: number; children: number },
+): RawRateInput {
+  const rooms = Math.max(1, group.rooms);
+  const childAges = group.occupancies.flatMap((row) => row.childAges ?? []);
+  return {
+    ...quote,
+    raw: {
+      ...(quote.raw ?? {}),
+      sabre_occupancy_room: true,
+      occupancy_party_rooms: rooms,
+      occupancy_party_adults: Math.max(1, group.adults) * rooms,
+      occupancy_party_children: Math.max(0, group.children) * rooms,
+      occupancy_party_child_ages: childAges,
+      occupancy_stay_rooms: stay.rooms,
+      occupancy_stay_adults: stay.adults,
+      occupancy_stay_children: stay.children,
+    },
+  };
 }
 
 /**
  * Rows for a stay whose rooms have different guests, from one Sabre shop per room type
- * of guests. Every returned rate appears at least once, next to the closest rate for the
- * other rooms, plus the cheapest total. Each row keeps every room's own rate.
+ * of guests. Same-plan rooms are combined into one stay total. Each shop's own rates
+ * are also returned, so rooms on different plans can be saved separately.
  */
 export function mergeSabreOccupancyShopQuotes(
   groups: RoomShop[],
@@ -446,10 +552,13 @@ export function mergeSabreOccupancyShopQuotes(
   }
 
   const combos = new Map<string, RawRateInput[]>();
-  const add = (quotes: RawRateInput[]) => {
-    if (!same(quotes.map((quote) => quote.currency))) return;
-    const key = quotes.map((quote, i) => shops[i]!.quotes.indexOf(quote)).join("|");
-    if (!combos.has(key)) combos.set(key, quotes);
+  const add = (quotes: Array<RawRateInput | null>) => {
+    if (quotes.some((quote) => quote == null)) return;
+    const rows = quotes as RawRateInput[];
+    if (!same(rows.map((quote) => quote.currency))) return;
+    if (!rows.every((quote) => planKey(quote) === planKey(rows[0]!))) return;
+    const key = rows.map((quote, i) => shops[i]!.quotes.indexOf(quote)).join("|");
+    if (!combos.has(key)) combos.set(key, rows);
   };
   add(shops.map((shop) => shop.quotes[0]!));
   shops.forEach((shop, index) => {
@@ -465,9 +574,14 @@ export function mergeSabreOccupancyShopQuotes(
     .sort((a, b) => quoteCost(a) - quoteCost(b))
     .slice(0, MAX_MERGED_QUOTES);
 
+  const stay = stayPartyFromGroups(shops.map((shop) => shop.group));
+  const roomQuotes = shops.flatMap((shop) =>
+    shop.quotes.map((quote) => occupancyRoomQuote(shop.group, quote, stay)),
+  );
+
   return {
     ok: true,
-    quotes: merged,
+    quotes: [...merged, ...roomQuotes],
     groupCount: groups.length,
   };
 }

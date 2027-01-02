@@ -1,12 +1,27 @@
 import { SabreHttpError } from "../client";
+import {
+  isSabreFirewallBlockedMessage,
+  isSabreFirewallResponse,
+} from "./firewall";
 
 export type SabreErrorKind =
   | "auth"
+  | "blocked"
   | "timeout"
   | "http_4xx"
   | "http_5xx"
   | "bad_request"
   | "unknown";
+
+function sabreHttpBodyText(err: SabreHttpError): string {
+  if (typeof err.body === "string") return err.body;
+  if (err.body == null) return "";
+  try {
+    return JSON.stringify(err.body);
+  } catch {
+    return "";
+  }
+}
 
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === "AbortError";
@@ -25,11 +40,18 @@ export function classifySabreError(err: unknown): SabreErrorKind {
     return "timeout";
   }
 
+  if (isSabreFirewallBlockedMessage(message)) {
+    return "blocked";
+  }
+
   if (/Sabre auth failed/i.test(message) || /not configured/i.test(message)) {
     return "auth";
   }
 
   if (err instanceof SabreHttpError) {
+    if (isSabreFirewallResponse(err.status, sabreHttpBodyText(err))) {
+      return "blocked";
+    }
     if (err.status === 401 || err.status === 403) return "auth";
     if (err.status >= 500) return "http_5xx";
     if (err.status >= 400) return "http_4xx";

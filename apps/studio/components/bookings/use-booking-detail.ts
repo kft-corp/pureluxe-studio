@@ -99,7 +99,7 @@ export function useBookingDetail({ initialDetail }: UseBookingDetailOptions) {
           response.message ??
             "Hotel booking confirmed. Next: record client payment on the trip.",
         );
-        router.push(`${pageRoutes.trip(tripId)}#client-payment`);
+        router.push(pageRoutes.tripTab(tripId, "payment"));
       } else {
         showOptionalSuccessToast(response.message);
       }

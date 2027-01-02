@@ -13,9 +13,11 @@ import {
   type SavedQuoteRoom,
   type TripQuote,
 } from "@pureluxe/db";
+import { mixedPlanComboFromRaw } from "@pureluxe/rates";
 import {
   AppError,
   isRateShopFreshForSend,
+  rateMessages,
   tripMessages,
   type SavedQuoteInput,
 } from "@pureluxe/shared";
@@ -27,7 +29,11 @@ import {
   type TripChangeContext,
   type TripChangeResult,
 } from "../actions/with-trip-change";
-import { stayForTicket } from "../rates/quote-rate-by-ref";
+import {
+  occupancyStayOfRateOption,
+  rateOptionRaw,
+  stayForTicket,
+} from "../rates/quote-rate-by-ref";
 import { clientPriceAtMarkup, roundMoney } from "../rate-helpers/price-math";
 import { reopenSentQuote } from "../stays/stay-side-effects";
 import { getTripDetail } from "../trip/get-trip-detail";
@@ -167,11 +173,21 @@ function unknownRate(hotel: string, room: string): AppError {
 function requireQuotedRatesFitStays(
   trip: TripDetail,
   sources: Array<
-    Pick<RateSource, "hotel" | "check_in" | "check_out" | "rooms" | "adults" | "children">
+    Pick<
+      RateSource,
+      "hotel" | "check_in" | "check_out" | "rooms" | "adults" | "children" | "rate_option" | "rate_ref"
+    >
   >,
 ): void {
-  for (const source of sources) {
-    stayForTicket(
+  const fitted = sources.map((source) => {
+    if (mixedPlanComboFromRaw(rateOptionRaw(source.rate_option))) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteMixedPlanSeparate(source.hotel),
+        code: "trips.quote_mixed_plan",
+        status: 409,
+      });
+    }
+    const stay = stayForTicket(
       {
         hotel_name: source.hotel,
         check_in: source.check_in,
@@ -179,10 +195,70 @@ function requireQuotedRatesFitStays(
         rooms: source.rooms,
         adults: source.adults,
         children: source.children,
+        rate_option: source.rate_option,
       },
       trip.stays,
       null,
     );
+    return {
+      source,
+      stay,
+      occupancy: occupancyStayOfRateOption(source.rate_option),
+    };
+  });
+
+  const groups = new Map<string, typeof fitted>();
+  for (const row of fitted) {
+    const key = [
+      row.stay?.leg_id ?? "",
+      row.source.hotel.trim().toLowerCase(),
+      row.source.check_in,
+      row.source.check_out,
+    ].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+
+  for (const rows of groups.values()) {
+    const occupancyRows = rows.filter((row) => row.occupancy);
+    if (occupancyRows.length === 0) continue;
+    const hotel = rows[0]!.source.hotel;
+    const stay = rows[0]!.stay;
+    if (occupancyRows.length !== rows.length || !stay) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteOccupancyRoomsIncomplete(hotel),
+        code: "trips.quote_occupancy_incomplete",
+        status: 409,
+      });
+    }
+    const refs = occupancyRows.map((row) => row.source.rate_ref);
+    if (new Set(refs).size !== refs.length) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteOccupancyRateTwice(hotel),
+        code: "trips.quote_occupancy_duplicate",
+        status: 409,
+      });
+    }
+    const sum = occupancyRows.reduce(
+      (total, row) => ({
+        rooms: total.rooms + row.source.rooms,
+        adults: total.adults + row.source.adults,
+        children: total.children + row.source.children,
+      }),
+      { rooms: 0, adults: 0, children: 0 },
+    );
+    if (
+      (stay.rooms != null && sum.rooms !== stay.rooms) ||
+      (stay.adults != null && sum.adults !== stay.adults) ||
+      (stay.children != null && sum.children !== stay.children)
+    ) {
+      throw new AppError({
+        userMessage: rateMessages.error.quoteOccupancyRoomsIncomplete(hotel),
+        code: "trips.quote_occupancy_incomplete",
+        status: 409,
+      });
+    }
   }
 }
 

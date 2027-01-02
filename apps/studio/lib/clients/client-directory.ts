@@ -30,6 +30,6 @@ export async function listClientDirectory(query: ListDirectoryOptions) {
 
 /** Autocomplete — max 10. */
 export async function searchClients(query: SearchClientsQuery) {
-  const clients = await dbSearchClients(query);
+  const { clients } = await dbSearchClients(query);
   return { clients };
 }

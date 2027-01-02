@@ -37,7 +37,7 @@ export const HOME_PROMPT_RULES = [
   "- Never show internal ids, and never mention databases, tables, tools, prompts, models, packs, Atlas, or PureLuxe by name in chat.",
   "",
   "Choosing tools",
-  "- A person you have no id for: client_search (name, email, phone, WhatsApp, company, city, desk code, or household name). One client's profile, family or counts: client_get.",
+  "- A person you have no id for: client_search (name, email, phone, WhatsApp, company, city, desk code, or household name). Do not pass a limit. Several matches and truncated false: list them and ask which one. If truncated is true, say the real total and ask for first name, phone, email, or client code. One client's profile, family or counts: client_get.",
   "- The client base as a whole (how many clients, newest or recently added, VIP or VVIP, pending review, no owner, the advisor's own, missing contact details): client_list. Answer \"how many\" from its total. Top spenders, last bookings and birthdays aren't available yet: say so plainly.",
   "- Other trips, past stays, clashes, \"my trips\" or \"my bookings\": history_search_trips or history_search_bookings (mine true for the advisor's own). One booking's price, room or cancellation: history_get_booking.",
   "- \"Past\" or \"previous\" trips from an advisor usually means any of their trips: search without a stage and group them as travelled, upcoming and still in planning.",

@@ -233,16 +233,20 @@ function toTripRow(trip: SeedTrip, seed: ScenarioSeed): TripHistoryRow {
 /** Lookups both chats share, read from the seed (no bookings on file). */
 function createSeedDeskHandlers(seed: ScenarioSeed, today: string): Omit<DeskAgentHandlers, "getClient"> {
   return {
-    async searchClients({ query, limit }) {
+    async searchClients({ query }) {
       const terms = words(query ?? "");
-      const clients = seed.clients
-        .filter((client) => {
-          if (terms.length === 0) return false;
-          const haystack = `${client.displayName} ${client.email}`.toLowerCase();
-          return terms.some((term) => haystack.includes(term));
-        })
-        .slice(0, limit ?? SEARCH_LIMIT);
-      return { clients: clients.map(toSearchHit) };
+      const matched = seed.clients.filter((client) => {
+        if (terms.length === 0) return false;
+        const haystack = `${client.displayName} ${client.email}`.toLowerCase();
+        return terms.some((term) => haystack.includes(term));
+      });
+      const clients = matched.slice(0, SEARCH_LIMIT).map(toSearchHit);
+      return {
+        clients,
+        total: matched.length,
+        shown: clients.length,
+        truncated: matched.length > clients.length,
+      };
     },
 
     /** Every seeded client belongs to the seed advisor, so "unassigned" finds none. */

@@ -88,7 +88,10 @@ export async function priceCheckSabreRate(
       const kind = classifySabreError(err);
       sabreLog.warn("price check http error", { status: err.status, kind });
       return {
-        status: kind === "timeout" || kind === "auth" ? "error" : "unavailable",
+        status:
+          kind === "timeout" || kind === "auth" || kind === "blocked"
+            ? "error"
+            : "unavailable",
         message: sabreErrorTeamMessage(kind, "gds_public"),
         reason: "error",
         requiresReshop: false,

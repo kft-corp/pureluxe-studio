@@ -15,6 +15,11 @@ export const pageRoutes = {
   client: (clientId: string) => `/clients/${clientId}`,
   trips: "/trips",
   trip: (tripId: string) => `/trips/${tripId}`,
+  /** Trip page section. The default advisor-path tab has no query. */
+  tripTab: (tripId: string, tab: string) =>
+    !tab || tab === "path"
+      ? `/trips/${tripId}`
+      : pageRouteWithSearch(`/trips/${tripId}`, { tab }),
   trainer: "/trainer",
   tasks: "/tasks",
   commissions: "/commissions",

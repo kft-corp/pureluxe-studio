@@ -36,7 +36,6 @@ export type DeskActor = {
 };
 
 const DEFAULT_LIMIT = 10;
-const CLIENT_MATCHES = 8;
 const HOTEL_MATCHES = 3;
 
 function requireAccess(actor: DeskActor, permission: string, area: string) {
@@ -58,7 +57,6 @@ export function createDeskTools(actor: DeskActor): Omit<DeskAgentHandlers, "getC
     async searchClients(input) {
       return searchTeamClients({
         query: input.query,
-        limit: input.limit ?? CLIENT_MATCHES,
         tier: input.tier,
         householdId: input.householdId,
         householdName: input.householdName,

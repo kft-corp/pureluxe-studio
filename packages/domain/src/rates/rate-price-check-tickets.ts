@@ -9,6 +9,7 @@ import {
 import {
   liveRatesOff,
   occupancyRoomLabel,
+  occupancyRoomStayFromRaw,
   priceCheckSabreRate,
   supplierRateFromRaw,
   type NormalizedRateOption,
@@ -108,6 +109,7 @@ function ticketFromOption(input: {
 }): InsertRatePriceCheckInput {
   const raw = rawOf(input.option);
   const combo = comboKeysFromOption(input.option);
+  const occupancy = occupancyRoomStayFromRaw(raw);
   const currency = (input.option.currency ?? "USD").trim().toUpperCase() || "USD";
   return {
     shop_id: input.shopId,
@@ -126,10 +128,10 @@ function ticketFromOption(input: {
       : 0,
     check_in: input.checkIn,
     check_out: input.checkOut,
-    adults: Math.max(1, input.adults),
-    children: Math.max(0, input.children),
-    rooms: Math.max(1, input.rooms),
-    child_ages: input.childAges,
+    adults: Math.max(1, occupancy?.adults ?? input.adults),
+    children: Math.max(0, occupancy?.children ?? input.children),
+    rooms: Math.max(1, occupancy?.rooms ?? input.rooms),
+    child_ages: occupancy ? occupancy.childAges : input.childAges,
     rate_source_code: input.option.rate_source_code,
     expires_at: input.expiresAt,
     hotel_index: input.hotelIndex,
@@ -236,6 +238,32 @@ function skippedTicket(
   };
 }
 
+/** Keep the occupancy-room stamp when a rematch rewrites the saved rate. */
+function withOccupancyRoomStamp(
+  ticket: RatePriceCheck,
+  option: NormalizedRateOption,
+): NormalizedRateOption {
+  const saved = ticket.rate_option;
+  const occupancy = occupancyRoomStayFromRaw(
+    saved && typeof saved === "object" ? rawOf(saved as NormalizedRateOption) : null,
+  );
+  if (!occupancy) return option;
+  return {
+    ...option,
+    raw: {
+      ...(option.raw ?? {}),
+      sabre_occupancy_room: true,
+      occupancy_party_rooms: occupancy.rooms,
+      occupancy_party_adults: occupancy.adults,
+      occupancy_party_children: occupancy.children,
+      occupancy_party_child_ages: occupancy.childAges,
+      occupancy_stay_rooms: occupancy.stayRooms,
+      occupancy_stay_adults: occupancy.stayAdults,
+      occupancy_stay_children: occupancy.stayChildren,
+    },
+  };
+}
+
 async function rematchTicket(ticket: RatePriceCheck): Promise<PriceRecheckResult> {
   const live = await priceCheckLivePlan({
     destination: ticket.destination_text,
@@ -250,16 +278,15 @@ async function rematchTicket(ticket: RatePriceCheck): Promise<PriceRecheckResult
     childAges: ticket.child_ages,
     currency: ticket.currency,
   });
-  const raw = live.option?.raw && typeof live.option.raw === "object"
-    ? live.option.raw
-    : null;
+  const rematched = live.option ? withOccupancyRoomStamp(ticket, live.option) : null;
+  const raw = rematched?.raw && typeof rematched.raw === "object" ? rematched.raw : null;
   const nextKey = textValue(raw?.rate_key);
-  if (nextKey && live.option) {
+  if (nextKey && rematched) {
     try {
       await updateRatePriceCheck(ticket.id, {
         rate_key: nextKey,
         // Keep the saved rate and its new key together, so quoting uses the same plan.
-        rate_option: rateOptionForTicket(live.option),
+        rate_option: rateOptionForTicket(rematched),
         supplier_rate: supplierRateFromRaw(raw),
         booking_key: textValue(raw?.booking_key),
         cost_today: live.result.cost_today,

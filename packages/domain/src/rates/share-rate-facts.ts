@@ -25,6 +25,7 @@ const ROOM_FACTS = new Set([
   "view",
   "room_size",
   "room_description",
+  "occupancy_guests",
   "client_fit",
   "recommended_for_client",
 ]);

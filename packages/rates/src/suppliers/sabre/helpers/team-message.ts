@@ -41,6 +41,8 @@ export function sabreErrorTeamMessage(
       return rateMessages.error.sabreTimeout;
     case "auth":
       return rateMessages.error.sabreAuthFailed;
+    case "blocked":
+      return rateMessages.error.sabreFirewallBlocked;
     case "http_5xx":
       return rateMessages.error.sabreUnavailable;
     case "http_4xx":
