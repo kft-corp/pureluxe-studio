@@ -255,6 +255,16 @@ describe("recording a booking from the saved quote", () => {
     expect(db.bookings).toEqual([]);
   });
 
+  it("says what to do when the stay hotel changed after the quote was saved", async () => {
+    db.trip.status = "building";
+    db.stays = [{ ...stay(LEG_1, "Kyoto", "2027-05-13", "2027-05-16"), property_name: "Aman Kyoto" }];
+    await expect(book()).rejects.toMatchObject({
+      code: "quotes.out_of_date",
+      userMessage: expect.stringMatching(/changed.*new version.*mark it as sent/i),
+    });
+    expect(db.bookings).toEqual([]);
+  });
+
   it("needs a real confirmation number", () => {
     const parse = (confirmation_number?: string) =>
       recordQuoteBookingSchema.safeParse({ rate_ref: KYOTO, confirmation_number }).success;

@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   trip: { status: "building" },
   version: 1,
   stays: [] as Array<Record<string, unknown>>,
+  travellers: [] as Array<Record<string, unknown>>,
   locked: false,
   conflict: false,
   done: new Map<string, Record<string, unknown>>(),
@@ -50,10 +51,15 @@ vi.mock("@pureluxe/db", async (original) => ({
   listTripLegs: async () =>
     db.stays.map(({ leg_id, city, ...stay }) => ({ ...stay, id: leg_id, destination: city })),
   findSelectedAccommodationLineItem: async () => null,
-  findStayShellLineItem: async (_trip: string, legId: string) => ({
-    extracted_json: db.stays.find((stay) => stay.leg_id === legId),
-  }),
-  listTripTravellers: async () => [],
+  findStayShellLineItem: async (_trip: string, legId: string) => {
+    const stay = db.stays.find((row) => row.leg_id === legId);
+    return {
+      extracted_json: stay,
+      property_id: stay?.property_id ?? null,
+      property_name: stay?.property_name ?? null,
+    };
+  },
+  listTripTravellers: async () => structuredClone(db.travellers),
   updateTrip: async (_id: string, patch: { status: string }) => {
     setTrip(patch);
     Object.assign(db.trip, patch);
@@ -70,7 +76,7 @@ vi.mock("../../../../../../packages/domain/src/trip/get-trip-detail", () => ({
     trip: { id: "trip", version: db.version, status: db.trip.status },
     pricing_locked: db.locked,
     client: { display_name: "Demo Client" },
-    stays: structuredClone(db.stays), stay: null, travellers: [], rates: { candidates: [] },
+    stays: structuredClone(db.stays), stay: null, travellers: structuredClone(db.travellers), rates: { candidates: [] },
   }),
 }));
 vi.mock("../../../../../../packages/domain/src/actions/quote-undo", () => ({
@@ -150,6 +156,7 @@ beforeEach(() => {
   db.trip = { status: "building" };
   db.version = 1;
   db.stays = [];
+  db.travellers = [];
   db.locked = false;
   db.conflict = false;
   db.done.clear();
@@ -326,6 +333,12 @@ describe("saving it again", () => {
 describe("going back", () => {
   const context = (tool: string, key = `r${++request}`) =>
     ({ tripId: "trip", actor: { memberId: "me" }, tool, args: {}, idempotencyKey: key });
+  beforeEach(() => {
+    db.stays = [{
+      leg_id: "Kyoto", city: "Kyoto", check_in: "2027-05-13", check_out: "2027-05-16",
+      rooms: 1, adults: 2, children: 0, property_name: null,
+    }];
+  });
   const restore = (version: number) => restoreQuote(context("quote_restore"), { version });
   const undo = (key?: string) => undoTripChange(context("trip_undo", key));
   const markup = (version: number) =>
@@ -406,6 +419,13 @@ describe("going back", () => {
 describe("marking it sent", () => {
   const send = () =>
     markSavedQuoteSent({ tripId: "trip", actor: { memberId: "me" }, tool: "quote_send", args: {}, idempotencyKey: "send" });
+  beforeEach(() => {
+    db.stays = [{
+      leg_id: "Kyoto", city: "Kyoto", check_in: "2027-05-13", check_out: "2027-05-16",
+      rooms: 1, adults: 2, children: 0, property_name: null,
+    }];
+    db.tickets = [ticket(KYOTO, { price_checked_at: new Date().toISOString() })];
+  });
 
   it("needs no PDF, and works again for a later version", async () => {
     await save(quote([room()]));
@@ -424,9 +444,13 @@ describe("marking it sent", () => {
 
 describe("when the trip changes after the quote was saved", () => {
   const stay = (city: string, check_in: string | null, check_out: string | null, patch: Record<string, unknown> = {}) => ({
-    leg_id: city, city, check_in, check_out, rooms: 1, adults: 2, children: 0, ...patch,
+    leg_id: city, city, check_in, check_out, rooms: 1, adults: 2, children: 0, property_name: null, ...patch,
+  });
+  const child = (stated_age: number) => ({
+    party_role: "child", stated_age, date_of_birth: null,
   });
   const KYOTO_STAY = stay("Kyoto", "2027-05-13", "2027-05-16");
+  const KYOTO_HOTEL = stay("Kyoto", "2027-05-13", "2027-05-16", { property_name: "Park Hyatt Kyoto" });
   const context = (tool: string, idempotencyKey: string) =>
     ({ tripId: "trip", actor: { memberId: "me" }, tool, args: {}, idempotencyKey });
   // The connector gives every quote_send on a trip the same key.
@@ -437,10 +461,21 @@ describe("when the trip changes after the quote was saved", () => {
     db.trip.status = "building";
     db.version += 1;
   };
-  const outOfDate = async () => (await getSavedQuoteBrief({ trip: { ...db.trip, id: "trip" }, stays: db.stays } as never))!.out_of_date;
+  const changeTravellers = (...travellers: Array<Record<string, unknown>>) => {
+    db.travellers = travellers;
+    db.trip.status = "building";
+    db.version += 1;
+  };
+  const outOfDate = async () =>
+    (await getSavedQuoteBrief({
+      trip: { ...db.trip, id: "trip" },
+      stays: db.stays,
+      travellers: db.travellers,
+    } as never))!.out_of_date;
 
   beforeEach(async () => {
     db.stays = [KYOTO_STAY];
+    db.travellers = [];
     db.tickets = [ticket(KYOTO, { price_checked_at: new Date().toISOString() })];
     await save(quote([room()]));
   });
@@ -450,6 +485,7 @@ describe("when the trip changes after the quote was saved", () => {
     ["another city on the same dates", [stay("Nara", "2027-05-13", "2027-05-16")]],
     ["one more city", [KYOTO_STAY, stay("Osaka", "2027-05-16", "2027-05-18")]],
     ["another party", [stay("Kyoto", "2027-05-13", "2027-05-16", { adults: 3 })]],
+    ["another room count", [stay("Kyoto", "2027-05-13", "2027-05-16", { rooms: 2 })]],
     ["no stays left", []],
   ])("is out of date after %s, and cannot be marked as sent", async (_change, stays) => {
     expect(await outOfDate()).toBe(false);
@@ -524,6 +560,46 @@ describe("when the trip changes after the quote was saved", () => {
     changeStays(stay("Kyoto", "2027-05-14", "2027-05-17"));
     db.trip.status = "booking";
     expect(await outOfDate()).toBe(false);
+  });
+
+  it("is out of date after a child age change, and current again when the age goes back", async () => {
+    db.stays = [stay("Kyoto", "2027-05-13", "2027-05-16", { children: 1 })];
+    db.travellers = [child(6)];
+    db.tickets = [ticket(KYOTO, { children: 1, child_ages: [6], price_checked_at: new Date().toISOString() })];
+    db.quotes = [];
+    await save(quote([room()]));
+    expect(await outOfDate()).toBe(false);
+    changeTravellers(child(12));
+    expect(await outOfDate()).toBe(true);
+    await expect(send()).rejects.toMatchObject({ code: "quotes.out_of_date" });
+    changeTravellers(child(6));
+    expect(await outOfDate()).toBe(false);
+  });
+
+  it("is out of date after the stay hotel changes, and current again when the hotel goes back", async () => {
+    db.stays = [KYOTO_HOTEL];
+    db.quotes = [];
+    await save(quote([room()]));
+    expect(await outOfDate()).toBe(false);
+    changeStays(stay("Kyoto", "2027-05-13", "2027-05-16", { property_name: "Aman Kyoto" }));
+    expect(await outOfDate()).toBe(true);
+    await expect(send()).rejects.toMatchObject({ code: "quotes.out_of_date" });
+    changeStays(KYOTO_HOTEL);
+    expect(await outOfDate()).toBe(false);
+  });
+
+  it("is out of date when a later stay hotel is not the hotel on the quote", async () => {
+    expect(await outOfDate()).toBe(false);
+    changeStays(stay("Kyoto", "2027-05-13", "2027-05-16", { property_name: "Aman Kyoto" }));
+    expect(await outOfDate()).toBe(true);
+    changeStays(KYOTO_HOTEL);
+    expect(await outOfDate()).toBe(false);
+  });
+
+  it("is out of date when an older quote with no stay list no longer covers every stay", async () => {
+    delete (db.quotes[0]!.quote as Record<string, unknown>).trip_stays;
+    changeStays(KYOTO_STAY, stay("Osaka", "2027-05-16", "2027-05-18"));
+    expect(await outOfDate()).toBe(true);
   });
 });
 
